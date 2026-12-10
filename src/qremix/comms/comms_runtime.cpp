@@ -37,6 +37,7 @@ SOFTWARE.
 #endif
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <climits>
 #include <cstddef>
 #include <cstdint>
@@ -85,6 +86,27 @@ void checkMpi(int rc) {
   if (rc==MPI_SUCCESS) return;
   char msg[MPI_MAX_ERROR_STRING]; int n;
   MPI_Error_string(rc,msg,&n); error(msg);
+}
+void checkWorldSize(int size) {
+  const char* expected=std::getenv("REMIX_EXPECT_RANKS");
+  // Hydra also gives directly launched processes a PMI connection and job size.
+  // A process that could not join that job can come up as a singleton.
+  if (!expected && size==1 && std::getenv("PMI_FD") && std::getenv("PMI_RANK"))
+    expected=std::getenv("PMI_SIZE");
+  if (!expected) return;
+
+  int ranks=0;
+  const char* end=expected+std::strlen(expected);
+  const auto parsed=std::from_chars(expected,end,ranks);
+  if (parsed.ec!=std::errc{} || parsed.ptr!=end || ranks<1)
+    error("expected MPI rank count must be a positive integer");
+  if (size!=ranks) {
+    char message[192];
+    std::snprintf(message,sizeof(message),
+      "requested %d MPI ranks, MPI_COMM_WORLD has %d. Check that the launcher supports the linked MPI library.",
+      ranks,size);
+    error(message);
+  }
 }
 void requireOwner(const Fabric& f) {
   if(f.world!=MPI_COMM_NULL && f.owner!=std::this_thread::get_id()) {
@@ -161,6 +183,7 @@ Fabric& active() {
   checkMpi(MPI_Comm_dup(MPI_COMM_WORLD,&f.world));
   checkMpi(MPI_Comm_set_errhandler(f.world,MPI_ERRORS_RETURN));
   checkMpi(MPI_Comm_rank(f.world,&f.rank)); checkMpi(MPI_Comm_size(f.world,&f.size));
+  checkWorldSize(f.size);
   checkMpi(MPI_Comm_split_type(f.world,MPI_COMM_TYPE_SHARED,f.rank,MPI_INFO_NULL,&f.node));
   checkMpi(MPI_Comm_rank(f.node,&f.localRank)); checkMpi(MPI_Comm_size(f.node,&f.localSize));
   f.members.resize(f.localSize); f.localOf.assign(f.size,-1);

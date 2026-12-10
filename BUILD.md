@@ -20,6 +20,8 @@ The [`remix`](remix) script does the same with less to remember:
 
 It finds QrEmiX and the right compiler by itself, so it works from any directory without the setup below. The first time, it builds the compiler. Executables go to `bin` in the current directory unless you give `-o`. Each combination of options has its own cache, so switching between backends does not recompile anything. `./remix build --help` lists the options, and `-v` shows the Nimony command.
 
+When you pass `-n` to `remix run`, QrEmiX checks the requested count against `MPI_COMM_WORLD` at initialization. For a direct launch, use `REMIX_EXPECT_RANKS=2 mpiexec -n 2 ./my_solver` to request the same check.
+
 ## Starting a project
 
 Tell Nimony where QrEmiX is in one of two ways:

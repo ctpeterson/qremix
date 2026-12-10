@@ -55,7 +55,7 @@ proc compile(source, exe: string; variant = "default"; options = "") =
     [cache, backend, options, exe, source]
 
 proc mpi(exe: string; setup = "") =
-  exec "env $1 $2 -n $3 $4" % [setup, launcher, ranks, exe]
+  exec "env $1 REMIX_EXPECT_RANKS=$3 $2 -n $3 $4" % [setup, launcher, ranks, exe]
 
 proc toolchainId(): string =
   ## What the toolchain is built from. The `remix` script compares it as well.

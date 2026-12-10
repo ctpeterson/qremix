@@ -84,6 +84,7 @@ launcher = [env.get('MPIEXEC','mpiexec'),'-n',str(args.ranks)]
 oracle = out/f'grid-{case}-{args.backend}-{args.ranks}.log'
 actual = out/f'remix-{case}-{args.backend}-{args.ranks}.log'
 run([*launcher,reference,'--mpi',f'{args.ranks}.1.1.1','--threads',env['OMP_NUM_THREADS']],oracle)
+env['REMIX_EXPECT_RANKS'] = str(args.ranks)
 run([*launcher,candidate],actual)
 count = {'solve': 1024, 'algebra': 14*16*8 + 8*(16+8), 'geometry': 7*16*16, 'projected': 24*16*8}[case]
 g,q = samples(oracle,count),samples(actual,count)

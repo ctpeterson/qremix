@@ -72,7 +72,7 @@ def parse():
     r=s.add_parser('run',parents=[common,output],help='build a program and run it',
                    usage='remix run [options] program [-- argument ...]')
     g=r.add_argument_group('run')
-    g.add_argument('-n','--ranks',type=int,default=1,metavar='N',help='MPI ranks (default: 1)')
+    g.add_argument('-n','--ranks',type=int,metavar='N',help='MPI ranks (default: run directly)')
     g.add_argument('-t','--threads',type=int,metavar='N',help='OpenMP threads on each rank')
     s.add_parser('check',parents=[common],help='report errors without building')
 
@@ -81,6 +81,7 @@ def parse():
     split=words.index('--') if '--' in words else len(words)
     args=p.parse_args(words[:split])
     args.arguments=words[split+1:]
+    if args.command=='run' and args.ranks is not None and args.ranks<1: p.error('--ranks must be positive')
     if args.arguments and args.command!='run': p.error('only "remix run" passes arguments to the program')
     if args.arch and args.backend=='cpu': p.error('--arch selects a GPU; use --cpu-arch for the CPU')
     if not args.program.is_file(): p.error(f'no such file: {args.program}')
@@ -171,7 +172,10 @@ def run_program(args):
     env=dict(os.environ)
     if args.threads: env['OMP_NUM_THREADS']=str(args.threads)
     line=[str(args.output.absolute()),*args.arguments]
-    if args.ranks!=1: line=[*shlex.split(os.getenv('MPIEXEC','mpiexec')),'-n',str(args.ranks),*line]
+    if args.ranks is not None:
+        env['REMIX_EXPECT_RANKS']=str(args.ranks)
+        if args.ranks>1:
+            line=[*shlex.split(os.getenv('MPIEXEC','mpiexec')),'-n',str(args.ranks),*line]
     status=subprocess.run(line,env=env).returncode
     sys.exit(status if status>=0 else 128-status)
 

@@ -48,9 +48,10 @@ jobs:
         if [ "${{ matrix.mpi }}" = openmpi ]; then
           sudo apt-get install -y openmpi-bin libopenmpi-dev
         else
-          sudo apt-get install -y mpich libmpich-dev
+          # This MPICH package uses PMIx. Open MPI supplies a compatible launcher.
+          sudo apt-get install -y mpich libmpich-dev openmpi-bin
           sudo update-alternatives --set mpi /usr/bin/mpicc.mpich
-          sudo update-alternatives --set mpirun /usr/bin/mpirun.mpich
+          sudo update-alternatives --set mpirun /usr/bin/mpirun.openmpi
         fi
     - uses: actions/checkout@v7
       with:

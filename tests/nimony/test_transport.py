@@ -36,6 +36,7 @@ parser.add_argument('--backend', choices=('cpu','hip','cuda','sycl'), default='c
 parser.add_argument('--arch')
 parser.add_argument('--require-ipc', action='store_true', help='require every on-node GPU peer to support IPC')
 args = parser.parse_args()
+launcher = os.getenv('MPIEXEC','mpiexec')
 with tempfile.TemporaryDirectory(prefix='remix-transport-') as tmp:
     binary = Path(tmp)/'halo'
     fixture = Path(tmp)/'virtual_nodes.so'
@@ -45,9 +46,10 @@ with tempfile.TemporaryDirectory(prefix='remix-transport-') as tmp:
     subprocess.run([os.getenv('MPICC','mpicc'),'-shared','-fPIC',root/'tests/nimony/virtual_nodes.c','-o',fixture],check=True)
     def check(ranks, transport, expected, preload=None):
         env=dict(os.environ,OMP_NUM_THREADS='2',OMPI_MCA_rmaps_base_oversubscribe='1',
+                 REMIX_EXPECT_RANKS=str(ranks),
                  REMIX_LOCAL_TRANSPORT=transport,REMIX_CHECK_COLLECTIVES='1',REMIX_TEST_EXPECT_TRANSPORT=expected)
         if preload: env['LD_PRELOAD']=str(preload)
-        subprocess.run([os.getenv('MPIEXEC','mpiexec'),'-n',str(ranks),binary],env=env,check=True)
+        subprocess.run([launcher,'-n',str(ranks),binary],env=env,check=True)
     check(1,'auto','')
     check(2,'shared','shared')
     check(2,'mpi','global')
@@ -57,9 +59,13 @@ with tempfile.TemporaryDirectory(prefix='remix-transport-') as tmp:
 
     lifecycle=Path(tmp)/'lifetime'
     subprocess.run(['nimony','c',f'--nimcache:{tmp}/nimcache-cpu',f'-o:{lifecycle}',root/'tests/nimony/tcommunicator.nim'],check=True)
-    mpi=[os.getenv('MPIEXEC','mpiexec'),'-n','2',str(lifecycle)]
-    env=dict(os.environ,OMP_NUM_THREADS='2',REMIX_CHECK_COLLECTIVES='1',OMPI_MCA_rmaps_base_oversubscribe='1')
+    mpi=[launcher,'-n','2',str(lifecycle)]
+    env=dict(os.environ,OMP_NUM_THREADS='2',REMIX_EXPECT_RANKS='2',
+             REMIX_CHECK_COLLECTIVES='1',OMPI_MCA_rmaps_base_oversubscribe='1')
     subprocess.run(mpi,env=env,check=True)
+    singleton=subprocess.run([launcher,'-n','1',lifecycle],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+    if singleton.returncode==0 or 'requested 2 MPI ranks, MPI_COMM_WORLD has 1' not in singleton.stdout:
+        raise RuntimeError(f'missing launcher mismatch diagnostic: {singleton.stdout}')
     for arg,diagnostic in [('closed','after finalization'),('external-finalize','after external MPI finalization'),('mismatch','collective order or arguments differ')]:
         run=subprocess.run(mpi+[arg],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
         if run.returncode==0 or diagnostic not in run.stdout:

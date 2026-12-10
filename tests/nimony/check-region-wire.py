@@ -52,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix="field-region-") as directory:
     subprocess.run(
         [os.environ.get("MPIEXEC", "mpiexec"), "-n", str(args.ranks),
          args.executable.resolve(), path],
-        check=True, timeout=120,
+        env={**os.environ, "REMIX_EXPECT_RANKS": str(args.ranks)}, check=True, timeout=120,
     )
     records = bytearray(b"checksum:")
     for t, order in [(1, "<"), (3, ">")]:
