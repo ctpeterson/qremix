@@ -1,6 +1,6 @@
 # QrEmiX
 
-QrEmiX ("Remix" for short) is a portable lattice field theory framework that reworks the design of [Qauntum EXpressions](https://github.com/jcosborn/qex) (QEX) around syntactic elegenance, performance, and portability. Its core structures combine ideas from both QEX and [Grid](https://github.com/paboyle/Grid). It is written entirely in (Nim)[https://github.com/nim-lang/nimony], a modern implementation of the elegant (Nim)[https://nim-lang.org] programming language. 
+QrEmiX ("Remix" for short) is a portable lattice field theory framework that reworks the design of [Quantum EXpressions](https://github.com/jcosborn/qex) (QEX) around syntactic elegance, performance, and portability. Its core structures combine ideas from both QEX and [Grid](https://github.com/paboyle/Grid). It is written entirely in [Nimony](https://github.com/nim-lang/nimony), a modern implementation of the elegant [Nim](https://nim-lang.org) programming language. 
 
 Understanding that researchers these days deploy agentic workflows to write their code, Remix is intended to make writing software in this manner safe, inspectable, and performant. 
 
