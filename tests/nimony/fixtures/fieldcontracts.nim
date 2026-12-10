@@ -39,7 +39,7 @@ proc expired(): FieldView[float64, Read] =
   within Host:
     var w = f.view(WriteDiscard)
 
-    parallel for n in l.sites(All): w[n] = 1.0
+    parallel for n in l.sites(Dense): w[n] = 1.0
   within Host: return f.view(Read)
 
 proc main(which: string) =
@@ -57,7 +57,7 @@ proc main(which: string) =
     within Accelerator:
       var v = m.view(WriteDiscard)
 
-      parallel for n in l.sites(All): v[n][0, 0] = complex[D](1.0)
+      parallel for n in l.sites(Dense): v[n][0, 0] = complex[D](1.0)
     return
   if which == "stalecomponent":
     var
@@ -71,7 +71,7 @@ proc main(which: string) =
     within Host:
       var v = m.view(WriteDiscard)
 
-      parallel for n in l.sites(All): v[n] = default(Matrix[float64, 2])
+      parallel for n in l.sites(Dense): v[n] = default(Matrix[float64, 2])
       escaped = v[siteAt(domain(l, ScalarSite), 0)]
     escaped[0, 1] = 5.0
     return
@@ -86,12 +86,12 @@ proc main(which: string) =
     within Host:
       var w = e.view(WriteDiscard)
 
-      parallel for n in cb.sites(All): w[n] = 4.0
+      parallel for n in cb.sites(Dense): w[n] = 4.0
     within Accelerator:
       let r = e.view(Read)
       var w = o.view(WriteDiscard)
 
-      parallel for n in cb.sites(All): w[n] = r[n]
+      parallel for n in cb.sites(Dense): w[n] = r[n]
     return
   if which == "packedproductread":
     var result = l.newField(Matrix[Complex[S], 2])
@@ -124,7 +124,7 @@ proc main(which: string) =
   within Host:
     var w = f.view(WriteDiscard)
 
-    parallel for n in l.sites(All): w[n] = 1.0
+    parallel for n in l.sites(Dense): w[n] = 1.0
   if which == "alias":
     within Host:
       let
@@ -137,18 +137,18 @@ proc main(which: string) =
     within Accelerator:
       var w = f.view(Write)
 
-      parallel for n in other.sites(All): w[n] = 2.0
+      parallel for n in other.sites(Dense): w[n] = 2.0
   elif which == "context":
     within Host:
       var r = f.view(Write)
 
       within Host:
-        parallel for n in l.sites(All): r[n] = 3.0
+        parallel for n in l.sites(Dense): r[n] = 3.0
   elif which == "serialtoken":
     within Host:
       var w = f.view(Write)
 
-      for n in other.sites(All): w[n] = 3.0
+      for n in other.sites(Dense): w[n] = 3.0
   else: panic("unknown case")
 
 remixInit()

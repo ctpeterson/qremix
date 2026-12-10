@@ -26,6 +26,10 @@ SOFTWARE.
 
 ## A point plan describes out(x) = source(x + displacement). Geometry and
 ## routing tables are reusable. Every acquisition exchanges current field data.
+##
+## Cshift comes from Grid (https://github.com/paboyle/Grid). Plans follow its
+## stencils, and projection before an exchange follows their compressors. See
+## ATTRIBUTION.md.
 
 import qremix/field/private/nativeaccess
 import qremix/backend/execution
@@ -231,7 +235,7 @@ template prepare*(
       let input = source.view(Read)
       var output = projected.view(WriteDiscard)
 
-      parallel for n in grid.sites(All): output[n] = project(input[n], leg)
+      parallel for n in grid.sites(Dense): output[n] = project(input[n], leg)
 
     var snapshot = shifted(plan, projected, point, location)
     snapshot.view(Read)

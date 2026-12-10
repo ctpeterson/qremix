@@ -1,0 +1,4 @@
+# Options for every program built in this tree, as if given to `nimony c`.
+# Programs may call MPI directly, so C is compiled with the MPI wrapper.
+--cc:mpicc
+-d:release

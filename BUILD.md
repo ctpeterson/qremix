@@ -1,39 +1,74 @@
 <!-- Copyright (c) 2026 Curtis Taylor Peterson. MIT License; see LICENSE. -->
 
-# Building QrEmiX applications
+# Building programs
 
-## Nimony
-
-The default Makefile builds the Nimony example. Set `OMP_NUM_THREADS` to the number of CPU threads per MPI rank.
+Nimony builds a QrEmiX program like any other. `import qremix` is enough: the library brings its own plugins, native sources and link step.
 
 ```sh
-make ex0
-OMP_NUM_THREADS=2 mpiexec -n 2 ./bin/ex0
-make tests RANKS=2
-make check-transport
+nimony c -d:release -o:my_solver my_solver.nim
+mpiexec -n 2 ./my_solver
 ```
 
-Build an application with the driver from the source tree. It makes the QrEmiX modules available to `import qremix`, runs the Nimony plugins and selects the target runtime. For accelerator programs it collects reachable numerical procedures from compiled modules into a device translation unit.
+The [`remix`](remix) script does the same with less to remember:
 
 ```sh
-tools/remix-build -o bin/my_solver my_solver.nim
-tools/remix-build --backend hip --arch gfx1201 -o bin/my_solver my_solver.nim
-tools/remix-build --backend cuda --arch sm_80 -o bin/my_solver my_solver.nim
-tools/remix-build --backend sycl -o bin/my_solver my_solver.nim
+./remix build my_solver.nim
+./remix run my_solver.nim -n 2
+./remix run my_solver.nim -b hip -a gfx1201 -- --mass 0.1
+./remix check my_solver.nim
 ```
 
-| Argument or variable | Purpose |
+It finds QrEmiX and the right compiler by itself, so it works from any directory without the setup below. The first time, it builds the compiler. Executables go to `bin` in the current directory unless you give `-o`. Each combination of options has its own cache, so switching between backends does not recompile anything. `./remix build --help` lists the options, and `-v` shows the Nimony command.
+
+## Starting a project
+
+Tell Nimony where QrEmiX is in one of two ways:
+
+- Write the path of its `src` directory in a file named `nimony.paths`, next to your program or in a parent directory.
+- Add `requires "https://github.com/ctpeterson/qremix"` to your `.nimble` file and run `pnak`, Nimony's package manager. It writes `nimony.paths` for you.
+
+Options you always want can go in a file named `nimony.args`, one per line. This repository's own [nimony.args](nimony.args) is an example.
+
+## Choosing a target
+
+A program runs on the CPU unless you select another backend:
+
+```sh
+nimony c -d:release -d:remixBackend=hip -d:remixArch=gfx1201 -o:my_solver my_solver.nim
+nimony c -d:release -d:remixBackend=cuda -d:remixArch=sm_80 -o:my_solver my_solver.nim
+nimony c -d:release -d:remixBackend=sycl -o:my_solver my_solver.nim
+```
+
+| Option | Purpose |
 | --- | --- |
-| `BACKEND=cpu\|hip\|cuda\|sycl` | Select a backend for any Make target. |
-| `--cpu-arch x86-64-v3` | Set the host C compiler's architecture for CPU kernels. |
-| `--arch`, `REMIX_GPU_ARCH` | Select the GPU target for a build. HIP defaults to native, SYCL to generic. |
-| `MPICC`, `MPICXX` | Select MPI compiler wrappers. |
-| `HIPCC`, `CUDACXX`, `ACPP` | Select hipcc, nvcc or AdaptiveCpp. |
-| `--check-discard` | Instrument discard views and detect incomplete writes. |
-| `--define remixNoFusion` | Evaluate field arithmetic eagerly for comparison. |
-| `--nimcache DIR` | Change the parent directory for target-specific intermediate files. |
-| `MPIEXEC` | Select a launcher executable for the test suite. |
+| `-d:remixBackend=cpu\|hip\|cuda\|sycl` | Select the backend. The default is `cpu`. |
+| `-d:remixArch=NAME` | Select the GPU architecture. HIP defaults to `native` and SYCL to `generic`. |
+| `-d:release` | Optimize. Programs in this repository get it from `nimony.args`. |
+| `--passC:-march=x86-64-v3` | Select the host architecture for CPU kernels. |
+| `--cc:mpicc` | Compile C with the MPI wrapper, for a program that calls MPI itself. |
+| `-d:RemixLanes=8`, `-d:nc=5` | Change the SIMD width or the default tensor extent. |
+| `-d:remixCheckDiscard` | Detect incomplete writes through `WriteDiscard` views. |
+| `-d:remixNoFusion` | Evaluate field arithmetic eagerly, for comparison. |
+| `-f` | Rebuild everything. |
 
-`make tests` runs the API tests on one and multiple ranks, including expected failures for invalid execution scopes. GPU tests run actual kernels and require a suitable device. `make check-transport` exercises shared-memory, global MPI and mixed routing. `make check-transport BACKEND=hip EXTRA_FLAGS=--require-ipc` also requires a successful GPU IPC transfer.
+The environment variables `MPICXX`, `HIPCC`, `CUDACXX` and `ACPP` select the MPI wrapper, hipcc, nvcc and AdaptiveCpp.
 
-`make check-grid BACKEND=cpu RANKS=2` compares rank and lane maps, checkerboard shifts, projected spinor halos, tensor algebra, plane sums, the shifted Laplacian and its conjugate-gradient solution against an independent C++ Grid implementation. The oracle uses the AVX2/MPI Grid build from the neighbouring experiment. To change its location, run `python3 tests/grid/compare.py --reference DIR` with `--case solve|algebra|geometry|projected` selecting the oracle. The QrEmiX runtime itself builds without Grid.
+Alternating between backends in one directory is safe, but recompiles the program each time. To avoid that, give each its own `--nimcache:DIR` and its own `-o:FILE`. Nimony does not relink an executable that is newer than its inputs, so two caches must not share one.
+
+## How it works
+
+`src/qremix/backend/target.nim` defines these options. It also names `src/qremix/compiler/remixlink.nim` in a `bundle` pragma, so Nimony runs that program as the link step. The link driver extracts the GPU kernels from the compiled modules, compiles them with the native runtime, and hands the objects to Nimony's own linker. Run `nimony c -f` after editing `deviceclosure.nim`, which Nimony does not track.
+
+## Working on QrEmiX
+
+```sh
+nimble test
+nimble transport
+nimble grid
+```
+
+`nimble test` runs the API tests on one rank and on several, including programs that must fail to compile or run. It builds every test before reporting the failures. `nimble transport` checks the shared-memory, MPI and mixed routes of the halo exchange. `nimble grid` compares results with an independent C++ Grid build, which it expects in the neighbouring `grid-nimony-experiment` directory. QrEmiX itself does not use Grid.
+
+Set `BACKEND` and `RANKS` to change the target and the number of ranks, as in `BACKEND=hip RANKS=4 nimble test`. `MPIEXEC` selects the MPI launcher. GPU tests run real kernels and need a suitable device.
+
+Two checks take further options when run directly. `python3 tests/nimony/test_transport.py --backend hip --require-ipc` also requires a successful GPU IPC transfer, and `python3 tests/grid/compare.py --reference DIR` uses a Grid build from another directory. Both need `nimony` on `PATH`.

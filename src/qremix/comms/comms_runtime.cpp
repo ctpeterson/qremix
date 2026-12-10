@@ -26,6 +26,9 @@ SOFTWARE.
 
 // MPI-3 shared domains are discovered from the communicator, independently of
 // rank ordering. Each exchange is synchronous and called by the MPI main thread.
+//
+// Sending traffic within a node through shared memory or device IPC follows
+// Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 #define OMPI_SKIP_MPICXX 1
 #define MPICH_SKIP_MPICXX 1
 #include <mpi.h>

@@ -27,6 +27,10 @@ SOFTWARE.
 ## Whole-field arithmetic and its eager reference implementation. The lexical
 ## context sends assignments to the typed plugin, which emits the same site
 ## loop used by explicit kernels. Aliased input reads share the output lease.
+##
+## Evaluating a whole-field expression in one loop over sites follows the
+## expression templates of Grid (https://github.com/paboyle/Grid). See
+## ATTRIBUTION.md.
 
 import qremix/backend/execution
 
@@ -42,7 +46,7 @@ template eagerBody(op, a, b, dst, target: untyped) {.untyped.} =
         x = remixOpenInput(a, dst, w)
         y = remixOpenInput(b, dst, w)
 
-      parallel for n in l.sites(All):
+      parallel for n in l.sites(Dense):
         w[n] = op(remixSiteValue(x, n), remixSiteValue(y, n))
 
 proc remixAdd[T](
@@ -193,7 +197,7 @@ template unaryBody(op, src, dst, target: untyped) {.untyped.} =
     let input = src.view(Read)
     var output = dst.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): output[n] = op(input[n])
+    parallel for n in grid.sites(Dense): output[n] = op(input[n])
 
 proc remixNegate[T](
   src: Field[T];

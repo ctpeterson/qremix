@@ -24,6 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
 
+// This program uses Grid (https://github.com/paboyle/Grid), which has its own
+// license. See ATTRIBUTION.md.
 #include <Grid/Grid.h>
 #include <cstdio>
 #include <omp.h>

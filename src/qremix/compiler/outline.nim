@@ -27,6 +27,9 @@ SOFTWARE.
 ## Typed site-loop lowering. Ordinary templates carry the lexical context; this
 ## pass outlines a site body with explicit value captures. The stock compiler
 ## still owns typing, specialization, hooks and device closure.
+##
+## The loops follow accelerator_for and thread_for in Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import plugins
 
@@ -254,6 +257,30 @@ proc emitBody(
         skip c
   else: o.addSubtree n
 
+proc emitOrder(
+  f: Lowering;
+  o: var NifBuilder;
+  n: NifCursor;
+  caps: seq[SymId]
+) =
+  # Packed storage order needs every captured view to be packed.
+  var views: seq[SymId] = @[]
+  for sym in caps:
+    if sym in f.views: views.add sym
+  if views.len == 0: return
+
+  f.libraryCall(o, "visitPacked", n)
+  o.addIdent "exDomain"
+  for i, sym in views:
+    if i + 1 < views.len:
+      o.openTree("infix")
+      o.addIdent "and"
+    f.libraryCall(o, "packedView", n)
+    o.addSymUse sym, n.info
+    o.closeTree()
+  for i in 1..<views.len: o.closeTree()
+  o.closeTree()
+
 proc lower(
   f: var Lowering;
   o: var NifBuilder;
@@ -300,6 +327,7 @@ proc lower(
   o.beginVar "exDomain"
   o.addSubtree args[0]
   o.closeTree()
+  f.emitOrder(o, n, caps)
   o.beginVar "exCount"
   f.libraryCall(o, "domainSize", n)
   o.addIdent "exDomain"

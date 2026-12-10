@@ -38,6 +38,6 @@ let
 within Host:
   let v = f.view(Read)
 
-  for n in grid.sites(All):
+  for n in grid.sites(Dense):
     require(v[n] == real[S](1.0), "imported field result lost its contents")
 remixFinalize()

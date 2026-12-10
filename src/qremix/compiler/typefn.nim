@@ -26,6 +26,9 @@ SOFTWARE.
 
 ## The operations here change types at compile time. Pointwise arithmetic
 ## and access to lanes are ordinary Nimony functions in the tensor module.
+##
+## Deriving a site's scalar and packed types from one another follows the type
+## traits of Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import plugins
 

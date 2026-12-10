@@ -59,8 +59,8 @@ def compare(out):
     with (out/'grid-build.log').open('w') as log:
         completed=subprocess.run(gridcmd,stdout=log,stderr=log)
     if completed.returncode: raise RuntimeError((out/'grid-build.log').read_text()[-4000:])
-    subprocess.run([repo/'tools/remix-build','--backend','cpu','--cpu-arch','x86-64-v3',
-                    '-o',remix,sources/f'remix_{operation}.nim'],check=True)
+    subprocess.run(['nimony','c',f'--nimcache:{out}/nimcache','--passC:-march=x86-64-v3',
+                    f'-o:{remix}',sources/f'remix_{operation}.nim'],check=True)
     for n in args.threads:
         env={**os.environ,'OMP_NUM_THREADS':str(n),'OMP_PLACES':'cores','OMP_PROC_BIND':'close'}
         for L in ([16,48] if operation=='axpy' else [4,8]):

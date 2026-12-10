@@ -50,7 +50,7 @@ proc run() =
       ma = a.view(WriteDiscard)
       ve = v.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       let x = grid.globalCoords(n.slot, UnsetParity)
       var
         m = default(M)
@@ -97,7 +97,7 @@ proc run() =
       pr = product.view(Read)
       tr = traces.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let base = 14*globalLinear(grid, n, UnsetParity)
 
       for r in 0..<2:

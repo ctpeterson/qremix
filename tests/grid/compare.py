@@ -79,7 +79,7 @@ with (out/f'grid-{case}-build.lock').open('a') as lock:
              '-I'+str(deps),'-I'+str(deps/'x86_64-linux-gnu'),here/f'{case}.cpp','-o',reference,
              *archives,*config('--ldflags'),*[s for s in config('--libs') if s != '-lGrid']],out/f'grid-{case}-build.log')
 candidate = out/f'remix-{case}-{args.backend}'
-run([root/'tools/remix-build','--backend',args.backend,'-o',candidate,here/f'{case}.nim'],out/f'remix-{case}-build-{args.backend}.log')
+run(['nimony','c',f'--nimcache:{out}/nimcache-{args.backend}',f'-d:remixBackend={args.backend}',f'-o:{candidate}',here/f'{case}.nim'],out/f'remix-{case}-build-{args.backend}.log')
 launcher = [env.get('MPIEXEC','mpiexec'),'-n',str(args.ranks)]
 oracle = out/f'grid-{case}-{args.backend}-{args.ranks}.log'
 actual = out/f'remix-{case}-{args.backend}-{args.ranks}.log'

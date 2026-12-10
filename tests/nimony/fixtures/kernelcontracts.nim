@@ -38,7 +38,7 @@ when defined(badRead):
   within Host:
     let r = f.view(Read)
 
-    parallel for n in grid.sites(All): r[n] = 2.0
+    parallel for n in grid.sites(Dense): r[n] = 2.0
 elif defined(badMutation):
   let fixed = grid.newField(float64)
 
@@ -51,50 +51,50 @@ elif defined(badHelper):
     let r = f.view(Read)
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = readAt(r, n)
+    parallel for n in grid.sites(Dense): w[n] = readAt(r, n)
 elif defined(badGlobal):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = countCall(1.0)
+    parallel for n in grid.sites(Dense): w[n] = countCall(1.0)
 elif defined(badHostGlobal):
   within Host:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = countCall(1.0)
+    parallel for n in grid.sites(Dense): w[n] = countCall(1.0)
 elif defined(badCapture):
   var counter = 0
 
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       inc counter
       w[n] = float64(counter)
 elif defined(badExternal):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = float64(hostProcess())
+    parallel for n in grid.sites(Dense): w[n] = float64(hostProcess())
 elif defined(badRecursion):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = float64(recursiveSum(n.slot))
+    parallel for n in grid.sites(Dense): w[n] = float64(recursiveSum(n.slot))
 elif defined(badWriteHelper):
   proc touch(v: FieldView[float64, WriteDiscard]; n: LaneIndex[RemixLanes]) =
     v[n] = 3.0
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): touch(w, n)
+    parallel for n in grid.sites(Dense): touch(w, n)
 elif defined(badFixedSite):
   let fixed = siteAt(domain(grid, ScalarSite), 0)
 
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[fixed] = float64(n.slot)
+    parallel for n in grid.sites(Dense): w[fixed] = float64(n.slot)
 elif defined(badPointer):
   var number = 11.0
   let p = addr number
@@ -102,12 +102,13 @@ elif defined(badPointer):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = p[]
+    parallel for n in grid.sites(Dense): w[n] = p[]
 elif defined(badIndirect):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = float64(invoke(successor, n.slot))
+    parallel for n in grid.sites(Dense):
+      w[n] = float64(invoke(successor, n.slot))
 elif defined(badIterator):
   let values = [1, 2]
 

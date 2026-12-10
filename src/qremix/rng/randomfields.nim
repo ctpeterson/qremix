@@ -3,8 +3,8 @@ file: src/qremix/rng/randomfields.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -47,7 +47,7 @@ proc newStreams[R](
   atLocation(target):
     var streams = result.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       streams[n] = siteStream(R, shared, uint64(globalLinear(grid, n, parity)))
 
 template newRNGField*[R](
@@ -123,7 +123,7 @@ proc fill[T, R; normal: static[bool]](
       streams = rng.view(Write)
       values = dst.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       var
         state = streams[n]
         value = default(T)

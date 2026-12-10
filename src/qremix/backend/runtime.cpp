@@ -26,6 +26,9 @@ SOFTWARE.
 
 // Compiled once with the selected accelerator driver. Only native allocation,
 // copies, completion and launch live here. Site arithmetic comes from Nimony.
+//
+// Keeping host and device copies of a field coherent from the modes of its
+// views follows Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 #include <atomic>
 #include <algorithm>
 #include <cctype>

@@ -27,6 +27,9 @@ SOFTWARE.
 ## Turn a tree of resolved pointwise field operators into ONE outlined loop.
 ## The lexical pass has already selected the statement and the execution
 ## target.
+##
+## This does at compile time the work of the expression templates in Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import plugins
 

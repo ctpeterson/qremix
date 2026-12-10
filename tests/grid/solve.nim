@@ -43,7 +43,7 @@ proc run() =
 
   within Accelerator:
     var v = exact.view(WriteDiscard)
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       let x = grid.globalCoords(n.slot, UnsetParity)
       var s = default(Site)
 
@@ -64,7 +64,7 @@ proc run() =
       b = rhs.view(Read)
       z = solution.view(Read)
 
-    for i in grid.sites(All):
+    for i in grid.sites(Dense):
       let g = globalLinear(grid, i, UnsetParity)
       for c in 0..<2:
         samples[8*g+4*c] = b[i][c].re

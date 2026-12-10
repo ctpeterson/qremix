@@ -26,6 +26,9 @@ SOFTWARE.
 
 // Storage owned by this adapter is temporary and all its operations complete
 // before the caller returns a field to its execution context.
+//
+// Device IPC between the ranks of a node follows Grid
+// (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 #include <algorithm>
 #include <limits>
 

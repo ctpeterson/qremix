@@ -23,7 +23,7 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-"""Probe invalid field states. A contract failure must have its own diagnostic."""
+"""Probe invalid lattices, fields and kernels. Each failure must have its own diagnostic."""
 import argparse
 import os
 import signal
@@ -31,10 +31,30 @@ from pathlib import Path
 import subprocess
 import tempfile
 
-root=Path(__file__).resolve().parents[2]
+fixtures=Path(__file__).resolve().parent/'fixtures'
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('--backend',choices=['cpu','hip','cuda','sycl'],default='cpu')
 args=p.parse_args()
+# Open MPI takes noticeable time to scan PCI devices for these short runs.
+env={**os.environ,'OMP_NUM_THREADS':'2'}
+env.setdefault('HWLOC_COMPONENTS','-pci')
+
+def build(source,binary,*options):
+    return ['nimony','c',f'--nimcache:{binary.parent/source.stem}',
+            f'-d:remixBackend={args.backend}',*options,f'-o:{binary}',source]
+
+domains = {
+    'period':'invalid extent',
+    'mpisize':'MPI factor',
+    'lanes':'SIMD grid product',
+    'mask':'halved dimension must be masked',
+    'oddaxis':'odd periodic extent',
+    'mismatch':'field assignment requires the same lattice',
+    'parity':'field assignment requires the same parity',
+    'source':'neighbour source domain mismatch',
+    'point':'point belongs to another plan',
+    'held':'conflicting field views',
+}
 cases = {
     'stale':'outside its execution context',
     'stalecomponent':'outside its execution context',
@@ -65,13 +85,16 @@ compile_failures = {
     'badRecursion':'recursive dependency is unsupported',
 }
 with tempfile.TemporaryDirectory() as temp:
-    binary=Path(temp)/'fieldcontracts'
-    subprocess.run([root/'tools/remix-build','--backend',args.backend,'--check-discard',
-                    '--nimcache',temp,'-o',binary,
-                    root/'tests/nimony/fixtures/fieldcontracts.nim'],check=True)
+    binary=Path(temp)/'domaincontracts.exe'
+    subprocess.run(build(fixtures/'domaincontracts.nim',binary),check=True)
+    for mode,diagnostic in domains.items():
+        run=subprocess.run([binary,mode],capture_output=True,text=True,timeout=60,env=env)
+        if run.returncode==0 or diagnostic not in run.stderr:
+            raise SystemExit(f'{mode} failed: exit={run.returncode}\n{run.stderr}')
+    binary=Path(temp)/'fieldcontracts.exe'
+    subprocess.run(build(fixtures/'fieldcontracts.nim',binary,'-d:remixCheckDiscard'),check=True)
     for mode,diagnostic in cases.items():
-        run=subprocess.run([binary,mode],capture_output=True,text=True,timeout=60,
-                           env={**os.environ,'OMP_NUM_THREADS':'2'})
+        run=subprocess.run([binary,mode],capture_output=True,text=True,timeout=60,env=env)
         # An initialized-byte check inside an outlined host kernel is a native trap.
         if diagnostic is None:
             if run.returncode not in (-signal.SIGILL,-signal.SIGTRAP):
@@ -79,10 +102,8 @@ with tempfile.TemporaryDirectory() as temp:
         elif run.returncode==0 or diagnostic not in run.stderr:
             raise SystemExit(f'{mode} failed: exit={run.returncode}\n{run.stderr}')
     for mode,diagnostic in compile_failures.items():
-        run=subprocess.run([root/'tools/remix-build','--backend',args.backend,
-                            '--define',mode,'--nimcache',temp,'-o',binary,
-                            root/'tests/nimony/fixtures/kernelcontracts.nim'],
+        run=subprocess.run(build(fixtures/'kernelcontracts.nim',binary,f'-d:{mode}'),
                            capture_output=True,text=True,timeout=120)
         if run.returncode==0 or diagnostic not in run.stdout+run.stderr:
             raise SystemExit(f'{mode} failed: exit={run.returncode}\n{run.stdout}{run.stderr}')
-print(f'{len(cases)} runtime and {len(compile_failures)} compiler contract checks passed ({args.backend})')
+print(f'{len(domains)+len(cases)} runtime and {len(compile_failures)} compiler contract checks passed ({args.backend})')

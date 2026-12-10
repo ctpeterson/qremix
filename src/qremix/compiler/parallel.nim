@@ -26,6 +26,10 @@ SOFTWARE.
 
 ## Select the loop index type before body checking. Typing, generic
 ## specialization and subsequent capture outlining stay with existing Nimony.
+##
+## One loop body serves CPUs and GPUs, as with accelerator_for in Grid
+## (https://github.com/paboyle/Grid). As there, a packed loop gives the body
+## whole SIMD words on a CPU and single lanes on a GPU. See ATTRIBUTION.md.
 
 import plugins
 
@@ -116,7 +120,7 @@ proc main() =
       o.openTree("infix")
       o.addIdent "=="
       o.addSubtree kind
-      o.addSymUse "All.0." & geometry, n.info
+      o.addSymUse "Dense.0." & geometry, n.info
       o.closeTree()
       o.openTree("stmts")
       o.emitLoop(n, lattice, "ScalarSite", suffix, geometry)
@@ -131,10 +135,7 @@ proc main() =
       o.addIdent "executionLocation"
       o.addSymUse "Host.0." & suffix, n.info
       o.closeTree()
-      o.openTree("call")
-      o.addIdent "defined"
-      o.addIdent "remixCpu"
-      o.closeTree()
+      o.addSymUse "cpuBuild.0." & suffix, n.info
       o.closeTree()
       o.openTree("stmts")
       o.emitLoop(n, lattice, "PackedWord", suffix, geometry)

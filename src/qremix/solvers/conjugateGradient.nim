@@ -95,7 +95,7 @@ proc apply*[T](
       let shifted = op.plan.prepare(src, point)
       var v = outField.view(Write)
 
-      parallel for i in grid.sites(All): v[i] = value(v[i]) - shifted[i]
+      parallel for i in grid.sites(Dense): v[i] = value(v[i]) - shifted[i]
 
   atLocation(target): copyField(dst, outField)
 

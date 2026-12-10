@@ -25,8 +25,12 @@ SOFTWARE.
 ]#
 
 ## Periodic Cartesian domains. MPI Cartesian ranks vary fastest in the last
-## dimension. Grid numbers local sites, outer sites and lanes with axis 0
-## fastest.
+## dimension. Local sites, outer sites and lanes vary fastest in dimension 0.
+##
+## The layout comes from Grid (https://github.com/paboyle/Grid). It divides a
+## rank's sites among virtual nodes, one for each SIMD lane, so that an outer
+## site holds one site of every virtual node. Checkerboarding by a mask and a
+## halved dimension is also Grid's. See ATTRIBUTION.md.
 
 import qremix/comms/communicator
 
@@ -53,7 +57,7 @@ type
     descriptor: Geometry
 
 type
-  SiteKind* = enum Packed, All
+  SiteKind* = enum Packed, Dense
   PackedWord* = object
   PackedLane* = object
   ScalarSite* = object
@@ -61,6 +65,7 @@ type
 type
   Domain*[K; L: static[int]] = object
     lattice*: Lattice[L]
+    packed*: bool ## Visit scalar sites in packed storage order.
 
   PackedIndex*[L: static[int]] = object
     outer*: int
@@ -73,7 +78,7 @@ type
 func componentIndex(
   i: int,
   upper: int
-): int {.importc: "remix_nimIcheckB", header: "remix_device_bounds.hpp".}
+): int {.importc: "remix_nimIcheckB", header: "${path}/../backend/remix_device_bounds.hpp".}
 
 var lastIdentity: int
 
@@ -288,17 +293,21 @@ func laneSlot(g: Geometry; outer, lane: int): int =
     k = k div g.simd[d]
     stride *= g.reduced[d]*g.simd[d]
 
-func siteAt*[L: static[int]](d: Domain[PackedLane, L]; i: int): LaneIndex[L] =
-  let g = d.lattice.geometry
-
+func laneSite[L: static[int]](l: Lattice[L]; i: int): LaneIndex[L] =
+  # Read the descriptor in place. A copy of it for every site is costly.
   LaneIndex[L](
     outer: i div L,
     lane: i mod L,
-    slot: laneSlot(g, i div L, i mod L),
-    identity: g.identity
+    slot: laneSlot(l.descriptor, i div L, i mod L),
+    identity: l.descriptor.identity
   )
 
+func siteAt*[L: static[int]](d: Domain[PackedLane, L]; i: int): LaneIndex[L] =
+  laneSite(d.lattice, i)
+
 func siteAt*[L: static[int]](d: Domain[ScalarSite, L]; i: int): LaneIndex[L] =
+  if d.packed: return laneSite(d.lattice, i)
+
   let g = d.lattice.geometry
   var
     rest = i
@@ -357,7 +366,7 @@ func ownerRank*[L: static[int]](l: Lattice[L]; coords: Coordinates): int =
     result = result*g.rankGrid[d] + processor
 
 func localSlot*[L: static[int]](l: Lattice[L]; coords: Coordinates): int =
-  ## All-site ordinal on the owning rank. Caller supplies physical coordinates.
+  ## Dense ordinal on the owning rank. Caller supplies physical coordinates.
   let g = l.geometry
 
   result = 0

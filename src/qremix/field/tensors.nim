@@ -3,8 +3,8 @@ file: src/qremix/field/tensors.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -27,6 +27,10 @@ SOFTWARE.
 
 ## Precision and tensor values for lattice sites. The leading tensor index is
 ## always the contraction axis. SIMD lanes represent independent sites.
+##
+## Nested tensors whose innermost elements are SIMD words come from Grid
+## (https://github.com/paboyle/Grid), as do the lane permutations and the
+## treatment of a scalar as a multiple of the identity. See ATTRIBUTION.md.
 
 when not defined(windows):
   {.passL: "-lm".}
@@ -470,7 +474,7 @@ func permuteWord[T; L, level: static[int]](
   a: Word[T, L];
   index: typedesc[TensorAxis[level]]
 ): Word[T, L] {.untyped.} =
-  ## Grid permutes logical lanes i and i xor (L shr (level+1)).
+  ## As in Grid, exchange logical lanes i and i xor (L shr (level+1)).
   when (L and (L - 1)) != 0 or level < 0 or (L shr (level + 1)) == 0:
     {.error: "invalid permutation level for this lane count".}
   result = default(Word[T, L])

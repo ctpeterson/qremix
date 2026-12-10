@@ -44,7 +44,7 @@ proc run() =
   within Accelerator:
     var dst = f.view(WriteDiscard)
 
-    parallel for n in cb.sites(All):
+    parallel for n in cb.sites(Dense):
       let c = cb.globalCoords(n.slot, Odd)
 
       dst[n] = complex[S](float64(c[0] + c[1]), 1)
@@ -71,7 +71,7 @@ proc run() =
   within Host:
     var dst = equal.view(WriteDiscard)
 
-    parallel for n in l.sites(All): dst[n] = 3'i64
+    parallel for n in l.sites(Dense): dst[n] = 3'i64
     # Close the writing scope before acquiring an independent read.
   within Host:
     let planes = sliceSum(equal, 1)

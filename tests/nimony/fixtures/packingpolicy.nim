@@ -43,7 +43,7 @@ proc check() =
   within Host:
     var w = x.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       var v = default(Vector[Complex[D]])
 
       for c in 0..<nc:

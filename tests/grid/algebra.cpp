@@ -25,6 +25,8 @@ SOFTWARE.
 */
 
 // Exercise Grid's own tensor operations and collect each component in coordinate order.
+// This program uses Grid (https://github.com/paboyle/Grid), which has its own
+// license. See ATTRIBUTION.md.
 #include <Grid/Grid.h>
 #include <iomanip>
 using namespace Grid;

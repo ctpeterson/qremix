@@ -78,7 +78,7 @@ proc run(which: string) =
         let next = plan.prepare(src, k)
 
         discard src.view(Write)
-        for n in full.sites(All): discard next[n]
+        for n in full.sites(Dense): discard next[n]
   else: panic("unknown test")
 
 remixInit()

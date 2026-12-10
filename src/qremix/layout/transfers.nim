@@ -3,8 +3,8 @@ file: src/qremix/layout/transfers.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -45,7 +45,7 @@ proc coordinateCopy[T](
   require(a.geometry.rank == b.geometry.rank, "coordinate ranks differ")
   var entries = newSeq[SiteTransfer](b.localSites)
 
-  for n in b.sites(All):
+  for n in b.sites(Dense):
     var x = b.globalCoords(n, dst.parity)
     if wrap:
       for d in 0..<a.geometry.rank: x[d] = x[d] mod a.geometry.globalDims[d]

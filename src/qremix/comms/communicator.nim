@@ -28,6 +28,11 @@ SOFTWARE.
 ## shared-memory subcommunicator contains only ranks on this physical node.
 ## Initialize and finalize QrEmiX on the MPI main thread. Every rank must enter
 ## collectives in the same order and use matching buffer sizes and types.
+##
+## Sending traffic within a node through shared memory follows Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
+
+import qremix/backend/target
 
 type Transport* = enum
   ## Routes counted by the halo exchange, in received bytes.

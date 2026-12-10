@@ -1,5 +1,5 @@
 #[
-file: compiler/deviceclosure.nim
+file: src/qremix/compiler/deviceclosure.nim
 
 The MIT License (MIT)
 
@@ -26,7 +26,7 @@ SOFTWARE.
 
 ## Device closure, using the pinned compiler's existing Leng
 ## loader, symbol identities and serializer. No source parsing or copying.
-## Usage: reachable input.c.nif output.c.nif [exported-root ...]
+## The link driver is a Nim program and imports this module.
 
 import nifcoreparse
 import nifcdecl
@@ -196,45 +196,27 @@ proc cudaDecl(dest: var TokenBuf; d: Cursor; tags: TagPool) =
   dest.addSubtree p.body
   dest.closeTag()
 
-proc main() =
+proc writeDeviceClosure*(
+  input, output: string;
+  objects: seq[string];
+  cuda: bool
+): seq[string] =
+  ## Write the procedures reachable from this program's kernels to `output`
+  ## and return the exported name of each kernel. `input` is the main module.
   var
-    c = Closure(m: load(paramStr(1)))
-    roots = toHashSet(commandLineParams()[2..^1])
-  let automatic = roots.len == 0
-  var
+    c = Closure(m: load(input))
     entries: seq[string]
     candidates: seq[tuple[name: string, sym: SymId]]
     hostRoots: seq[SymId]
 
   # The driver has completed all host modules. The stock loader resolves
   # references lazily; this scan identifies only explicitly exported roots.
-  var
-    files: seq[string]
-    manifests: seq[string]
+  var files: seq[string]
 
-  for path in walkFiles(parentDir(paramStr(1)) / "*.linkmanifest.nif"):
-    manifests.add path
-  if manifests.len != 1:
-    quit "device closure: expected one current link manifest"
-  var
-    manifest = parseFromFile(manifests[0])
-    entry = beginRead(manifest)
+  for path in objects:
+    let ir = path.changeFileExt("c.nif")
 
-  entry.into:
-    while entry.hasMore:
-      if entry.kind == TagLit and
-          manifest.tags.tagName(entry.cursorTagId) == "file":
-        var path = entry
-
-        inc path
-        if path.kind == StrLit:
-          let objectPath = strVal(path)
-
-          if objectPath.endsWith(".o"):
-            let ir = objectPath.changeFileExt("c.nif")
-
-            if fileExists(ir): files.add ir
-      skip entry
+    if fileExists(ir): files.add ir
   files.sort()
   for path in files:
     var
@@ -252,9 +234,9 @@ proc main() =
           if def.extern != StrId(0):
             let name = c.m.pool.strings[def.extern]
 
-            if name in roots or (automatic and name.startsWith("remix_device_")):
+            if name.startsWith("remix_device_"):
               candidates.add (name, decl.name.symId)
-            elif automatic and name.startsWith("remix_host_"):
+            elif name.startsWith("remix_host_"):
               hostRoots.add decl.name.symId
         skip n
   # A Host kernel can race on the same global or indirect access as a device
@@ -267,9 +249,7 @@ proc main() =
   for root in candidates:
     if root.name in entries: quit "device closure: duplicate kernel export"
     entries.add root.name
-    roots.excl root.name
     c.visit(root.sym)
-  if roots.len != 0: quit "device closure: missing kernel roots: " & $roots
   var outbuf = createTokenBuf(1024, c.m.pool, c.m.tags)
 
   outbuf.openTag(c.m.tags.registerTag("stmts"))
@@ -282,13 +262,11 @@ proc main() =
         bounds = c.systemBounds(p.name.symId, info)
 
       if bounds.len > 0: boundDecl(outbuf, p, c.m.tags, bounds)
-      elif info.isImport or getEnv("REMIX_TARGET") != "cuda": outbuf.addSubtree d
+      elif info.isImport or not cuda: outbuf.addSubtree d
       else: cudaDecl(outbuf, d, c.m.tags)
-    elif d.stmtKind == ConstS and getEnv("REMIX_TARGET") == "cuda":
+    elif d.stmtKind == ConstS and cuda:
       cudaConstant(outbuf, d, c.m.tags)
     else: outbuf.addSubtree d
   outbuf.closeTag()
-  writeFile(paramStr(2), toModuleString(outbuf))
-  writeFile(paramStr(2) & ".roots", entries.join("\n"))
-
-main()
+  writeFile(output, toModuleString(outbuf))
+  result = entries

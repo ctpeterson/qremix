@@ -3,8 +3,8 @@ file: src/qremix/field/reductions.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -27,6 +27,9 @@ SOFTWARE.
 
 ## Global sums accumulate in double precision (or a 64-bit integer for
 ## integer fields). Device reductions transfer only partial sums back to MPI.
+##
+## The names sum, norm2 and innerProduct follow Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import qremix/field/private/nativeaccess
 import expressions
@@ -76,7 +79,7 @@ proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
       let v = f.view(Read)
       var w = wide.view(WriteDiscard)
 
-      parallel for i in grid.sites(All): w[i] = widen(v[i])
+      parallel for i in grid.sites(Dense): w[i] = widen(v[i])
     result = sumWide(wide, target)
 
 template sum*[T](f: Field[T]): untyped {.untyped.} =
@@ -113,7 +116,7 @@ proc normAt[T](f: Field[T]; target: Location): float64 {.untyped.} =
     let a = f.view(Read)
     var v = squares.view(WriteDiscard)
 
-    parallel for i in grid.sites(All):
+    parallel for i in grid.sites(Dense):
       let x = a[i]
 
       v[i] = siteDot(x, x).re
@@ -133,7 +136,7 @@ proc dotAt[T](a, b: Field[T]; target: Location): Complex[D] {.untyped.} =
       y = b.view(Read)
     var w = products.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = siteDot(x[n], y[n])
+    parallel for n in grid.sites(Dense): w[n] = siteDot(x[n], y[n])
   sumWide(products, target)
 
 func dotValue[T: SomeNumber](z: Complex[D]; t: typedesc[T]): float64 = z.re

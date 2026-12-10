@@ -3,8 +3,8 @@ file: tests/nimony/tlegacyrng.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -100,14 +100,14 @@ proc run() =
   within Accelerator:
     var v = outp.view(WriteDiscard)
 
-    parallel for n in l.sites(All):
+    parallel for n in l.sites(Dense):
       let site = uint64(l.globalLinear(n, UnsetParity))
 
       v[n] = sitePair(site)
   within Host:
     let v = outp.view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       let site = uint64(l.globalLinear(n, UnsetParity))
 
       m.seedIndep(139, site)

@@ -3,8 +3,8 @@ file: src/qremix/io/timesliceIo.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -203,7 +203,7 @@ proc readRegion*[T](
   within Host:
     var view = fusionWrite(executionContext, f, initialized and partial)
     if not initialized and partial:
-      for n in r.domain.sites(All): view[n] = default(T)
+      for n in r.domain.sites(Dense): view[n] = default(T)
     for i in 0..<r.count:
       let pos = r.domain.localSlot(r.globalPosition(i))
       var value = default(T)

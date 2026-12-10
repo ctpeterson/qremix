@@ -111,7 +111,7 @@ proc checkTimeslice() {.raises.} =
   within Accelerator:
     var output = src.view(WriteDiscard)
 
-    parallel for n in lattice.sites(All):
+    parallel for n in lattice.sites(Dense):
       output[n] = float64(lattice.globalLinear(n, UnsetParity))
   dst.fill(-1.0)
 
@@ -138,7 +138,7 @@ proc checkTimeslice() {.raises.} =
   within Host:
     let input = dst.view(Read)
 
-    for n in lattice.sites(All):
+    for n in lattice.sites(Dense):
       let c = lattice.globalCoords(n, UnsetParity)
       if c[1] == 1: assert input[n] == float64(c[0] + 8)
       else: assert input[n] == -1.0

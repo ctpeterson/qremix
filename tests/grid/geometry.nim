@@ -41,7 +41,7 @@ proc run() =
 
   within Accelerator:
     var w = src.view(WriteDiscard)
-    parallel for n in full.sites(All):
+    parallel for n in full.sites(Dense):
       w[n] = float64(globalLinear(full, n, UnsetParity))
 
   shifted.fill(0.0)
@@ -57,7 +57,7 @@ proc run() =
   var samples = newSeq[float64](7*full.globalSites)
   within Host:
     let v = shifted.view(Read)
-    for n in full.sites(All):
+    for n in full.sites(Dense):
       let
         g = full.globalCoords(n, UnsetParity)
         h = siteAt(domain(half, ScalarSite), half.localSlot(g))

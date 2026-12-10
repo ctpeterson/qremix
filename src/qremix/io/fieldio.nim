@@ -3,8 +3,8 @@ file: src/qremix/io/fieldio.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -111,7 +111,7 @@ proc writeChannel[T](file: pointer; f: Field[T]; kind: Dtype) {.untyped.} =
   within Host:
     let v = f.view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       let idx = localFileSlot(g, n.slot)
       encodeSample(payload, idx*kind.width, kind, sampleValue(v[n]))
 
@@ -128,7 +128,7 @@ proc readChannel[T](file: pointer; f: var Field[T]; kind: Dtype) {.untyped.} =
   within Host:
     var v = f.view(WriteDiscard)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       let
         idx = localFileSlot(g, n.slot)
         x = decodeSample(payload, idx*kind.width, kind)

@@ -2,6 +2,8 @@
 
 # Lattice fields in Nimony
 
+Much of the design described here comes from the Grid library. [Attribution](../ATTRIBUTION.md) lists what QrEmiX takes from Grid and QEX.
+
 ## Geometry and tensors
 
 Pass the global periodic extents to `newLattice(dimensions, mpi = rankGrid, simd = laneGrid)`. Either grid can be omitted. The process grid has one factor per dimension and its product must match the communicator size. MPI Cartesian rank numbering varies fastest in the last dimension. Local coordinates, outer sites and SIMD lanes vary fastest in dimension zero. The default logical SIMD width is four across all precisions. Set it for the build with `--define RemixLanes=8`, for example. The SIMD factors must divide the local extents and multiply to that width. The descriptor supports one through eight dimensions.
@@ -22,7 +24,7 @@ Pass the global periodic extents to `newLattice(dimensions, mpi = rankGrid, simd
 
 Views keep their storage alive through completion. Host view and site-proxy access checks the lifetime of the context. Overlapping independent read and write views are rejected. Use a fresh block when switching from explicit view access to a whole-field operation on the same field.
 
-Use `parallel for n in lattice.sites(All)` for one numerical operation per local scalar site. `globalCoords(n, parity)` gives physical coordinates. `sites(Packed)` supplies an outer-site word on CPU and its individual lanes on GPU. This makes lane-wise arithmetic portable across targets. Lexicographic fields support `All`. For a packed field, a component access can have the form `view[n][spin][row, col]`.
+Use `parallel for n in lattice.sites(Dense)` for one numerical operation per local scalar site. `globalCoords(n, parity)` gives physical coordinates. `sites(Packed)` supplies an outer-site word on CPU and its individual lanes on GPU. This makes lane-wise arithmetic portable across targets. Packed AoSoA and lexicographic fields both support `Dense`, and one loop can use both: `view[n]` is the scalar site, and components can be read or written as `view[n][spin][row, col]`. If every captured view is packed, a parallel `Dense` loop visits an outer site's lanes together. `Packed` requires packed fields and vectorizes lane-wise arithmetic on CPUs.
 
 Inside a context, expressions such as `y = a*x + y` lower to the same site-loop machinery as explicit kernels. Unary negation, conjugation, matrix adjoint and trace can also participate in a fused expression, for example `t = trace(adj(a)*a)`. A typed compiler plugin recognizes QrEmiX arithmetic, acquires deduplicated views and handles an in-place destination. Function calls with side effects and completed shifts retain ordinary evaluation order. Sums, inner products and squared norms reduce across the job. `sliceSum(field, axis)` returns one sum for each global plane perpendicular to that axis.
 
@@ -38,7 +40,7 @@ let forward = plan.point(0)
 within Accelerator:
   let next = plan.prepare(x, forward)
   var resultView = y.view(WriteDiscard)
-  parallel for n in lattice.sites(All):
+  parallel for n in lattice.sites(Dense):
     resultView[n] = next[n]
 ```
 
@@ -60,7 +62,7 @@ On a node, host halos can go through MPI shared windows. CUDA and HIP try device
 | `REMIX_GPU_AWARE_MPI=1` | Use device MPI buffers on supported backends. Requires a GPU-aware MPI installation. |
 | `REMIX_CHECK_COLLECTIVES=1` | Check that ranks entering QrEmiX collectives submit the same operation and arguments. |
 
-Call collective operations in the same order on every rank. `make check-transport` runs coordinate, route-counter, and communicator-lifetime checks. The suite has passed on one host with OpenMP, HIP and SYCL. The HIP IPC check (`make check-transport BACKEND=hip EXTRA_FLAGS='--arch gfx1201 --require-ipc'`) used two ranks on one AMD GPU. A four-process fixture creates two shared domains on that host to test a stencil that crosses both kinds of boundary. The CUDA path has been compiled for `sm_80`. Physical multi-node communication, inter-GPU NVLink and GPU-aware MPI require verification on a suitably equipped cluster.
+Call collective operations in the same order on every rank. `nimble transport` runs coordinate, route-counter, and communicator-lifetime checks. The suite has passed on one host with OpenMP, HIP and SYCL. The HIP IPC check (`python3 tests/nimony/test_transport.py --backend hip --arch gfx1201 --require-ipc`) used two ranks on one AMD GPU. A four-process fixture creates two shared domains on that host to test a stencil that crosses both kinds of boundary. The CUDA path has been compiled for `sm_80`. Physical multi-node communication, inter-GPU NVLink and GPU-aware MPI require verification on a suitably equipped cluster.
 
 ## Algorithms and data
 
@@ -72,9 +74,9 @@ Field arithmetic lives in `src/qremix/field/expressions.nim`. Assignment and vie
 
 The statement pass in `src/qremix/compiler/remixstatements.nim` selects candidate assignments and initializers. The typed pass in `src/qremix/compiler/pointwise.nim` recognizes resolved QrEmiX operations, tracks repeated operands, and emits an ordinary site loop. The same outliner processes that loop and a handwritten `parallel for`. It validates captured views and binds the induction variable to the selected lattice domain.
 
-For accelerators, `compiler/deviceclosure.nim` walks Nimony's lowered symbol graph from the outlined kernel entry points. The build driver emits one device translation unit with the required private procedures and data. The C++ runtime owns streams, storage and MPI operations. Nimony compiles tensor arithmetic, application kernels, stencil declarations and solver iteration. The compiler plugins use the Nimony plugin interface. A kernel can capture ordinary numerical values and use directly called numerical routines. Indirect calls, recursion, managed captures and unapproved host FFI are diagnosed during compilation.
+For accelerators, `src/qremix/compiler/deviceclosure.nim` walks Nimony's lowered symbol graph from the outlined kernel entry points. The link driver, `src/qremix/compiler/remixlink.nim`, emits one device translation unit with the required private procedures and data. The C++ runtime owns streams, storage and MPI operations. Nimony compiles tensor arithmetic, application kernels, stencil declarations and solver iteration. The compiler plugins use the Nimony plugin interface. A kernel can capture ordinary numerical values and use directly called numerical routines. Indirect calls, recursion, managed captures and unapproved host FFI are diagnosed during compilation.
 
-The public numerical checks can be rerun with `make check-grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The projected-spinor case applies Grid's spin projectors after shifting a full field, then compares those outputs with QrEmiX’s reduced payloads projected before exchange.
+The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The projected-spinor case applies Grid's spin projectors after shifting a full field, then compares those outputs with QrEmiX’s reduced payloads projected before exchange.
 
 ## Performance measurements
 

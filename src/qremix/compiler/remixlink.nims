@@ -1,4 +1,4 @@
-# file: build/nimony.mk
+# file: src/qremix/compiler/remixlink.nims
 #
 # The MIT License (MIT)
 #
@@ -22,26 +22,16 @@
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
 
-# REMIX_ROOT is supplied by configure when building outside the source tree.
-REMIX_ROOT ?= $(CURDIR)
-BACKEND ?= cpu
-RANKS ?= 2
-REMIX_BIN ?= $(CURDIR)/bin
-EXTRA_FLAGS ?=
-.DEFAULT_GOAL := ex0
-.PHONY: ex0 test tests check-grid check-transport
+# The link driver reads Nimony's intermediate code with Nimony's own modules.
+import std/os
 
-ex0:
-	"$(REMIX_ROOT)/tools/remix-build" --backend "$(BACKEND)" $(EXTRA_FLAGS) -o "$(REMIX_BIN)/ex0" "$(REMIX_ROOT)/src/qremix/examples/ex0.nim"
+let nimony = getEnv("NIMONY_ROOT", findExe("nimony").parentDir.parentDir)
 
-test tests:
-	python3 "$(REMIX_ROOT)/tests/nimony/run.py" --backend "$(BACKEND)" --ranks "$(RANKS)"
+if not dirExists(nimony / "src/lengc"):
+  quit "Put Nimony's bin directory on PATH, or set NIMONY_ROOT to its source tree."
 
-check-grid:
-	python3 "$(REMIX_ROOT)/tests/grid/compare.py" --case solve --backend "$(BACKEND)" --ranks "$(RANKS)"
-	python3 "$(REMIX_ROOT)/tests/grid/compare.py" --case algebra --backend "$(BACKEND)" --ranks "$(RANKS)"
-	python3 "$(REMIX_ROOT)/tests/grid/compare.py" --case geometry --backend "$(BACKEND)" --ranks "$(RANKS)"
-	python3 "$(REMIX_ROOT)/tests/grid/compare.py" --case projected --backend "$(BACKEND)" --ranks "$(RANKS)"
-
-check-transport:
-	python3 "$(REMIX_ROOT)/tests/nimony/test_transport.py" --backend "$(BACKEND)" $(EXTRA_FLAGS)
+switch("path", nimony / "src/lib")
+switch("path", nimony / "src/lengc")
+switch("define", "nimonyBin=" & nimony / "bin")
+switch("hints", "off")
+switch("warnings", "off")

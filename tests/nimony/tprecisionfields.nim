@@ -53,7 +53,7 @@ proc testSpin() =
   within Accelerator:
     var w = a.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       var x = default(SpinorSite[D, 2])
       for s in 0..<2:
         for k in 0..<nc:
@@ -81,7 +81,7 @@ proc testSpin() =
       h = c.view(Read)
       m = matrices.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let
         orig = v[n]
         spin = h[n]

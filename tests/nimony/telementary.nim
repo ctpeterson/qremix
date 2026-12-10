@@ -52,7 +52,7 @@ proc testPacked() =
       s = roots.view(WriteDiscard)
       q = quotients.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       let
         a = broadcast(complex[D](3.0e250, -4.0e250), RemixLanes)
         b = broadcast(complex[D](1.0e250, 1.0e250), RemixLanes)
@@ -70,7 +70,7 @@ proc testPacked() =
       s = roots.view(Read)
       q = quotients.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       require(abs(r[n] - 13.00909790174247) < 1e-12, "packed elementary math")
       require(abs(s[n].re/1e125 - 2.0) < 1e-13, "scaled complex root real")
       require(abs(s[n].im/1e125 + 1.0) < 1e-13, "scaled complex root imag")

@@ -36,7 +36,7 @@ proc verify(dimensions: openArray[int]) =
   within Accelerator:
     var output = source.view(WriteDiscard)
 
-    parallel for site in lattice.sites(All):
+    parallel for site in lattice.sites(Dense):
       output[site] = float64(lattice.globalLinear(site, UnsetParity))
 
   var stride = 1
@@ -49,7 +49,7 @@ proc verify(dimensions: openArray[int]) =
       within Host:
         let input = shifted.view(Read)
 
-        for site in lattice.sites(All):
+        for site in lattice.sites(Dense):
           let
             x = lattice.coordinate(site, axis, UnsetParity)
             wrapped = ((x + delta) mod period + period) mod period

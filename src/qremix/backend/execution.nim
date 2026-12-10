@@ -26,7 +26,12 @@ SOFTWARE.
 
 ## Lexical execution contexts, owned fields and checked views. A field's type
 ## parameter is its scalar mathematical site on every storage representation.
+##
+## Fields are reached through views, opened on the host or the accelerator to
+## read, write or overwrite, as in Grid (https://github.com/paboyle/Grid). See
+## ATTRIBUTION.md.
 
+import qremix/backend/target
 import qremix/field/private/accesskey
 import qremix/field/private/packedcontract
 import qremix/layout/geometry
@@ -122,7 +127,7 @@ proc shadowAccess(
   lanes: int,
   lane: int;
   writing: bool
-) {.importc: "remix_shadow_access", header: "remix_device_bounds.hpp".}
+) {.importc: "remix_shadow_access", header: "${path}/remix_device_bounds.hpp".}
 
 proc viewDevice(v: pointer): bool {.importc: "remix_view_device".}
 
@@ -279,6 +284,16 @@ template parallel*(body: untyped) {.untyped.} =
 
 func contextAddress(context: Context): pointer = context.handle
 
+# Without an accelerator, every parallel loop runs on the host.
+const cpuBuild = remixBackend == "cpu"
+
+func packedView[T, M](v: FieldView[T, M]): bool {.untyped.} = v.order == AoSoA
+
+# A dense loop over packed views alone visits each outer site's lanes together.
+# In lexicographic order it would reload every packed word once per lane.
+proc visitPacked[K; L: static[int]](d: var Domain[K, L]; packed: bool) =
+  d.packed = packed
+
 template domainSize(d: untyped): untyped {.untyped.} = loopCount(d)
 
 template domainSite(d, i: untyped): untyped {.untyped.} = siteAt(d, i)
@@ -295,7 +310,7 @@ iterator sites*[L: static[int]](
   l: Lattice[L];
   kind: SiteKind
 ): LaneIndex[L] {.sideEffect.} =
-  require(kind == All, "sites(Packed) requires a parallel site loop")
+  require(kind == Dense, "sites(Packed) requires a parallel site loop")
   for i in 0..<l.localSites: yield siteAt(domain(l, ScalarSite), i)
 
 proc open[T, M](

@@ -55,7 +55,7 @@ proc main() =
   within Host:
     var v = exact.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       let x = grid.globalCoords(n.slot, UnsetParity)
 
       v[n] = float64((3*x[0] + x[1]*x[0] + 2*x[1]) mod 19 - 9)
@@ -64,7 +64,7 @@ proc main() =
   within Host:
     let b = source.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let x = grid.globalCoords(n.slot, UnsetParity)
       var y = 0.0
 

@@ -26,6 +26,9 @@ SOFTWARE.
 
 ## Sum over planes perpendicular to a Cartesian axis. Every rank receives the
 ## result indexed by the physical global coordinate along that axis.
+##
+## The operation comes from Grid (https://github.com/paboyle/Grid). See
+## ATTRIBUTION.md.
 
 import qremix/field/private/nativeaccess
 import expressions
@@ -118,7 +121,7 @@ proc sliceAt[T](
       let x = f.view(Read)
       var y = wide.view(WriteDiscard)
 
-      parallel for n in l.sites(All): y[n] = widen(x[n])
+      parallel for n in l.sites(Dense): y[n] = widen(x[n])
     result = sliceWide(wide, axis, target)
 
 template sliceSum*[T](f: Field[T]; axis: int): untyped {.untyped.} =

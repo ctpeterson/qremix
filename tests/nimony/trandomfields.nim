@@ -76,7 +76,7 @@ proc testFields[R](algorithm: typedesc[R]) {.untyped.} =
       a = spins.view(Read)
       b = second.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       var state = siteStream(R, 15, uint64(globalLinear(grid, n, Odd)))
       let spin = a[n]
 
@@ -110,7 +110,7 @@ proc testDistributions() =
   within Accelerator:
     var v = values.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       var
         r = siteStream(Philox4x64, 19, uint64(n.slot))
         z = default(Draws)
@@ -124,7 +124,7 @@ proc testDistributions() =
   within Host:
     let v = values.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let z = v[n]
       var r = siteStream(Philox4x64, 19, uint64(n.slot))
       require(abs(z[0]-box.generate(r)) < 1e-10, "Box-Muller distribution")

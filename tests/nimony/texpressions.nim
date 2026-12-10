@@ -50,7 +50,7 @@ proc main() =
       x = state.x.view(WriteDiscard)
       y = b.view(WriteDiscard)
 
-    parallel for i in grid.sites(All):
+    parallel for i in grid.sites(Dense):
       x[i] = float64(globalLinear(grid, i, UnsetParity))
       y[i] = 1.0
   within Accelerator:
@@ -63,7 +63,7 @@ proc main() =
       x = state.x.view(Read)
       y = b.view(Read)
 
-    for i in grid.sites(All):
+    for i in grid.sites(Dense):
       let v = 2.0*float64(globalLinear(grid, i, UnsetParity)) + 1.0
 
       assert x[i] == v
@@ -100,7 +100,7 @@ proc testUnary() =
   within Host:
     var writer = a.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       let k = float64(globalLinear(grid, n, UnsetParity))
       var m = default(M)
 
@@ -115,7 +115,7 @@ proc testUnary() =
   within Host:
     let v = outField.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let k = float64(globalLinear(grid, n, UnsetParity))
 
       assert v[n] == complex[D](k + 1.0 - (k*k + 19.0), -1.0)

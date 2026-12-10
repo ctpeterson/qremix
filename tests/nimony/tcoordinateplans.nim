@@ -62,14 +62,14 @@ proc check() =
 
   within Host:
     var v = src.view(WriteDiscard)
-    for n in a.sites(All):
+    for n in a.sites(Dense):
       let x = a.globalCoords(n, UnsetParity)
       var value = default(Vector[float64, 2])
       value[0] = float64(x[0] + width*x[1])
       value[1] = -value[0] - 0.5
       v[n] = value
 
-  for n in b.sites(All):
+  for n in b.sites(Dense):
     var x = b.globalCoords(n, UnsetParity)
     x[0] = (x[0] + 11) mod width
     x[1] = 7 - x[1]
@@ -87,12 +87,12 @@ proc check() =
       v = dst.view(Read)
       w = back.view(Read)
       original = src.view(Read)
-    for n in b.sites(All):
+    for n in b.sites(Dense):
       let
         x = b.globalCoords(n, UnsetParity)
         expected = float64((x[0] + 11) mod width + width*(7 - x[1]))
       require(v[n][0] == expected and v[n][1] == -expected - 0.5, "gather")
-    for n in a.sites(All):
+    for n in a.sites(Dense):
       require(w[n][0] == original[n][0] and w[n][1] == original[n][1],
               "inverse scatter")
 
@@ -100,14 +100,14 @@ proc check() =
   # lists and must still participate, sending any requested source data.
   var subset: seq[SiteTransfer] = @[]
   if worldRank() == ranks - 1:
-    for n in b.sites(All):
+    for n in b.sites(Dense):
       if n.slot mod 3 == 0:
         subset.add(SiteTransfer(local: n, remote: default(Coordinates)))
   let sparse = newGatherPlan(a, b, subset)
   within Accelerator: sparse.apply(dst, src)
   within Host:
     let v = dst.view(Read)
-    for n in b.sites(All):
+    for n in b.sites(Dense):
       let x = b.globalCoords(n, UnsetParity)
       let expected =
         if worldRank() == ranks - 1 and n.slot mod 3 == 0: 0
@@ -119,12 +119,12 @@ proc check() =
   within Accelerator: replica.replicateFrom(src)
   within Host:
     let v = replica.view(Read)
-    for n in bigger.sites(All):
+    for n in bigger.sites(Dense):
       let x = bigger.globalCoords(n, UnsetParity)
       require(v[n][0] == float64(x[0] mod width + width*x[1]), "replication")
 
   # An in-place permutation must read the original source on every rank.
-  for n in a.sites(All):
+  for n in a.sites(Dense):
     var x = a.globalCoords(n, UnsetParity)
     x[0] = (x[0] + 1) mod width
     entries[n.slot] = SiteTransfer(local: n, remote: x)
@@ -132,7 +132,7 @@ proc check() =
   within Accelerator: shift.apply(back)
   within Host:
     let v = back.view(Read)
-    for n in a.sites(All):
+    for n in a.sites(Dense):
       let x = a.globalCoords(n, UnsetParity)
       require(v[n][0] == float64((x[0]+1) mod width + width*x[1]),
               "in-place permutation")
@@ -140,7 +140,7 @@ proc check() =
   dst.remapLocalFrom(src)
   within Host:
     let v = dst.view(Read)
-    for n in b.sites(All):
+    for n in b.sites(Dense):
       require(v[n][0] == float64(b.globalLinear(n, UnsetParity)), "local map")
 
 proc checkHalf() =
@@ -156,8 +156,8 @@ proc checkHalf() =
   odd.setParity(Odd)
   within Host:
     var v = even.view(WriteDiscard)
-    for n in half.sites(All): v[n] = float64(half.globalLinear(n, Even))
-  for n in half.sites(All):
+    for n in half.sites(Dense): v[n] = float64(half.globalLinear(n, Even))
+  for n in half.sites(Dense):
     var x = half.globalCoords(n, Odd)
     x[0] = (x[0] + width - 1) mod width
     sites[n.slot] = SiteTransfer(local: n, remote: x)
@@ -165,7 +165,7 @@ proc checkHalf() =
   within Accelerator: plan.apply(odd, even)
   within Host:
     let v = odd.view(Read)
-    for n in half.sites(All):
+    for n in half.sites(Dense):
       let x = half.globalCoords(n, Odd)
       require(v[n] == float64((x[0]+width-1) mod width + width*x[1]),
               "checkerboard gather")

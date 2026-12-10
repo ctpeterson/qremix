@@ -47,7 +47,7 @@ proc main() =
   within Accelerator:
     var v = f.view(WriteDiscard)
 
-    parallel for i in grid.sites(All):
+    parallel for i in grid.sites(Dense):
       let k = float64(globalLinear(grid, i, UnsetParity) mod 4)
 
       v[i] = complex[S](k, 1.0)
@@ -69,7 +69,7 @@ proc main() =
   within Host:
     var x = b.view(Read)
 
-    for i in grid.sites(All):
+    for i in grid.sites(Dense):
       assert x[i] == complex[S](
         float64(globalLinear(grid, i, UnsetParity) mod 4),
         1.0

@@ -45,7 +45,7 @@ proc verify(f: Field[Site]; expected: Site) =
       x = f.view(Read)
       l = f.lattice
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       for i in 0..<2:
         for j in 0..<2:
           require(
@@ -104,7 +104,7 @@ proc run() =
   verify(c, (m*k)*(m*k))
 
   # This site value is already packed mathematics inside a lexicographic
-  # field. The All-site index must retain its ordinary storage mapping.
+  # field. The dense-site index must retain its ordinary storage mapping.
   type MathematicalWord = Matrix[PackedComplex[S, 2], 2]
   var
     u = l.newField(MathematicalWord, layout = Lexicographic)
@@ -114,16 +114,16 @@ proc run() =
   within Host:
     var x = u.view(WriteDiscard)
 
-    parallel for n in l.sites(All): x[n] = packed
+    parallel for n in l.sites(Dense): x[n] = packed
   within Host:
     let x = u.view(Read)
     var z = w.view(WriteDiscard)
 
-    parallel for n in l.sites(All): z[n] = x[n]*x[n]
+    parallel for n in l.sites(Dense): z[n] = x[n]*x[n]
   within Host:
     let z = w.view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       let got = laneValue(z[n], 1)
 
       require(got[0, 1] == (m*m)[0, 1], "nested mathematical word product")

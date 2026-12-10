@@ -37,7 +37,7 @@ proc main() =
   within Host:
     var v = a.view(WriteDiscard)
 
-    for n in l.sites(All): v[n] = float64(n.slot)
+    for n in l.sites(Dense): v[n] = float64(n.slot)
   within Accelerator:
     let v = a.view(Read)
     var w = b.view(WriteDiscard)
@@ -46,7 +46,7 @@ proc main() =
   within Host:
     let v = b.view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       require(v[n] == 2.0*float64(n.slot), "packed accelerator result mismatch")
 
 main()

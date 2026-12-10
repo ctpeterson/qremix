@@ -1,8 +1,12 @@
 # QrEmiX
 
-QrEmiX is a portable lattice field theory framework based on [https://github.com/jcosborn/qex](QEX) and [https://github.com/paboyle/Grid](Grid). 
+QrEmiX ("Remix" for short) is a portable lattice field theory framework that reworks the design of [https://github.com/jcosborn/qex](Quantum EXpressions) (QEX) around syntactic elegenance, performance, and portability. Its core structures combine ideas from both QEX and [https://github.com/paboyle/Grid](Grid). It is written entirely in (https://github.com/nim-lang/nimony)[Nimony], a modern implementation of the elegant (https://nim-lang.org)[Nim] programming language. 
 
-QrEmiX ("remix" for short) is a Nimony library for computing on distributed Cartesian lattices. A field assigns a real number, complex number, vector or matrix to each site. The same numerical procedure can run on an OpenMP team or an accelerator. QrEmiX distributes the lattice over MPI ranks and folds sites into SIMD lanes.
+Understanding that researchers these days deploy agentic workflows to write their code, Remix is intended to make writing software in this manner safe, inspectable, and performant. 
+
+Remix is currently under development. 
+
+Below is an example of Remix's basic idioms. 
 
 ```nim
 import qremix
@@ -11,18 +15,39 @@ import std/syncio
 proc main() =
   remixInit()
   
-  let lattice = newLattice([16, 8])
+  let lattice = newLattice([16, 8]) # construct lattice
+
+  # fields are constructed from lattice; double-precision complex scalar field here
   var x = lattice.newField(Complex[D])
   var y = lattice.newField(Complex[D])
   
-  within Accelerator:
-    var v = x.view(WriteDiscard)
-    parallel for n in lattice.sites(All):
-      v[n] = complex[D](float64(globalLinear(lattice, n, UnsetParity)))
+  within Accelerator: # execution context for running on accelerator devices like GPUs
+    var xv = x.view(WriteDiscard)
+
+    # "parallel for" statements compile to GPU kernels in Accelerator context
+    parallel for n in lattice.sites(Dense): # iterate over all sites
+      xv[n] = complex[D](float64(globalLinear(lattice, n, UnsetParity)))
   
   within Accelerator:
-    y = 2.0*x + x
+    y = 2.0*x + x # classic (fused) whole-field operations
   
+  within Accelerator:
+    # this is a more verbose way of calculating y = 2.0*x + x
+    var xv = x.view(Read)
+    var yv = y.view(Write)
+
+    parallel for n in lattice.sites(Packed): # iterate over packed lattice sites
+      yv[n] = 2.0*xv[n] + xv[n] # yv[n] is coalesced write, xv[n] is coalesced read
+  
+  within Host: # execution context for running on host device
+    # y = 2.0*x + x can also be calculated on the host
+    var xv = x.view(Read)
+    var yv = y.view(Write)
+
+    # "parallel for" compiles to threaded OpenMP loop in Host context
+    parallel for n in lattice.sites(Packed):
+      yv[n] = 2.0*xv[n] + xv[n]
+
   let shifted = Cshift(y, 0, 1)
   let total = sum(shifted)
   
@@ -33,10 +58,4 @@ proc main() =
 main()
 ```
 
-Packed arithmetic, explicit site loops, checkerboard transfers and finite-displacement stencils share the same domain and storage. Each rank belongs to a job communicator and a node-local communicator. Local halo traffic uses shared memory or GPU peer copies where the hardware supports them. Off-node halo traffic uses the job communicator.
 
-The existing `DiracFermion()` and `HalfFermion()` constructors produce fields of nested spin and color vectors. Their components use the same views, site loops and projected halo exchange as other tensors.
-
-Build QrEmiX with Nimony. With the toolchain installed, run `make ex0` and `OMP_NUM_THREADS=2 mpiexec -n 2 ./bin/ex0`. The example sums an even/odd field after a periodic shift and prints 10240.
-
-[Installation](INSTALL.md) · [Build and test commands](BUILD.md) · [Nimony API and runtime](docs/nimony.md)

@@ -27,7 +27,8 @@ SOFTWARE.
 ## Check kernel capture and name resolution with a selective public import.
 
 from qremix import newLattice, newField, within, Host, Accelerator, view,
-  WriteDiscard, Read, sites, All, parallel, require, remixInit, remixFinalize, `[]`,
+  WriteDiscard, Read, sites, Dense, parallel, require, remixInit,
+  remixFinalize, `[]`,
   `[]=`
 
 # Outlining must bind its own helpers and preserve user fields, constructor keys
@@ -52,7 +53,7 @@ proc check() =
   within Accelerator:
     var outputView = f.view(WriteDiscard)
 
-    parallel for n in l.sites(All):
+    parallel for n in l.sites(Dense):
       let entry = Pair(outputView: other.outputView, exValue0: exValue0)
 
       outputView[n] =
@@ -61,7 +62,7 @@ proc check() =
   within Host:
     let x = f.view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       require(
         x[n] == float64(5 + 17 + 11 + 13 + 23 + n.slot),
         "incorrect capture remap"

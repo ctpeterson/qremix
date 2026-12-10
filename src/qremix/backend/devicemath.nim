@@ -28,72 +28,72 @@ SOFTWARE.
 
 func deviceSqrt*(
   x: float64
-): float64 {.importc: "remix_math_sqrt", header: "remix_math.h".}
+): float64 {.importc: "remix_math_sqrt", header: "${path}/remix_math.h".}
 
 func deviceLog*(
   x: float64
-): float64 {.importc: "remix_math_log", header: "remix_math.h".}
+): float64 {.importc: "remix_math_log", header: "${path}/remix_math.h".}
 
 func deviceCos*(
   x: float64
-): float64 {.importc: "remix_math_cos", header: "remix_math.h".}
+): float64 {.importc: "remix_math_cos", header: "${path}/remix_math.h".}
 
 func deviceLog1p*(
   x: float64
-): float64 {.importc: "remix_math_log1p", header: "remix_math.h".}
+): float64 {.importc: "remix_math_log1p", header: "${path}/remix_math.h".}
 
 func deviceSin*(
   x: float64
-): float64 {.importc: "remix_math_sin", header: "remix_math.h".}
+): float64 {.importc: "remix_math_sin", header: "${path}/remix_math.h".}
 
 func deviceErfc*(
   x: float64
-): float64 {.importc: "remix_math_erfc", header: "remix_math.h".}
+): float64 {.importc: "remix_math_erfc", header: "${path}/remix_math.h".}
 
 func deviceExp*(
   x: float64
-): float64 {.importc: "remix_math_exp", header: "remix_math.h".}
+): float64 {.importc: "remix_math_exp", header: "${path}/remix_math.h".}
 
 func deviceNextAfter*(
   x: float64,
   toward: float64
-): float64 {.importc: "remix_math_nextafter", header: "remix_math.h".}
+): float64 {.importc: "remix_math_nextafter", header: "${path}/remix_math.h".}
 
 func deviceExpm1*(
   x: float64
-): float64 {.importc: "remix_math_expm1", header: "remix_math.h".}
+): float64 {.importc: "remix_math_expm1", header: "${path}/remix_math.h".}
 
 func deviceAcos*(
   x: float64
-): float64 {.importc: "remix_math_acos", header: "remix_math.h".}
+): float64 {.importc: "remix_math_acos", header: "${path}/remix_math.h".}
 
 func deviceTanh*(
   x: float64
-): float64 {.importc: "remix_math_tanh", header: "remix_math.h".}
+): float64 {.importc: "remix_math_tanh", header: "${path}/remix_math.h".}
 
 func deviceAtan*(
   x: float64
-): float64 {.importc: "remix_math_atan", header: "remix_math.h".}
+): float64 {.importc: "remix_math_atan", header: "${path}/remix_math.h".}
 
 func deviceAtan2*(
   y: float64,
   x: float64
-): float64 {.importc: "remix_math_atan2", header: "remix_math.h".}
+): float64 {.importc: "remix_math_atan2", header: "${path}/remix_math.h".}
 
 func deviceTrunc*(
   x: float64
-): float64 {.importc: "remix_math_trunc", header: "remix_math.h".}
+): float64 {.importc: "remix_math_trunc", header: "${path}/remix_math.h".}
 
 func deviceCopySign*(
   x: float64,
   sign: float64
-): float64 {.importc: "remix_math_copysign", header: "remix_math.h".}
+): float64 {.importc: "remix_math_copysign", header: "${path}/remix_math.h".}
 
 func deviceIlogb*(
   x: float64
-): int32 {.importc: "remix_math_ilogb", header: "remix_math.h".}
+): int32 {.importc: "remix_math_ilogb", header: "${path}/remix_math.h".}
 
 func deviceScalbn*(
   x: float64;
   exponent: int32
-): float64 {.importc: "remix_math_scalbn", header: "remix_math.h".}
+): float64 {.importc: "remix_math_scalbn", header: "${path}/remix_math.h".}

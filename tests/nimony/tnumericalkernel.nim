@@ -55,7 +55,7 @@ broadcast(seed)
 within Accelerator:
   var w = field.view(WriteDiscard)
 
-  parallel for n in cb.sites(All):
+  parallel for n in cb.sites(Dense):
     w[n] = noise(uint64(globalLinear(cb, n, Odd)), seed)
 var residual = cb.newField(Vector[float64, 3])
 
@@ -63,7 +63,7 @@ residual.setParity(Odd)
 within Accelerator:
   var w = residual.view(WriteDiscard)
 
-  parallel for n in cb.sites(All):
+  parallel for n in cb.sites(Dense):
     let
       sign = if (n.slot and 1) == 0: 1.0 else: -1.0
       h = real[H](sign*1.015625)
@@ -82,7 +82,7 @@ within Host:
     r = field.view(Read)
     rs = residual.view(Read)
 
-  for n in cb.sites(All):
+  for n in cb.sites(Dense):
     let
       got = r[n]
       expected = noise(uint64(globalLinear(cb, n, Odd)), 157)

@@ -46,6 +46,12 @@ proc verify(l: Lattice[RemixLanes]; p: int) =
 
     let physical = siteAt(domain(l, PackedLane), k)
     assert physical.slot == s.slot and s.slot == i
+
+    var stored = domain(l, ScalarSite)
+    stored.packed = true
+    let dense = siteAt(stored, k)
+
+    assert dense.slot == i and dense.outer == s.outer and dense.lane == s.lane
     let x = globalCoords(l, i, p)
 
     for d in 0..<g.rank:

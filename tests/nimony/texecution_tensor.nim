@@ -56,7 +56,7 @@ proc main() =
   within Accelerator:
     var v = links.view(WriteDiscard)
 
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       v[n] = entries(n.slot)
       v[n][1][0, 2] = complex[D](float64(n.slot + 113), -7.0)
   within Accelerator:
@@ -73,11 +73,11 @@ proc main() =
     let src = links.view(Read)
     var dst = alternate.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): dst[n] = src[n]
+    parallel for n in grid.sites(Dense): dst[n] = src[n]
   within Host:
     var v = alternate.view(Write)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let x: Links = v[n]
 
       require(
@@ -95,7 +95,7 @@ proc main() =
       v = alternate.view(Read)
       b = blocks.view(Read)
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       require(b[n][1, 0][0, 1] == real[D](13.0), "nested matrix packed write")
       require(
         v[n][1][2, 2] == complex[D](100.0, float64(n.slot)),

@@ -26,6 +26,10 @@ SOFTWARE.
 
 ## FieldView checks the lease on host access. An outlined kernel uses the same
 ## index maps with a KernelView carrying the storage order and raw addresses.
+##
+## Reading and writing a packed field one lane at a time on a GPU follows the
+## coalesced accesses of Grid (https://github.com/paboyle/Grid). See
+## ATTRIBUTION.md.
 
 proc baseAt[T, M; L: static[int]](
   v: FieldView[T, M];
@@ -206,7 +210,7 @@ proc putPacked[T, M, V, X; L: static[int]](
 func componentIndex(
   i: int,
   high: int
-): int {.importc: "remix_nimIcheckB", header: "remix_device_bounds.hpp".}
+): int {.importc: "remix_nimIcheckB", header: "${path}/../backend/remix_device_bounds.hpp".}
 
 proc element[T, A, U](
   v: SiteCell[T, A];
@@ -487,7 +491,7 @@ proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]](
   else:
     contractPacked[Site, L, N](c[], a, b)
 
-# For example, an All-site field may itself contain an already packed tensor.
+# For example, a dense-site field may itself contain an already packed tensor.
 # Its mathematical operator is the same, but its addressing is different.
 proc putProduct[Z, I, X, Y](z: Z; n: I; x: X; y: Y) {.untyped.} =
   z[n] = x[n]*y[n]

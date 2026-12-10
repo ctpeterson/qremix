@@ -34,6 +34,7 @@ jobs:
       matrix:
         mpi: [openmpi, mpich]
     runs-on: ubuntu-24.04
+    timeout-minutes: 60
     env:
       OMP_NUM_THREADS: 2
       OMPI_MCA_rmaps_base_oversubscribe: 1
@@ -56,24 +57,16 @@ jobs:
         repository: nim-lang/Nim
         ref: v2.2.12
         path: Nim
-    - name: Build bootstrap compiler
+    - name: Build Nim
       working-directory: Nim
       run: |
         ./build_all.sh
         echo "$PWD/bin" >> "$GITHUB_PATH"
-    - uses: actions/checkout@v7
-      with:
-        repository: nim-lang/nimony
-        ref: 8510a6a58126017dbf261cf6d3d005e8ef0798fb
-        path: nimony
-        submodules: true
-    - name: Build pinned Nimony
-      working-directory: nimony
-      run: |
-        nim c -r src/hastur/hastur build all
-        echo "NIMONY_ROOT=$PWD" >> "$GITHUB_ENV"
-    - name: Build and test QrEmiX
+    - name: Build Nimony
+      working-directory: qremix
+      run: nimble toolchain
+    - name: Test QrEmiX
       working-directory: qremix
       run: |
-        ./configure
-        make ex0 tests check-transport
+        nimble test
+        nimble transport

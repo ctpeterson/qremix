@@ -51,7 +51,7 @@ proc run() =
 
   within Accelerator:
     var w = src.view(WriteDiscard)
-    parallel for n in grid.sites(All):
+    parallel for n in grid.sites(Dense):
       let g = globalLinear(grid, n, UnsetParity)
       var site = default(SpinorSite[D, 4])
 
@@ -74,7 +74,7 @@ proc run() =
 
     within Host:
       let v = dst.view(Read)
-      for n in grid.sites(All):
+      for n in grid.sites(Dense):
         let base = 24*globalLinear(grid, n, UnsetParity)+12*leg
         for spin in 0..<2:
           for color in 0..<nc:

@@ -39,9 +39,9 @@ args = parser.parse_args()
 with tempfile.TemporaryDirectory(prefix='remix-transport-') as tmp:
     binary = Path(tmp)/'halo'
     fixture = Path(tmp)/'virtual_nodes.so'
-    build = [root/'tools/remix-build',root/'tests/nimony/tneighbours.nim','--backend',args.backend,'-o',binary]
-    if args.arch: build.extend(['--arch',args.arch])
-    subprocess.run(build,check=True)
+    options = [f'--nimcache:{tmp}/nimcache',f'-d:remixBackend={args.backend}']
+    if args.arch: options.append(f'-d:remixArch={args.arch}')
+    subprocess.run(['nimony','c',*options,f'-o:{binary}',root/'tests/nimony/tneighbours.nim'],check=True)
     subprocess.run([os.getenv('MPICC','mpicc'),'-shared','-fPIC',root/'tests/nimony/virtual_nodes.c','-o',fixture],check=True)
     def check(ranks, transport, expected, preload=None):
         env=dict(os.environ,OMP_NUM_THREADS='2',OMPI_MCA_rmaps_base_oversubscribe='1',
@@ -56,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='remix-transport-') as tmp:
     check(4,'shared','mixed',fixture)
 
     lifecycle=Path(tmp)/'lifetime'
-    subprocess.run([root/'tools/remix-build',root/'tests/nimony/tcommunicator.nim','-o',lifecycle],check=True)
+    subprocess.run(['nimony','c',f'--nimcache:{tmp}/nimcache-cpu',f'-o:{lifecycle}',root/'tests/nimony/tcommunicator.nim'],check=True)
     mpi=[os.getenv('MPIEXEC','mpiexec'),'-n','2',str(lifecycle)]
     env=dict(os.environ,OMP_NUM_THREADS='2',REMIX_CHECK_COLLECTIVES='1',OMPI_MCA_rmaps_base_oversubscribe='1')
     subprocess.run(mpi,env=env,check=True)

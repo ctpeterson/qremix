@@ -27,6 +27,9 @@ SOFTWARE.
 ## Coordinate-preserving transfers between full and checkerboard fields.
 ## The layout computes the site ordinals. The same local gather/scatter used by
 ## the halo exchange transfers complete sites in the selected execution context.
+##
+## pickCheckerboard and setCheckerboard come from Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import qremix/field/private/nativeaccess
 import qremix/backend/execution
@@ -205,7 +208,7 @@ proc fillAt[T](f: var Field[T]; x: T; target: Location) {.untyped.} =
   atLocation(target):
     var v = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): v[n] = x
+    parallel for n in grid.sites(Dense): v[n] = x
 
 template fill*[T](f: var Field[T]; value: T) {.untyped.} =
   fillAt(f, value, operationLocation())
@@ -226,7 +229,7 @@ proc convertAt[T, U](
     let v = src.view(Read)
     var w = dst.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = convertPrecision(T, v[n])
+    parallel for n in grid.sites(Dense): w[n] = convertPrecision(T, v[n])
 
 template convertField*[T, U](dst: var Field[T]; src: Field[U]) {.untyped.} =
   ## Round each component into the precision of the destination field.

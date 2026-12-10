@@ -2,17 +2,17 @@
 
 # Installation
 
-## Nimony toolchain
+QrEmiX needs Nim 2.2.12 or later, Git, an MPI C/C++ toolchain and a C++ compiler with OpenMP support. A GPU build also needs that GPU's compiler: hipcc, nvcc or AdaptiveCpp. The tests use Python 3.
 
-Install a Nim 2.2 bootstrap compiler, Python 3, Git, `patch`, Make, an MPI C/C++ toolchain and a C++ compiler with OpenMP support. QrEmiX uses MPI directly. The default build looks for a built Nimony checkout in the neighbouring `grid-nimony-experiment/nimony` directory. To provide a separate checkout, run the following from its intended parent directory.
+Build the Nimony compiler once, from the QrEmiX source directory:
 
 ```sh
-git clone https://github.com/nim-lang/nimony.git
-git -C nimony checkout 8510a6a58126017dbf261cf6d3d005e8ef0798fb
-(cd nimony && nim c -r src/hastur/hastur build all)
-export NIMONY_ROOT="$PWD/nimony"
+nimble toolchain
+export PATH="$HOME/.cache/qremix/nimony/bin:$PATH"
 ```
 
-From the QrEmiX source directory, run `make ex0`. The first build copies the pinned compiler to `${XDG_CACHE_HOME:-$HOME/.cache}/qremix/toolchains`, applies the patches in `compiler/patches` and rebuilds the affected compiler tools. Changing a patch selects a fresh cache. The bootstrap leaves the source checkout intact. To use an independently built compiler containing the same fixes, set `REMIX_NIMONY` to its `bin/nimony` executable before running `configure`, Make or `tools/remix-build`.
+This clones the pinned Nimony revision, applies the fixes in `patches/`, and builds it in `${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony`. The `remix` script and the `nimble` tasks run this step themselves when it is needed, including after the pin or a patch changes. Set `NIMONY_URL` to clone from somewhere else, such as a local checkout.
 
-For a separate build directory, invoke the source tree's `configure` there, then run `make`. Set `--backend hip`, `--backend cuda` or `--backend sycl` at configuration time to select an accelerator by default. The backend-specific compiler must also be available. [Build commands](BUILD.md)
+To use a Nimony you built yourself with the same fixes, set `NIMONY_ROOT` to its source tree. If you call `nimony` directly, also put its `bin` directory on `PATH`.
+
+Next: [building programs](BUILD.md).

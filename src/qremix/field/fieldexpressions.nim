@@ -63,7 +63,7 @@ proc assignFieldAt*[T](
     let v = src.view(Read)
     var w = dst.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): w[n] = v[n]
+    parallel for n in grid.sites(Dense): w[n] = v[n]
 
 template remixStoreResult*(dst, expr: untyped) {.untyped.} =
   when isLatticeField(dst) and isLatticeField(expr):
@@ -77,7 +77,7 @@ template remixStoreResult*(dst, expr: untyped) {.untyped.} =
       remixOperationScope:
         var w = dst.view(WriteDiscard)
 
-        parallel for n in grid.sites(All): w[n] = fillValue
+        parallel for n in grid.sites(Dense): w[n] = fillValue
   else: dst = expr
 
 template operationLocation*(): untyped {.untyped.} =
@@ -148,9 +148,9 @@ template remixPointLoop*(
     if allPacked:
       parallel for index in grid.sites(Packed): body
     else:
-      parallel for index in grid.sites(All): body
+      parallel for index in grid.sites(Dense): body
   else:
-    parallel for index in grid.sites(All): body
+    parallel for index in grid.sites(Dense): body
 
 template remixPutSite*(writer, index, x: untyped) {.untyped.} =
   writer[index] = x

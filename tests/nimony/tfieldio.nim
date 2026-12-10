@@ -80,7 +80,7 @@ proc run() {.raises.} =
     within Host:
       var v = fs[c].view(WriteDiscard)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         let x = l.globalCoords(n.slot, UnsetParity)
 
         v[n] = real[D](sample(c, x[0], x[1], x[2]))
@@ -113,7 +113,7 @@ proc run() {.raises.} =
       a = back[0].view(Read)
       b = back[1].view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       let
         x = l.globalCoords(n.slot, UnsetParity)
         expected = if (x[0] + 2*x[1] + x[2]) mod 5 == 0: 1.0 else: 0.0
@@ -138,7 +138,7 @@ proc run() {.raises.} =
   within Host:
     let v = fs[0].view(Read)
 
-    for n in l.sites(All):
+    for n in l.sites(Dense):
       let x = l.globalCoords(n.slot, UnsetParity)
 
       require(

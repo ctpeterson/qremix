@@ -56,7 +56,7 @@ proc checkShift(
     within Host:
       var v = f.view(WriteDiscard)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         let x = l.globalCoords(n.slot, tag)
         var value = default(Vector[float64, 2])
 
@@ -71,11 +71,11 @@ proc checkShift(
       let shifted = prepare(plan, f, diagonalPoint)
       var outp = sample.view(WriteDiscard)
 
-      parallel for n in l.sites(All): outp[n] = shifted[n]
+      parallel for n in l.sites(Dense): outp[n] = shifted[n]
     within Host:
       let view = sample.view(Read)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         let
           x = l.globalCoords(n.slot, diagonalParity)
           a = (x[0] + width - 3) mod width
@@ -96,11 +96,11 @@ proc checkShift(
       let projected = plan.prepare(f, axialPoint, float64, component)
       var outp = reduced.view(WriteDiscard)
 
-      parallel for n in l.sites(All): outp[n] = projected[n]
+      parallel for n in l.sites(Dense): outp[n] = projected[n]
     within Host:
       let view = reduced.view(Read)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         let
           x = l.globalCoords(n.slot, axialParity)
           expected = float64((x[0] + 1) mod width + width*x[1] + 100000*epoch)
@@ -116,7 +116,7 @@ proc checkShift(
     within Host:
       let view = shifted.view(Read)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         let
           x = l.globalCoords(n.slot, expectedTag)
           a = (x[0] + 1) mod width
@@ -145,14 +145,14 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
     within Host:
       var v = src.view(WriteDiscard)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         v[n] = float64(l.globalLinear(n, UnsetParity) + 10000*epoch)
     template copyShift(location: static[Location]) {.untyped.} =
       within location:
         let halo = plan.prepare(src, point)
         var outp = dest.view(WriteDiscard)
 
-        parallel for n in l.sites(All): outp[n] = halo[n]
+        parallel for n in l.sites(Dense): outp[n] = halo[n]
     # The same plan binds on different ranks to different storage layouts
     # and memory locations. Subsequent calls reverse the choices.
     if packed: copyShift(Host)
@@ -160,7 +160,7 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
     within Host:
       let outp = dest.view(Read)
 
-      for n in l.sites(All):
+      for n in l.sites(Dense):
         let x = l.globalCoords(n.slot, UnsetParity)
 
         require(
@@ -198,7 +198,8 @@ if expectedRoute == "mixed":
   within Host:
     var v = source.view(WriteDiscard)
 
-    for n in grid.sites(All): v[n] = float64(grid.globalLinear(n, UnsetParity))
+    for n in grid.sites(Dense):
+      v[n] = float64(grid.globalLinear(n, UnsetParity))
   let
     mixedPlan = newNeighbourPlan(grid, [[-1, 1]])
     priorShared = transportBytes(SharedMemory)
@@ -207,7 +208,7 @@ if expectedRoute == "mixed":
   within Host:
     let v = mixedPlan.prepare(source, mixedPlan.point(0))
 
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let x = grid.globalCoords(n.slot, UnsetParity)
 
       require(

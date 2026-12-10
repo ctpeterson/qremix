@@ -59,7 +59,7 @@ proc run() {.raises.} =
 
   within Host:
     var v = src.view(WriteDiscard)
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let x = grid.globalLinear(n, UnsetParity)
       var sample = default(Vector[float32, 2])
       sample[0] = float32(x)
@@ -72,7 +72,7 @@ proc run() {.raises.} =
   readTimeslice(dst, name, 3, offset + length, bigEndian = true)
   within Host:
     let v = dst.view(Read)
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)
       if x[2] == 1 or x[2] == 3:
         let expected = float32(grid.globalLinear(n, UnsetParity))
@@ -100,7 +100,7 @@ proc run() {.raises.} =
   readRegion(dst, blockName, box)
   within Host:
     let v = dst.view(Read)
-    for n in grid.sites(All):
+    for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)
       let inside = x[0] in 1..5 and x[1] in 1..3*ranks and x[2] in 1..2
       if inside or x[2] == 1 or x[2] == 3:

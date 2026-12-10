@@ -3,8 +3,8 @@ file: src/qremix/base/profile.nim
 
 The MIT License (MIT)
 
-Copyright (c) 2017 James C. Osborn
 Copyright (c) 2026 Curtis Taylor Peterson
+Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -28,6 +28,8 @@ SOFTWARE.
 ## Host-side timing with a monotonic clock. A tic starts a lexical scope.
 ## Each toc records an interval since the preceding tic or toc, and an optional
 ## FLOP count. Nested scopes keep their full path in the per-thread profile.
+
+import qremix/backend/target
 
 import std/monotimes
 import std/syncio

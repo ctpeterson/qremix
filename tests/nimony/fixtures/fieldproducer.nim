@@ -33,4 +33,4 @@ proc ones*(grid: Lattice[RemixLanes]): Field[Real[S]] =
   within Accelerator:
     var v = result.view(WriteDiscard)
 
-    parallel for n in grid.sites(All): v[n] = real[S](1.0)
+    parallel for n in grid.sites(Dense): v[n] = real[S](1.0)
