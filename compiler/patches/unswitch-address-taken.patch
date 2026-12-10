@@ -1,0 +1,14 @@
+--- a/src/lengc/shoggoth/unswitch.nim
++++ b/src/lengc/shoggoth/unswitch.nim
+@@ -334,7 +334,10 @@
+   of Symbol:
+     let s = symId(n)
+     let dp = c.defs.getOrDefault(s, -1)
+-    if dp >= 0 and dp < bound and depth < MaxSubstDepth and s notin active:
++    # A call can mutate a local through an escaped address. Substituting
++    # its initializer here would hide that local from the invariance check.
++    if dp >= 0 and dp < bound and depth < MaxSubstDepth and
++        s notin active and s notin c.procAddrTaken:
+       active.incl s
+       let d = cursorAt(c.orig[], dp)
+       expandCond(c, dest, d, bound, depth + 1, active)

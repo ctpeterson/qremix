@@ -1,0 +1,127 @@
+#!/usr/bin/env python3
+# file: tools/remix-build-link
+#
+# The MIT License (MIT)
+#
+# Copyright (c) 2026 Curtis Taylor Peterson
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+"""Nimony C-link driver. Select the reachable accelerator procedures after specialization."""
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import sys
+
+root=Path(__file__).resolve().parents[1]
+cache=Path(os.environ['REMIX_CACHE'])
+compiler=Path(os.environ['REMIX_COMPILER'])
+target=os.environ['REMIX_TARGET']
+arch=os.environ['REMIX_ARCH']
+def run(*argv):
+    subprocess.run(list(map(str,argv)),check=True)
+
+def mpi_flags(kind):
+    try:
+        return shlex.split(subprocess.check_output([os.getenv('MPICXX','mpicxx'),'--showme:'+kind],stderr=subprocess.DEVNULL,text=True))
+    except subprocess.CalledProcessError: # MPICH-family wrappers
+        return shlex.split(subprocess.check_output([os.getenv('MPICXX','mpicxx'),'-show'],text=True))[1:]
+
+def launchers(roots):
+    out=[]
+    for name in roots:
+        out.append(f'using Cap_{name}=Capture<decltype(&{name})>::type;')
+        out.append(f'static_assert(std::is_trivially_copyable<Cap_{name}>::value,"kernel capture must be POD");')
+        if target in ('hip','cuda'):
+            out.append(f'__global__ void K_{name}(Cap_{name} cap, int64_t n) {{'
+                       ' int64_t i=int64_t(blockIdx.x)*blockDim.x+threadIdx.x;'
+                       f' if(i<n) {name}(&cap,i); }}')
+    out.append('static void dispatch(Context& c,const char* name,void* env,size_t bytes,int64_t n) {')
+    for name in roots:
+        out.extend([f'if(std::strcmp(name,"{name}")==0) {{',
+                    f'if(bytes!=sizeof(Cap_{name})) fail("kernel capture ABI mismatch");',
+                    f'Cap_{name} cap; std::memcpy(&cap,env,bytes);'])
+        if target=='sycl':
+            out.append(f'c.event=runtime().queue.parallel_for(sycl::range<1>(n),[=](sycl::id<1> j)'
+                       f'{{ auto local=cap; {name}(&local,int64_t(j[0])); }});')
+        else:
+            out.append(f'K_{name}<<<(n+255)/256,256,0,runtime().stream>>>(cap,n);')
+            out.append(f'check({target}GetLastError()); check({target}EventRecord(c.event,runtime().stream));')
+        out.append('return; }')
+    return '\n'.join([*out,'fail("unknown accelerator kernel"); }',''])
+
+def closure_tool():
+    nsrc=Path(os.environ.get('NIMONY_SRC',str(compiler.parents[1])))/'src'
+    if not (nsrc/'lengc').is_dir():
+        nsrc=root.parent/'grid-nimony-experiment/nimony/src'
+    src=root/'compiler/deviceclosure.nim'
+    key=hashlib.sha256(str(nsrc).encode()+src.read_bytes()).hexdigest()[:20]
+    out=Path(os.environ.get('XDG_CACHE_HOME',Path.home()/'.cache'))/'qremix/closure'/key
+    out.mkdir(parents=True,exist_ok=True)
+    tool=out/'deviceclosure'
+    with (out/'build.lock').open('w') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        if not tool.exists():
+            run('nim','c','--hints:off','--path:'+str(nsrc/'lib'),'--path:'+str(nsrc/'lengc'),
+                '--nimcache:'+str(out/'nimcache'),'-o:'+str(out/'building'),src)
+            os.replace(out/'building',tool)
+    return tool
+
+def link():
+    argv=sys.argv[1:]
+    if len(argv)==1 and argv[0].startswith('@'):
+        argv=shlex.split(Path(argv[0][1:]).read_text())
+    # Nimony also invokes the configured linker for compile-time constants.
+    # These host executables run while the application graph is still forming.
+    output = Path(argv[argv.index('-o') + 1]) if '-o' in argv else None
+    ir = cache/'ir'
+    if output and output.is_relative_to(ir):
+        if output.relative_to(ir).parts[0].endswith('.eval'):
+            run(os.environ.get('MPICC', 'mpicc'), *argv)
+            return
+    roots=[]
+    manifest,=list((cache/'ir/c').glob('*/*.linkmanifest.nif'))
+    source=manifest.with_name(manifest.name.replace('.linkmanifest.nif','.c.nif'))
+    run(closure_tool(),source,cache/'device.c.nif')
+    if target!='cpu':
+        run(compiler.parent/'lengc','cpp','--compileOnly','--nimcache:'+str(cache),cache/'device.c.nif')
+        roots=(cache/'device.c.nif.roots').read_text().splitlines()
+    (cache/'launchers.inc').write_text(launchers(roots))
+    cxx={'cpu':os.environ.get('MPICXX','mpicxx'),'sycl':os.environ.get('ACPP','acpp'),
+         'hip':os.environ.get('HIPCC','hipcc'),'cuda':os.environ.get('CUDACXX',shutil.which('nvcc') or '/usr/local/cuda/bin/nvcc')}[target]
+    flags=['-O3','-std=c++17','-DEX_'+target.upper(),'-I'+str(cache),'-I'+str(root/'src/qremix/backend'),*mpi_flags('compile')]
+    if os.getenv('REMIX_CHECK_DISCARD')=='1': flags+=['-DREMIX_CHECK_DISCARD']
+    if target in ('hip','sycl'): flags+=['-Wno-macro-redefined']
+    if target=='hip': flags+=['--offload-arch='+arch]
+    if target=='sycl': flags+=['--acpp-targets='+arch]
+    if target=='cuda' and arch: flags+=['-arch='+arch]
+    flags+=(['-Xcompiler=-fopenmp','--expt-relaxed-constexpr','--diag-suppress=177'] if target=='cuda' else ['-fopenmp'])
+    runtime=root/'src/qremix/backend/runtime.cpp'
+    # Compile native MPI code using its configured wrapper even on accelerator targets.
+    run(os.environ.get('MPICXX','mpicxx'),'-O3','-std=c++17','-c',root/'src/qremix/comms/comms_runtime.cpp','-o',cache/'comms.o')
+    run(cxx,*flags,*(['-x','cu'] if target=='cuda' else []),'-c',runtime,'-o',cache/'runtime.o')
+    run(cxx,*flags,*argv,cache/'runtime.o',cache/'comms.o',*mpi_flags('link'))
+try:
+    link()
+except (OSError,subprocess.CalledProcessError,ValueError) as exc:
+    sys.exit('remix-build: '+str(exc))

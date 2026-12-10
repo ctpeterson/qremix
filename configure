@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# file: configure
+#
+# The MIT License (MIT)
+#
+# Copyright (c) 2026 Curtis Taylor Peterson
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+set -eu
+root=$(cd "$(dirname "$0")" && pwd)
+backend=cpu
+case "${1:-}" in
+  --help|-h)
+    echo "Usage: configure [--backend cpu|hip|sycl|cuda]"
+    exit ;;
+  --backend) backend=${2:?missing backend}; shift 2 ;;
+  --backend=*) backend=${1#*=}; shift ;;
+esac
+if [ "$#" != 0 ]; then echo "Unknown argument: $1" >&2; exit 2; fi
+case "$backend" in cpu|hip|sycl|cuda) ;; *) echo "Unknown backend: $backend" >&2; exit 2 ;; esac
+compiler=${REMIX_NIMONY:-${NIMONY:-}}
+if [ -n "$compiler" ]; then
+  if [ -d "$compiler" ]; then compiler="$compiler/bin/nimony"; fi
+  if [ ! -x "$compiler" ]; then echo "Cannot execute Nimony compiler $compiler" >&2; exit 1; fi
+else
+  "$root/tools/remix-nimony" --print-root >/dev/null
+fi
+if [ "$(pwd -P)" = "$root" ] && [ "$backend" = cpu ]; then
+  echo 'include build/nimony.mk' > Makefile
+else
+  printf 'REMIX_ROOT := %s\nBACKEND := %s\ninclude $(REMIX_ROOT)/build/nimony.mk\n' "$root" "$backend" > Makefile
+fi
+echo "Configured QrEmiX for Nimony ($backend). Run make to build bin/ex0."

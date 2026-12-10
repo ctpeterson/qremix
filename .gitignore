@@ -1,0 +1,7 @@
+*~
+/bin/
+nimcache/
+/build/nimony/
+/build/grid-check/
+/build/nimony-tests/
+__pycache__/

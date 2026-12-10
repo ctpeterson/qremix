@@ -1,0 +1,496 @@
+#[
+file: src/qremix/field/fieldaccess.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## FieldView checks the lease on host access. An outlined kernel uses the same
+## index maps with a KernelView carrying the storage order and raw addresses.
+
+proc baseAt[T, M; L: static[int]](
+  v: FieldView[T, M];
+  n: LaneIndex[L]
+): pointer =
+  require(
+    v.identity == n.identity and n.outer >= 0 and n.outer < v.count div L and
+      n.lane >= 0 and n.lane < L and n.slot >= 0 and n.slot < v.count,
+    "invalid scalar-site token"
+  )
+  viewData(v.lease.handle, true)
+
+proc baseAt[T, M; L: static[int]](
+  v: FieldView[T, M];
+  n: PackedIndex[L]
+): pointer =
+  require(
+    v.identity == n.identity and n.outer >= 0 and n.outer < v.count div L and
+      v.order == AoSoA,
+    "invalid packed-site token"
+  )
+  viewData(v.lease.handle, true)
+
+func baseAt[T, M, I](v: KernelView[T, M]; n: I): pointer = v.data
+
+func offsetPointer(base: pointer; offset: int): pointer =
+  cast[pointer](cast[uint](base) + uint(offset))
+
+type
+  HostAddress = object
+    lease: Lease
+  KernelAddress = object
+    base, shadow: pointer
+  SiteCell[T, A] = object
+    address: A
+    offset, lane: int
+
+proc address[T, M](v: FieldView[T, M]): HostAddress =
+  HostAddress(lease: v.lease)
+
+func address[T, M](v: KernelView[T, M]): KernelAddress =
+  KernelAddress(base: v.data, shadow: v.shadow)
+
+proc base(a: HostAddress): pointer = viewData(a.lease.handle, true)
+
+func base(a: KernelAddress): pointer = a.base
+
+proc shadow(a: HostAddress): pointer = viewShadow(a.lease.handle)
+
+func shadow(a: KernelAddress): pointer = a.shadow
+
+template checkBytes(a, offset, T, lane, writing: untyped) {.untyped.} =
+  when defined(remixCheckDiscard):
+    shadowAccess(
+      shadow(a),
+      offset,
+      sizeof(T),
+      leafBytes(default(T)),
+      RemixLanes,
+      lane,
+      writing
+    )
+
+# A lane component may be discontinuous (e.g. the real/imaginary parts).
+# Read and write only this lane. This also permits two work items in the same
+# packed word to update their respective nested tensor components concurrently.
+proc readValue[T](p: pointer; lane: int): T {.untyped.} =
+  if lane < 0:
+    result = cast[ptr T](p)[]
+  else:
+    let size = leafBytes(default(T))
+
+    result = default(T)
+    let
+      src = cast[ptr UncheckedArray[uint8]](p)
+      dst = cast[ptr UncheckedArray[uint8]](addr result)
+
+    for c in 0..<sizeof(T) div size:
+      for b in 0..<size: dst[c*size+b] = src[(c*RemixLanes+lane)*size+b]
+
+proc writeValue[T](p: pointer; lane: int; x: T) {.untyped.} =
+  if lane < 0:
+    cast[ptr T](p)[] = x
+  else:
+    let
+      size = leafBytes(default(T))
+      src = cast[ptr UncheckedArray[uint8]](addr x)
+      dst = cast[ptr UncheckedArray[uint8]](p)
+
+    for c in 0..<sizeof(T) div size:
+      for b in 0..<size: dst[(c*RemixLanes+lane)*size+b] = src[c*size+b]
+
+func laneOffset[T; L: static[int]](
+  n: LaneIndex[L];
+  order: FieldLayout;
+  t: typedesc[T]
+): int =
+  if order == Lexicographic: n.slot*sizeof(T) else: n.outer*L*sizeof(T)
+
+proc getLane[T, M, V; L: static[int]](
+  v: V;
+  n: LaneIndex[L];
+  site: typedesc[T];
+  mode: typedesc[M]
+): T {.untyped.} =
+  let p = baseAt(v, n)
+
+  checkBytes(
+    address(v),
+    laneOffset(n, v.order, T),
+    T,
+    (if v.order == Lexicographic: -1 else: n.lane),
+    false
+  )
+  if v.order == Lexicographic:
+    cast[ptr UncheckedArray[T]](p)[n.slot]
+  else:
+    type P = packedType(T, L)
+    laneValue(cast[ptr UncheckedArray[P]](p)[n.outer], n.lane)
+
+proc putSite[T, M, V; L: static[int]](
+  v: V;
+  n: LaneIndex[L];
+  x: T;
+  mode: typedesc[M]
+) {.untyped.} =
+  when M is Read: {.error: "cannot write a Read view".}
+  let p = baseAt(v, n)
+
+  checkBytes(
+    address(v),
+    laneOffset(n, v.order, T),
+    T,
+    (if v.order == Lexicographic: -1 else: n.lane),
+    true
+  )
+  if v.order == Lexicographic:
+    cast[ptr UncheckedArray[T]](p)[n.slot] = x
+  else:
+    type P = packedType(T, L)
+    putLane(cast[ptr UncheckedArray[P]](p)[n.outer], n.lane, x)
+
+proc loadCell[T, A](v: SiteCell[T, A]): T {.untyped.} =
+  checkBytes(v.address, v.offset, T, v.lane, false)
+  readValue[T](offsetPointer(base(v.address), v.offset), v.lane)
+
+converter value*[T, A; N: static[int]](
+  v: SiteCell[Vector[T, N], A]
+): Vector[T, N] {.untyped, sideEffect.} =
+  loadCell(v)
+
+converter value*[T, A; N: static[int]](
+  v: SiteCell[Matrix[T, N], A]
+): Matrix[T, N] {.untyped, sideEffect.} =
+  loadCell(v)
+
+func value*[T](v: T): T = v
+
+proc putPacked[T, M, V, X; L: static[int]](
+  v: V;
+  n: PackedIndex[L];
+  site: typedesc[T];
+  x: X;
+  mode: typedesc[M]
+) {.untyped.} =
+  when M is Read: {.error: "cannot write a Read view".}
+  type P = packedType(T, L)
+  let
+    p = cast[ptr UncheckedArray[P]](baseAt(v, n))
+    item = value(x)
+
+  checkBytes(address(v), n.outer*sizeof(P), P, -1, true)
+  when typeof(item) is T:
+    for lane in 0..<L: putLane(p[n.outer], lane, item)
+  else:
+    p[n.outer] = item
+
+func componentIndex(
+  i: int,
+  high: int
+): int {.importc: "remix_nimIcheckB", header: "remix_device_bounds.hpp".}
+
+proc element[T, A, U](
+  v: SiteCell[T, A];
+  i: int;
+  component: typedesc[U]
+): SiteCell[U, A] {.untyped.} =
+  let stride = if v.lane < 0: sizeof(U) else: sizeof(U)*RemixLanes
+
+  SiteCell[U, A](address: v.address, offset: v.offset + i*stride, lane: v.lane)
+
+proc `[]`*[T, A; N: static[int]](
+  v: SiteCell[Vector[T, N], A];
+  i: int
+): T {.untyped.} =
+  loadCell(element(v, componentIndex(i, N - 1), T))
+
+proc `[]`*[T, A; N, K: static[int]](
+  v: SiteCell[Vector[Matrix[T, K], N], A];
+  i: int
+): SiteCell[Matrix[T, K], A] {.untyped.} =
+  element(v, componentIndex(i, N - 1), Matrix[T, K])
+
+proc `[]`*[T, A; N, K: static[int]](
+  v: SiteCell[Vector[Vector[T, K], N], A];
+  i: int
+): SiteCell[Vector[T, K], A] {.untyped.} =
+  element(v, componentIndex(i, N - 1), Vector[T, K])
+
+proc `[]`*[T, A; N: static[int]](
+  v: SiteCell[Matrix[T, N], A];
+  i: int,
+  j: int
+): T {.untyped.} =
+  loadCell(element(v, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T))
+
+proc `[]`*[T, A; N, K: static[int]](
+  v: SiteCell[Matrix[Matrix[T, K], N], A];
+  i: int,
+  j: int
+): SiteCell[Matrix[T, K], A] {.untyped.} =
+  element(
+    v,
+    componentIndex(i, N - 1)*N + componentIndex(j, N - 1),
+    Matrix[T, K]
+  )
+
+proc `[]`*[T, A; N, K: static[int]](
+  v: SiteCell[Matrix[Vector[T, K], N], A];
+  i: int,
+  j: int
+): SiteCell[Vector[T, K], A] {.untyped.} =
+  element(
+    v,
+    componentIndex(i, N - 1)*N + componentIndex(j, N - 1),
+    Vector[T, K]
+  )
+
+proc writeCell[T, A, X](e: SiteCell[T, A]; x: X) {.untyped.} =
+  let
+    item = value(x)
+    location = offsetPointer(base(e.address), e.offset)
+
+  checkBytes(e.address, e.offset, T, e.lane, true)
+  when typeof(item) is T:
+    writeValue(location, e.lane, item)
+  elif packedType(typeof(item), RemixLanes) is T:
+    writeValue(location, e.lane, broadcast(item, RemixLanes))
+  else:
+    let converted: T = item
+    writeValue(location, e.lane, converted)
+
+proc `[]=`*[T, A, X; N: static[int]](
+  v: SiteCell[Vector[T, N], A];
+  i: int;
+  x: X
+) {.untyped.} =
+  writeCell(element(v, componentIndex(i, N - 1), T), x)
+
+proc `[]=`*[T, A, X; N: static[int]](
+  v: SiteCell[Matrix[T, N], A];
+  i: int,
+  j: int;
+  x: X
+) {.untyped.} =
+  writeCell(
+    element(v, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T),
+    x
+  )
+
+proc `[]`*[T, M; L: static[int]](
+  v: FieldView[T, M];
+  n: LaneIndex[L]
+): T {.untyped.} =
+  getLane(v, n, T, M)
+
+proc `[]`*[T, M; L: static[int]](
+  v: FieldView[T, M];
+  n: PackedIndex[L]
+): packedType(T, L) {.untyped.} =
+  type P = packedType(T, L)
+  let p = cast[ptr UncheckedArray[P]](baseAt(v, n))
+
+  checkBytes(address(v), n.outer*sizeof(P), P, -1, false)
+  p[n.outer]
+
+proc `[]=`*[T, M; L: static[int]](
+  v: FieldView[T, M];
+  n: LaneIndex[L];
+  x: T
+) {.untyped.} =
+  putSite(v, n, x, M)
+
+proc `[]=`*[T, M, A; L: static[int]](
+  v: FieldView[T, M];
+  n: LaneIndex[L];
+  x: SiteCell[T, A]
+) {.untyped.} =
+  putSite(v, n, loadCell(x), M)
+
+proc `[]=`*[T, M, X; L: static[int]](
+  v: FieldView[T, M];
+  n: PackedIndex[L];
+  x: X
+) {.untyped.} =
+  putPacked(v, n, T, x, M)
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: FieldView[Vector[T, N], M];
+  n: LaneIndex[L]
+): SiteCell[Vector[T, N], HostAddress] {.untyped.} =
+  discard baseAt(v, n)
+  SiteCell[Vector[T, N], HostAddress](
+    address: address(v),
+    offset: laneOffset(n, v.order, Vector[T, N]),
+    lane: if v.order == Lexicographic: -1 else: n.lane
+  )
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: FieldView[Matrix[T, N], M];
+  n: LaneIndex[L]
+): SiteCell[Matrix[T, N], HostAddress] {.untyped.} =
+  discard baseAt(v, n)
+  SiteCell[Matrix[T, N], HostAddress](
+    address: address(v),
+    offset: laneOffset(n, v.order, Matrix[T, N]),
+    lane: if v.order == Lexicographic: -1 else: n.lane
+  )
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: FieldView[Vector[T, N], M];
+  n: PackedIndex[L]
+): SiteCell[Vector[packedType(T, L), N], HostAddress] {.untyped.} =
+  type P = Vector[packedType(T, L), N]
+  discard baseAt(v, n)
+  SiteCell[P, HostAddress](
+    address: address(v),
+    offset: n.outer*sizeof(P),
+    lane: -1
+  )
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: FieldView[Matrix[T, N], M];
+  n: PackedIndex[L]
+): SiteCell[Matrix[packedType(T, L), N], HostAddress] {.untyped.} =
+  type P = Matrix[packedType(T, L), N]
+  discard baseAt(v, n)
+  SiteCell[P, HostAddress](
+    address: address(v),
+    offset: n.outer*sizeof(P),
+    lane: -1
+  )
+
+proc `[]`*[T, M; L: static[int]](
+  v: KernelView[T, M];
+  n: LaneIndex[L]
+): T {.untyped.} =
+  getLane(v, n, T, M)
+
+proc `[]`*[T, M; L: static[int]](
+  v: KernelView[T, M];
+  n: PackedIndex[L]
+): packedType(T, L) {.untyped.} =
+  type P = packedType(T, L)
+  let p = cast[ptr UncheckedArray[P]](baseAt(v, n))
+
+  checkBytes(address(v), n.outer*sizeof(P), P, -1, false)
+  p[n.outer]
+
+proc `[]=`*[T, M; L: static[int]](
+  v: KernelView[T, M];
+  n: LaneIndex[L];
+  x: T
+) {.untyped.} =
+  putSite(v, n, x, M)
+
+proc `[]=`*[T, M, A; L: static[int]](
+  v: KernelView[T, M];
+  n: LaneIndex[L];
+  x: SiteCell[T, A]
+) {.untyped.} =
+  putSite(v, n, loadCell(x), M)
+
+proc `[]=`*[T, M, X; L: static[int]](
+  v: KernelView[T, M];
+  n: PackedIndex[L];
+  x: X
+) {.untyped.} =
+  putPacked(v, n, T, x, M)
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: KernelView[Vector[T, N], M];
+  n: LaneIndex[L]
+): SiteCell[Vector[T, N], KernelAddress] {.untyped.} =
+  discard baseAt(v, n)
+  SiteCell[Vector[T, N], KernelAddress](
+    address: address(v),
+    offset: laneOffset(n, v.order, Vector[T, N]),
+    lane: if v.order == Lexicographic: -1 else: n.lane
+  )
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: KernelView[Matrix[T, N], M];
+  n: LaneIndex[L]
+): SiteCell[Matrix[T, N], KernelAddress] {.untyped.} =
+  discard baseAt(v, n)
+  SiteCell[Matrix[T, N], KernelAddress](
+    address: address(v),
+    offset: laneOffset(n, v.order, Matrix[T, N]),
+    lane: if v.order == Lexicographic: -1 else: n.lane
+  )
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: KernelView[Vector[T, N], M];
+  n: PackedIndex[L]
+): SiteCell[Vector[packedType(T, L), N], KernelAddress] {.untyped.} =
+  type P = Vector[packedType(T, L), N]
+  discard baseAt(v, n)
+  SiteCell[P, KernelAddress](
+    address: address(v),
+    offset: n.outer*sizeof(P),
+    lane: -1
+  )
+
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
+  v: KernelView[Matrix[T, N], M];
+  n: PackedIndex[L]
+): SiteCell[Matrix[packedType(T, L), N], KernelAddress] {.untyped.} =
+  type P = Matrix[packedType(T, L), N]
+  discard baseAt(v, n)
+  SiteCell[P, KernelAddress](
+    address: address(v),
+    offset: n.outer*sizeof(P),
+    lane: -1
+  )
+
+proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]](
+  z: KernelView[Matrix[Complex[P], N], M];
+  n: PackedIndex[L];
+  x: KernelView[Matrix[Complex[P], N], Read],
+  y: KernelView[Matrix[Complex[P], N], Read]
+) {.untyped.} =
+  type Site = Matrix[PackedComplex[P, L], N]
+  let
+    offset = sizeof(Site)*n.outer
+    a = cast[ptr Site](offsetPointer(baseAt(x, n), offset))
+    b = cast[ptr Site](offsetPointer(baseAt(y, n), offset))
+    c = cast[ptr Site](offsetPointer(baseAt(z, n), offset))
+
+  checkBytes(address(x), offset, Site, -1, false)
+  checkBytes(address(y), offset, Site, -1, false)
+  checkBytes(address(z), offset, Site, -1, true)
+
+  # A fused assignment may borrow both reads from the output lease.
+  # Read the complete product before overwriting either aliased input.
+  if c == a or c == b:
+    let temp = a[]*b[]
+    c[] = temp
+  else:
+    contractPacked[Site, L, N](c[], a, b)
+
+# For example, an All-site field may itself contain an already packed tensor.
+# Its mathematical operator is the same, but its addressing is different.
+proc putProduct[Z, I, X, Y](z: Z; n: I; x: X; y: Y) {.untyped.} =
+  z[n] = x[n]*y[n]
+
+template storePackedProduct(z, n, x, y: typed) {.untyped.} =
+  putProduct(z, n, x, y)

@@ -1,0 +1,51 @@
+--- a/src/nimony/semdecls.nim
++++ b/src/nimony/semdecls.nim
+@@ -380,8 +380,16 @@
+       discard semLocalType(c, dest, n, InGenericConstraint)
+       wantDot c, dest, n
+     of StaticTypevarY:
++      let constraintStart = dest.len
+       semStaticTypevarType c, dest, n
+-      wantDot c, dest, n
++      if n.isDotToken or c.phase == SemcheckTopLevelSyms:
++        takeTree dest, n
++      else:
++        # Fold a closed default in the declaring module. Instantiation uses
++        # the same value matching and canonical key as an explicit argument.
++        var it = Item(n: n, typ: typeToCursor(c, dest, constraintStart))
++        semConstExpr c, dest, it
++        n = it.n
+     of StaticParamY:
+       beforeType = dest.len
+       semStaticTypevarType c, dest, n
+--- a/src/nimony/semtypes.nim
++++ b/src/nimony/semtypes.nim
+@@ -600,6 +600,13 @@
+         semLocalTypeImpl c, argBuf, n, AllowValues
+         if not m.err:
+           matchExplicitGenericArg m, v, kind, elemType, beginRead(argBuf)
++          if not m.err: dest.addSubtree m.inferred.getOrQuit(v)
++      elif kind == StaticTypevarY and not m.err:
++        var defaultArg = elemType
++        skip defaultArg  # value slot immediately follows the constraint
++        if not defaultArg.isDotToken:
++          inc argCount
++          matchExplicitGenericArg m, v, kind, elemType, defaultArg
+           if not m.err: dest.addSubtree m.inferred.getOrQuit(v)
+   while n.hasMore:
+     inc argCount
+--- a/src/nimony/sigmatch.nim
++++ b/src/nimony/sigmatch.nim
+@@ -783,6 +783,12 @@
+           result = typeToCursor(m.context[], buf, 0)
+   else:
+     discard
++
++  # Integer literals and folded integer constants must produce the same
++  # instantiation key. A static[int] slot already carries its signed type.
++  if k == IntT and result != default(Cursor) and result.exprKind == SufX:
++    let inner = result.childCursor
++    if inner.kind == IntLit: result = inner
+ 
+ proc bindStaticTypevar(m: var Match; fs: SymId; elemType: Cursor; a: Cursor): bool =
+   ## Bind or check a value (`static`) generic parameter against the value `a`:

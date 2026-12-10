@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+# file: tools/remix-build
+#
+# The MIT License (MIT)
+#
+# Copyright (c) 2026 Curtis Taylor Peterson
+#
+# Permission is hereby granted, free of charge, to any person obtaining a copy
+# of this software and associated documentation files (the "Software"), to deal
+# in the Software without restriction, including without limitation the rights
+# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+# copies of the Software, and to permit persons to whom the Software is
+# furnished to do so, subject to the following conditions:
+#
+# The above copyright notice and this permission notice shall be included in all
+# copies or substantial portions of the Software.
+#
+# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+# SOFTWARE.
+
+"""Build a Nimony QrEmiX program for OpenMP, HIP, SYCL or CUDA."""
+import argparse
+import fcntl
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+root = Path(__file__).resolve().parents[1]
+p = argparse.ArgumentParser(description=__doc__)
+p.add_argument('source', type=Path)
+p.add_argument('--backend', choices=['cpu','hip','cuda','sycl'], default='cpu')
+p.add_argument('--cpu-arch', help='host C compiler -march target, e.g. x86-64-v3')
+p.add_argument('--arch', help='GPU architecture, e.g. gfx1201, sm_90, or an AdaptiveCpp target')
+p.add_argument('--nimcache', type=Path, help='parent of target-specific build directories')
+p.add_argument('--define', '-d', action='append', default=[])
+p.add_argument('--check-discard', action='store_true', help='verify every WriteDiscard component is defined')
+p.add_argument('-o','--output',type=Path)
+a = p.parse_args()
+if a.check_discard: a.define.append("remixCheckDiscard")
+ref = root.parent/'grid-nimony-experiment'
+compiler = os.getenv('REMIX_NIMONY') or os.getenv('NIMONY')
+if not compiler:
+    patched = subprocess.check_output([root/'tools/remix-nimony','--print-root'],text=True).strip()
+    compiler = Path(patched)/'bin/nimony'
+compiler = Path(compiler).resolve()
+if compiler.is_dir():
+    compiler = compiler/'bin/nimony'
+if not compiler.is_file():
+    p.error('set REMIX_NIMONY to the Nimony executable')
+source = a.source.resolve(strict=True)
+output = (a.output or Path(source.stem)).resolve()
+if output == source:
+    p.error('the output path must differ from the source')
+output.parent.mkdir(parents=True,exist_ok=True)
+backend = a.backend
+arch = a.arch or os.getenv('REMIX_GPU_ARCH','')
+if not arch and backend=='sycl':
+    arch = 'generic'
+if not arch and backend=='hip':
+    arch = 'native'
+# Changes outside the Nimony module graph must also invalidate an existing link.
+key = hashlib.sha256()
+tools = {name: os.environ.get(name) for name in ('MPICC','MPICXX','CUDACXX','HIPCC','ACPP','NIMONY_SRC')}
+key.update(repr((str(source),str(compiler),backend,arch,a.cpu_arch,a.define,tools)).encode())
+link_inputs = [
+    'compiler/deviceclosure.nim', 'src/qremix/compiler/*.nim', 'tools/remix-build*',
+    'src/qremix/backend/runtime.cpp', 'src/qremix/backend/remix_*.h*', 'src/qremix/comms/*.cpp',
+    'src/qremix/comms/*.inc', 'src/qremix/field/*.inc', 'src/qremix/io/*.inc',
+    'src/qremix/field/fieldaccess.nim', 'src/qremix/field/fieldexpressions.nim',
+]
+for pattern in link_inputs:
+    for path in sorted(root.glob(pattern)):
+        key.update(str(path.relative_to(root)).encode())
+        key.update(path.read_bytes())
+cache = (a.nimcache or root/'build/nimony').resolve()/f'{source.stem}-{backend}-{key.hexdigest()[:14]}'
+cache.mkdir(parents=True,exist_ok=True)
+env = dict(os.environ,REMIX_TARGET=backend,REMIX_ARCH=arch,REMIX_COMPILER=str(compiler),REMIX_CACHE=str(cache),REMIX_CHECK_DISCARD=str(int("remixCheckDiscard" in a.define)))
+if backend=='sycl' and 'ACPP' not in env and not shutil.which('acpp'):
+    env['ACPP'] = str(ref/'build/toolchains/acpp/bin/acpp')
+with (cache/'build.lock').open('w') as lock:
+    fcntl.flock(lock,fcntl.LOCK_EX)
+    argv=[str(compiler),'c','-d:release','-d:remix'+{'cpu':'Cpu','hip':'Hip','sycl':'Sycl','cuda':'Cuda'}[backend],
+          '--cc:'+os.getenv('MPICC','mpicc'),'--passC:-I'+str(root/'src/qremix/backend'),'--linker:'+str(root/'tools/remix-build-link'),
+          '--path:'+str(root/'src'),'--nimcache:'+str(cache/'ir'),'-o:'+str(cache/'program')]
+    if a.cpu_arch: argv.append('--passC:-march='+a.cpu_arch)
+    result = subprocess.call([*argv,*['-d:'+s for s in a.define],str(source)],env=env)
+    if result: raise SystemExit(result)
+    # The cached executable belongs to this target. Publishing it atomically
+    # also supports rebuilding different backends into the same output path.
+    with tempfile.NamedTemporaryFile(dir=output.parent,prefix='.remix-build-',delete=False) as temp:
+        tmp = Path(temp.name)
+    try:
+        shutil.copy2(cache/'program',tmp)
+        os.replace(tmp,output)
+    finally:
+        tmp.unlink(missing_ok=True)

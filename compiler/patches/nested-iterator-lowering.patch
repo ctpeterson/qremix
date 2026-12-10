@@ -1,0 +1,27 @@
+--- a/src/hexer/iterinliner.nim
++++ b/src/hexer/iterinliner.nim
+@@ -411,15 +411,16 @@
+                    mapping: Table[SymId, SymId]) =
+   ## One statement of a `for` body: `copyFreshened`, with every nested `for`
+   ## inlined afresh for each copy of the enclosing body.
+-  if c.stmtKind == ForS:
+-    var forBuf = createTokenBuf()
+-    copyFreshened(forBuf, c, mapping)
+-    var f = beginRead(forBuf)
+-    transformForFir(e, dest, f)
++  if c.stmtKind == ForS or c.stmtKind in NestedRoutines:
++    # Copy captured symbols before lowering the fresh routine, including any
++    # for-loops in its own body. Its generic/iterator handling belongs to
++    # transformStmt, just as it does for a routine outside an iterator body.
++    var renamed = createTokenBuf()
++    copyFreshened(renamed, c, mapping)
++    var fresh = beginRead(renamed)
++    transformStmt(e, dest, fresh)
+   elif c.kind != TagLit or c.exprKind in {DotX, DdotX} or
+-      c.substructureKind == KvU or
+-      c.stmtKind in {ProcS, FuncS, IteratorS, ConverterS, MethodS, MacroS,
+-                     TemplateS, TypeS, PragmasS}:
++      c.substructureKind == KvU or c.stmtKind in {MacroS, TemplateS, TypeS, PragmasS}:
+     copyFreshened(dest, c, mapping)
+   else:
+     dest.addParLe(c.cursorTagId, c.info)

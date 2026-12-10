@@ -1,0 +1,48 @@
+#[
+file: tests/nimony/texpression_imports.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## Compiler-generated operations keep their bindings under a selective import.
+
+from qremix import newLattice, newField, Lexicographic, fieldLayout, Host, within,
+  `+`, `*`, sum, fill, remixInit, remixFinalize
+
+import std/assertions
+
+proc run() =
+  let grid = newLattice([16, 8])
+  var
+    x = grid.newField(float64)
+    y = grid.newField(float64, layout = Lexicographic)
+
+  x.fill(3.0)
+  within Host:
+    y = 2.0*x + x
+    assert sum(y) == 1152.0
+    assert y.fieldLayout == Lexicographic
+
+remixInit()
+run()
+remixFinalize()
