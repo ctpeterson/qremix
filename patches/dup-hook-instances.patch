@@ -1,0 +1,29 @@
+--- a/src/nimony/semdata.nim
++++ b/src/nimony/semdata.nim
+@@ -420,6 +420,11 @@ proc typeToCanon*(buf: TokenBuf; start: int): string =
+   while c.hasMore:
+     typeToCanonAux(result, c)
+ 
++proc typeToCanon*(t: TypeCursor): string =
++  result = ""
++  var c = t
++  typeToCanonAux(result, c)
++
+ proc typeToCursor*(c: var SemContext; buf: TokenBuf; start: int): TypeCursor =
+   let key = typeToCanon(buf, start)
+   if c.typeMem.hasKey(key):
+--- a/src/nimony/semdecls.nim
++++ b/src/nimony/semdecls.nim
+@@ -946,7 +946,11 @@ proc checkTypeHook(c: var SemContext; dest: var TokenBuf; params: seq[TypeCursor
+     cond = classifyType(c, returnType) == VoidT and params.len == 2 and
+       classifyType(c, params[0]) == MutT
+   of DupH:
+-    cond = params.len == 1 and sameTrees(params[0], c.routine.returnType)
++    # Modules that instantiate the same generic type have distinct symbols for
++    # it, and the return type can carry another module's. Compare the keys that
++    # identify such instances.
++    cond = params.len == 1 and
++      typeToCanon(params[0]) == typeToCanon(c.routine.returnType)
+ 
+   if cond:
+     let obj = getObjSymId(c, params[0])
