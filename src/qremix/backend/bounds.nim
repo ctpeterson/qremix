@@ -32,8 +32,10 @@ SOFTWARE.
 func trap() {.importc: "__builtin_trap", nodecl.}
 
 func componentIndex*(i, upper: int): int {.inline.} =
-  ## An index that has to be within 0..upper
-  if i < 0 or i > upper: trap()
+  ## An index that has to be within 0..upper. This is not checked in programs
+  ## built with -d:danger or -d:remixUnchecked.
+  when not (defined(danger) or defined(remixUnchecked)):
+    if i < 0 or i > upper: trap()
   i
 
 proc shadowAccess*(

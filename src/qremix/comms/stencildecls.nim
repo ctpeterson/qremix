@@ -27,9 +27,13 @@ SOFTWARE.
 ## Stencil declarations and views. This file is included in execution.nim
 ## so stencil.view(Read) opens in the same execution context as a field view.
 
+import qremix/comms/stencilpatterns
+export stencilpatterns
+
 type
   Stencil*[Schema: static[string]] = object
     ## A lattice stencil whose named entries are resolved at compile time.
+    ## The type of one that follows a pattern is Stencil[pattern].
     geometry*: StencilGeometry
   NamedStencilView* {.inheritable, pure.} = object
     ## Base for the point and family names exposed by a stencil's read view.
@@ -64,12 +68,34 @@ template buildStencil(
   body: untyped
 ): untyped {.plugin: "../compiler/stencilsyntax".}
 
+proc patternStencil[Pattern: static[string]](
+  l: Lattice[RemixLanes];
+  parity: int
+): Stencil[Pattern] {.untyped.} =
+  const checked = checkedStencilSchema(StencilCore, Pattern)
+  result = Stencil[Pattern](geometry: newStencilGeometry(l, parity))
+  for delta in displacements(checked):
+    discard addStencilEntry(result.geometry, delta)
+  finishStencil(result.geometry)
+
+template startStencil(
+  l: Lattice[RemixLanes]; parity: int; pattern: string
+): untyped {.untyped.} =
+  block:
+    const known = pattern
+    patternStencil[known](l, parity)
+
+template startStencil(
+  l: Lattice[RemixLanes]; unset, parity: int
+): untyped {.untyped.} =
+  newStencilGeometry(l, parity)
+
 template newStencil*(
   lattice: Lattice[RemixLanes];
   sourceParity: untyped
 ): untyped {.untyped.} =
-  ## Accept a parity for incremental construction or a block of named points
-  ## and indexed families on a full lattice.
+  ## Accept a parity for incremental construction or, on a full lattice, a
+  ## pattern or a block of named points and indexed families.
   buildStencil(StencilCore, lattice, UnsetParity, sourceParity)
 
 template newStencil*(
@@ -77,7 +103,8 @@ template newStencil*(
   sourceParity: int;
   body: untyped
 ): untyped {.untyped.} =
-  ## Declare named points and families for a checkerboard source.
+  ## Declare named points and families, or name a pattern, for a checkerboard
+  ## source.
   buildStencil(StencilCore, lattice, sourceParity, body)
 
 template stencilFamilyPoint(
@@ -89,7 +116,7 @@ template stencilFamilyPoint(
 func familyPoint[Mapping: static[string]](
   family: StencilFamily[Mapping];
   ordinal: int
-): StencilPoint =
+): StencilPoint {.inline.} =
   stencilOrdinal(componentIndex(ordinal, high(int)))
 
 # Pack all bracket arguments before substituting the static family mapping.

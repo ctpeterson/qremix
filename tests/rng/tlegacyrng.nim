@@ -30,7 +30,9 @@ SOFTWARE.
 
 import qremix/comms/communicator
 import qremix/backend/execution
-import qremix/rng/randomstreams
+import qremix/rng/generators/milc
+import qremix/rng/generators/mrg32k3a
+from qremix/rng/sitestreams import seed
 
 func sitePair(site: uint64): uint64 =
   var

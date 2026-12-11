@@ -3,3 +3,6 @@
 /build/
 nimcache/
 __pycache__/
+
+# Files for the machines that somebody has
+benchmarks/machines/local/

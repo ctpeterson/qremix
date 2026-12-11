@@ -27,13 +27,14 @@ SOFTWARE.
 ## Same mathematical source as solve.cpp, sampled in global coordinate order.
 
 import qremix
+import ../solvers/fixtures/conjugategradient
 
 type Site = Vector[Complex[D], 2]
 
 proc run() =
   let
     grid = newLattice([16, 8], mpi = [worldSize(), 1], simd = [2, 2])
-    op = grid.newShiftedLaplacian(2.0)
+    op = grid.newLaplacian(2.0)
   var
     exact = grid.newField(Site)
     rhs = grid.newField(Site)
@@ -53,7 +54,7 @@ proc run() =
       v[n] = s
 
   op.apply(rhs, exact)
-  let cg = conjugateGradient(op, solution, rhs, tolerance = 1e-10)
+  let cg = op.solve(solution, rhs)
   require(cg.converged, "CG failed to converge")
 
   var samples = newSeq[float64](8*grid.globalSites)

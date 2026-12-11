@@ -135,6 +135,47 @@ proc link(p: Program; manifest: string) =
   b.close()
   run quoteShell(nimonyBin / "niflink"), manifest, p.output
 
+# What the kernels of reductions and their ways to join two results are called
+const
+  Reducing = "remix_device_reduce_"
+  Joining = "remix_device_join_"
+
+proc reduction(site, join: string): string =
+  ## C++ that runs a kernel for sites next to each other in a group of threads,
+  ## and joins what they return in pairs.
+  result = """
+
+extern "C" __global__ void K_$1(
+    Captures<decltype(&program::$1)>::type captures, int64_t count,
+    int64_t groups, Captures<decltype(&program::$1)>::result* results,
+    Captures<decltype(&program::$1)>::result start) {
+  using Result = Captures<decltype(&program::$1)>::result;
+  constexpr int places = placesFor(sizeof(Result));
+  __shared__ Result shared[places];
+  const int64_t blocks = (count + 255)/256, group = blockIdx.x;
+  const int64_t first = group*blocks/groups*256;
+  const int64_t last = (group + 1)*blocks/groups*256;
+  const int64_t past = last < count ? last : count;
+  const int thread = threadIdx.x;
+
+  Result mine = start;
+  for (int64_t i = first + thread; i < past; i += 256)
+    program::$1(&captures, i, &mine);
+
+  for (int half = 128; half > 0; half /= 2) {
+    for (int part = 0; part < half; part += places) {
+      const int from = thread - half - part, to = thread - part;
+      const int some = half < places ? half : places;
+      if (from >= 0 && from < some) shared[from] = mine;
+      __syncthreads();
+      if (to >= 0 && to < some) program::$2(&mine, &shared[to]);
+      __syncthreads();
+    }
+  }
+  if (thread == 0) results[group] = mine;
+}
+""" % [site, join]
+
 proc entryPoints(kernels: seq[string]): string =
   ## C++ that runs each kernel once for every thread of the device.
   result = """
@@ -160,10 +201,25 @@ namespace program {
 #endif
 }
 
+// How much memory threads share, which devices have little of
+constexpr int placesFor(size_t bytes) {
+  int count = 128;
+  while (count > 1 && count*bytes > 32768) count /= 2;
+  return count;
+}
+
 template<class Kernel> struct Captures;
 template<class T> struct Captures<void(*)(T*, int64_t)> { using type = T; };
+template<class T, class R> struct Captures<void(*)(T*, int64_t, R*)> {
+  using type = T;
+  using result = R;
+};
 """
   for name in kernels:
+    if name.startsWith(Joining): continue
+    if name.startsWith(Reducing):
+      result.add reduction(name, Joining & name.substr(Reducing.len))
+      continue
     result.add """
 
 extern "C" __global__ void K_$1(

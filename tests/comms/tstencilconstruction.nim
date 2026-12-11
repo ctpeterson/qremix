@@ -80,7 +80,7 @@ proc checkConstruction(grid: Lattice[RemixLanes]) =
       p[n] = Real[D](grid.globalLinear(n, UnsetParity))
 
   sequester Halo(stencil):
-    exchange(src)
+    src.exchange()
     within Accelerator:
       let
         s = stencil.view(Read)

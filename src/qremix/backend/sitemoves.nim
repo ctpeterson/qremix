@@ -59,17 +59,18 @@ func after*(p: SitePlaces; n: int): SitePlaces =
   result = p
   result.first += n
 
-func componentAt(
-  p: SitePlaces;
-  slot, component: int;
-  shape: SiteShape
-): uint {.inline.} =
+func siteAt(p: SitePlaces; slot: int; shape: SiteShape): uint {.inline.} =
+  ## Where the first component of a site is
   let offset =
     if p.packed:
-      (slot div RemixLanes*shape.bytes + component)*RemixLanes +
+      slot div RemixLanes*shape.bytes*RemixLanes +
         slot mod RemixLanes*shape.leaf
-    else: slot*shape.bytes + component
+    else: slot*shape.bytes
   cast[uint](p.data) + uint(offset)
+
+func strideOf(p: SitePlaces; shape: SiteShape): uint {.inline.} =
+  ## The distance between two components of a site
+  uint(if p.packed: RemixLanes*shape.leaf else: shape.leaf)
 
 func slotOf(p: SitePlaces; i: int): int {.inline.} =
   if p.slots == nil: p.first + i
@@ -77,17 +78,19 @@ func slotOf(p: SitePlaces; i: int): int {.inline.} =
 
 proc moveUnits[T](m: ptr SiteMove; i: int) {.untyped.} =
   let
-    s = slotOf(m.source, i)
-    t = slotOf(m.target, i)
-  var c = 0
+    ahead = strideOf(m.source, m.shape)
+    onward = strideOf(m.target, m.shape)
+  var
+    source = siteAt(m.source, slotOf(m.source, i), m.shape)
+    target = siteAt(m.target, slotOf(m.target, i), m.shape)
+    c = 0
   while c < m.shape.bytes:
-    let
-      source = componentAt(m.source, s, c, m.shape)
-      target = componentAt(m.target, t, c, m.shape)
     var b = 0
     while b < m.shape.leaf:
       cast[ptr T](target + uint(b))[] = cast[ptr T](source + uint(b))[]
       b += sizeof(T)
+    source += ahead
+    target += onward
     c += m.shape.leaf
 
 proc moveSite(
@@ -97,6 +100,53 @@ proc moveSite(
   if m.shape.leaf mod 8 == 0: moveUnits[uint64](m, i)
   elif m.shape.leaf mod 4 == 0: moveUnits[uint32](m, i)
   else: moveUnits[uint8](m, i)
+
+proc copyMemory(
+  to, source: Address;
+  bytes: csize_t
+): Address {.importc: "memcpy", header: "<string.h>".}
+
+proc moveWord[T](m: ptr SiteMove; i: int): bool {.untyped, inline.} =
+  ## Copy the sites of a whole word at once, if the next ones are.
+  let first = slotOf(m.target, i)
+  if first mod RemixLanes != 0: return false
+  var
+    sources {.noinit.}: array[RemixLanes, ptr UncheckedArray[T]]
+    same = true
+  let start = slotOf(m.source, i)
+  for lane in 0..<RemixLanes:
+    if slotOf(m.target, i + lane) != first + lane: return false
+    let slot = slotOf(m.source, i + lane)
+    same = same and slot == start + lane
+    sources[lane] =
+      cast[ptr UncheckedArray[T]](siteAt(m.source, slot, m.shape))
+  let target =
+    cast[ptr UncheckedArray[T]](siteAt(m.target, first, m.shape))
+  if same and start mod RemixLanes == 0:
+    discard copyMemory(
+      target, sources[0], csize_t(RemixLanes*m.shape.bytes)
+    )
+  else:
+    var c = 0
+    while c < RemixLanes*(m.shape.bytes div sizeof(T)):
+      for lane in 0..<RemixLanes: target[c + lane] = sources[lane][c]
+      c += RemixLanes
+  true
+
+proc moveRange[T](m: ptr SiteMove; first, past: int) {.untyped.} =
+  let words = m.source.packed and m.target.packed and
+    m.shape.leaf == sizeof(T)
+  var i = first
+  while i < past:
+    if words and i + RemixLanes <= past and moveWord[T](m, i): i += RemixLanes
+    else:
+      moveUnits[T](m, i)
+      inc i
+
+proc moveHostSites(m: ptr SiteMove; first, past: int) {.cdecl.} =
+  if m.shape.leaf mod 8 == 0: moveRange[uint64](m, first, past)
+  elif m.shape.leaf mod 4 == 0: moveRange[uint32](m, first, past)
+  else: moveRange[uint8](m, first, past)
 
 proc startMove*(
   source, target: SitePlaces;
@@ -121,4 +171,4 @@ proc moveSites*(
     finish(stream)
   else:
     var move = SiteMove(source: source, target: target, shape: shape)
-    shareRange(count, addr move, rangeOf(SiteMove, moveSite), Grain)
+    shareRange(count, addr move, cast[RangeBody](moveHostSites), Grain)

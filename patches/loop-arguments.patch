@@ -1,0 +1,12 @@
+--- a/src/nifler2/parserrt.nim
++++ b/src/nifler2/parserrt.nim
+@@ -470,7 +470,8 @@ proc commandStart*(p: Parser): bool {.inline.} =
+   p.inPragma == 0 and
+     p.tok.kind in {tkSymbol, tkAccent, tkIntLit..tkCustomLit, tkNil, tkCast,
+                    tkOpr, tkDotDot, tkVar, tkOut, tkStatic, tkType, tkEnum,
+-                   tkTuple, tkObject, tkProc, tkParLe, tkBracketLe, tkCurlyLe} and
++                   tkTuple, tkObject, tkProc, tkParLe, tkBracketLe, tkCurlyLe,
++                   tkFor} and
+     (isUnary(p.tok) or p.tok.kind notin {tkOpr, tkDotDot})
+ 
+ proc commandAllowed*(p: Parser; mode: PrimaryMode): bool {.inline.} =

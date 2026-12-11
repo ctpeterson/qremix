@@ -29,7 +29,7 @@ on:
 
 jobs:
   nimony:
-    name: Nimony OpenMP with ${{ matrix.mpi }}
+    name: Nimony with ${{ matrix.mpi }}
     strategy:
       matrix:
         mpi: [openmpi, mpich]

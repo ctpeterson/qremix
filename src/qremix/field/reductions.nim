@@ -31,41 +31,28 @@ SOFTWARE.
 ## The names sum, norm2 and innerProduct follow Grid
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
-import qremix/comms/communicator
-import qremix/field/partialsums
-import qremix/field/private/nativeaccess
 import expressions
 
-proc sumWide[T](f: Field[T]; target: Location): T {.untyped.} =
-  type Leaf = scalarType(T)
-  const
-    integral = Leaf is SomeInteger
-    components = sizeof(T) div sizeof(float64)
+func wideValue[P: static[int]](t: typedesc[Real[P]]; x: float64): Real[P] =
+  Real[P](x)
 
-  result = default(T)
-  atLocation(target):
-    let v = f.view(Read)
-    sumSites(
-      sitesOf(f, v), f.lattice.localSites, components, integral,
-      isDeviceView(v), addr result
-    )
-  when integral: globalSumBuffer(addr result, components, Leaf)
-  else: globalSumBuffer(addr result, components, float64)
+func wideValue[T](t: typedesc[T]; x: T): T {.untyped.} = x
 
 proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
-  type W = wideType(T)
-  when T is W: result = sumWide(f, target)
-  else:
-    let grid = f.lattice
-    var wide = grid.newField(W)
-
-    wide.setParity(f.parity)
-    atLocation(target):
-      let v = f.view(Read)
-      var w = wide.view(WriteDiscard)
-
-      parallel for i in grid.sites(Dense): w[i] = widen(v[i])
-    result = sumWide(wide, target)
+  let grid = f.lattice
+  result = default(wideType(T))
+  atLocation(target):
+    let v = f.view(Read)
+    if f.fieldLayout == AoSoA:
+      let total = reduce for n in grid.sites(Packed):
+        let x = v[n]
+        return x
+      result = wideValue(wideType(T), total)
+    else:
+      let total = reduce for n in grid.sites(Dense):
+        let x = v[n]
+        return x
+      result = wideValue(wideType(T), total)
 
 template sum*[T](f: Field[T]): untyped {.untyped.} =
   sumAt(f, operationLocation())
@@ -94,35 +81,52 @@ func siteDot[T; N: static[int]](a, b: Matrix[T, N]): Complex[D] {.untyped.} =
 
 proc normAt[T](f: Field[T]; target: Location): float64 {.untyped.} =
   let grid = f.lattice
-  var squares = grid.newField(Real[D])
-
-  squares.setParity(f.parity)
+  result = 0.0
   atLocation(target):
-    let a = f.view(Read)
-    var v = squares.view(WriteDiscard)
-
-    parallel for i in grid.sites(Dense):
-      let x = a[i]
-
-      v[i] = Real[D](siteDot(x, x).re)
-  sumWide(squares, target).toDouble
+    let v = f.view(Read)
+    when wideType(scalarType(T)) isnot SomeNumber:
+      if f.fieldLayout == AoSoA:
+        result = reduce for n in grid.sites(Packed):
+          let x = widen(v[n])
+          return redot(x, x)
+      else:
+        result = reduce for n in grid.sites(Dense):
+          let x = widen(v[n])
+          return redot(x, x)
+    else:
+      result = reduce for n in grid.sites(Dense):
+        let x = v[n]
+        return siteDot(x, x).re
 
 template norm2*[T](f: Field[T]): untyped {.untyped.} =
   normAt(f, operationLocation())
 
 proc dotAt[T](a, b: Field[T]; target: Location): Complex[D] {.untyped.} =
   let grid = a.lattice
-  var products = grid.newField(Complex[D])
-
-  products.setParity(a.parity)
+  result = Complex[D](0)
   atLocation(target):
     let
-      x = a.view(Read)
-      y = b.view(Read)
-    var w = products.view(WriteDiscard)
-
-    parallel for n in grid.sites(Dense): w[n] = siteDot(x[n], y[n])
-  sumWide(products, target)
+      v = a.view(Read)
+      w = b.view(Read)
+    when wideType(scalarType(T)) is Complex[D]:
+      if a.fieldLayout == AoSoA and b.fieldLayout == AoSoA:
+        result = reduce for n in grid.sites(Packed):
+          let
+            x = widen(v[n])
+            y = widen(w[n])
+          return dot(x, y)
+      else:
+        result = reduce for n in grid.sites(Dense):
+          let
+            x = widen(v[n])
+            y = widen(w[n])
+          return dot(x, y)
+    else:
+      result = reduce for n in grid.sites(Dense):
+        let
+          x = v[n]
+          y = w[n]
+        return siteDot(x, y)
 
 func dotValue[T: SomeNumber](z: Complex[D]; t: typedesc[T]): float64 = z.re
 

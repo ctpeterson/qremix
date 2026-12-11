@@ -37,7 +37,7 @@ The `remix` script builds and runs it. The same source builds for CPUs, and for 
 
 ```sh
 ./remix run first.nim -n 2                    # two MPI ranks on the CPU
-./remix run first.nim -n 2 -b hip -a gfx1201  # on an AMD GPU
+./remix run first.nim -n 2 -b hip -a gfx90a   # on an AMD GPU
 ```
 
 ## Lattices and fields
@@ -57,42 +57,103 @@ var
 
 ## `within`: where code runs
 
-`within Accelerator` runs on the GPU, or on CPU threads in a CPU build. `within Host` always runs on the CPU. A view says what the code will do with a field, and Remix moves the data to where it is needed.
+`within Accelerator` runs on the GPU, or on CPU threads in a CPU build. `within Host` always runs on the CPU. Arithmetic on whole fields needs nothing else. Each line becomes a single loop:
 
 ```nim
 within Accelerator:
-  var p = phi.view(WriteDiscard) # replace every value
+  chi = 2.0*phi + phi
+  chi += 0.5*phi
 
-  parallel for n in lattice.sites(Dense):
+print norm2(chi), " ", innerProduct(phi, chi)
+```
+
+## Views: what code does with a field
+
+To get at the values of a field, open a view. It says what you are going to do with them, and that is all Remix needs to know to keep the CPU and the GPU in step. Data moves only when it has to.
+
+| View | What you do | What gets copied |
+| --- | --- | --- |
+| `Read` | Read values | Values that were last changed on the other side |
+| `Write` | Read and change values | The same |
+| `WriteDiscard` | Replace every value | Nothing |
+
+```nim
+within Host:
+  var p = phi.view(WriteDiscard)
+  for n in lattice.sites(Dense):
     p[n] = Real[D](lattice.coordinate(n, 0, UnsetParity))
 
+within Accelerator:
+  let p = phi.view(Read)         # copied to the GPU
+  var c = chi.view(WriteDiscard) # not copied, as its values are about to change
+```
+
+`p[n]` is the value at site `n`. In a view `links` of a gauge field, `links[n][mu]` is a matrix and `links[n][mu][i, j]` is one of its entries. A view closes by itself when its context ends. Writing to a `Read` view does not compile, and opening views that conflict stops the program.
+
+## `parallel for`: loops over sites
+
+Put `parallel` in front of a loop over sites, and it becomes a GPU kernel, or a loop over CPU threads and SIMD words.
+
+```nim
 within Accelerator:
   let p = phi.view(Read)
   var c = chi.view(WriteDiscard)
 
   parallel for n in lattice.sites(Packed):
-    c[n] = 2.0*p[n] + p[n] # SIMD on CPUs, coalesced on GPUs
+    let square = p[n]*p[n]
+    c[n] = 0.5*square + 0.1*square*square
 ```
+
+There is no kernel language, no list of captures, and only one version of the code. The body uses the views and numbers around it by name, calls procedures from any module, and branches and loops as it likes.
 
 `Dense` visits the sites one by one. `Packed` maps SIMD lanes as [Grid](https://github.com/paboyle/Grid) does, for arithmetic that is the same on every site:
 
 - On a CPU, each step of the loop computes a whole SIMD word of sites.
 - On a GPU, each thread computes one lane. Neighbouring threads take neighbouring lanes of the same word, so their reads and writes coalesce.
 
-Expressions of whole fields need no views. Each becomes a single loop:
+## `reduce for`: loops that return
+
+A `reduce for` is a `parallel for` that returns a value, just as a procedure does. What the sites return is added up over every thread, GPU and MPI rank.
 
 ```nim
 within Accelerator:
-  chi = 2.0*phi + phi
+  let p = phi.view(Read)
 
-print norm2(chi), " ", innerProduct(phi, chi)
+  let action = reduce for n in lattice.sites(Packed):
+    let square = p[n]*p[n]
+    return 0.5*square + 0.1*square*square
+
+  print action
 ```
+
+Sites can change fields before they return, so a single pass through memory updates a field and measures it. With views of two color vector fields `r` and `q`, this is the heart of a conjugate gradient solver:
+
+```nim
+let norm = reduce for n in lattice.sites(Packed):
+  r[n] -= alpha*q[n]
+  return norm2(r[n])
+```
+
+They can return several values at once, or vectors and matrices. `reduce(max) for` and `reduce(min) for` find the largest and the smallest instead, and a site that returns nothing does not count.
+
+```nim
+let (rr, rq) = reduce for n in lattice.sites(Packed):
+  return (norm2(r[n]), dot(r[n], q[n]))
+
+let largest = reduce(max) for n in lattice.sites(Packed):
+  return abs(p[n])
+
+let positive = reduce for n in lattice.sites(Dense):
+  if p[n] > 0.0: return 1
+```
+
+[More on loops](docs/qremix.md#loops-over-sites)
 
 ## `sequester`: how long something is held
 
 `sequester` holds a resource for as long as its block runs, and lets go of it however the block ends.
 
-**Neighbours.** A stencil names the neighbours of a site. Its `Halo` holds the sites that `exchange` fetches from other ranks, and `n -> s.forward[mu]` reads a neighbour.
+**Neighbours.** A stencil names the neighbours of a site. Its `Halo` holds the sites that `phi.exchange()` fetches from other ranks, and `n -> s.forward[mu]` reads a neighbour. After changing `phi`, call `phi.refresh()` on every rank before the next shifted read.
 
 ```nim
 func step(mu, distance: int): array[4, int] =
@@ -105,7 +166,7 @@ let stencil = lattice.newStencil:
     backward[mu]: step(mu, -1)
 
 sequester Halo(stencil):
-  exchange(phi)
+  phi.exchange()
 
   within Accelerator:
     let
@@ -120,16 +181,18 @@ sequester Halo(stencil):
       c[n] = total
 ```
 
+Halo exchanges are synchronous by default. To overlap communication with computation, put the exchange and the work inside `sequester Async` within the `Halo` block. Write a shifted site loop once. QrEmiX runs its interior while the halo is in flight and its boundary once the data is ready. [Example](docs/qremix.md#overlapping-halo-exchange-with-computation)
+
 **Files.** `IO` holds a file open. A new file appears only once it is complete. Remix writes SciDAC, ILDG, NERSC, MILC, openQCD and NumPy files, and recognizes them when it reads.
 
 ```nim
 sequester IO[Write]("checkpoint.lime"):
-  write(phi)
-  write(u)
+  phi.write()
+  u.write()
 
 sequester IO[Read]("checkpoint.lime"):
-  read(phi)
-  read(u, 1) # the second record
+  phi.read()
+  u.read(1) # the second record
 ```
 
 ## Random numbers
@@ -149,8 +212,8 @@ Remix stops with a message when a program reads a field that was never written, 
 
 ## Where to go next
 
-- [Installation](INSTALL.md)
-- [Building programs](BUILD.md)
+- [Installation](docs/install.md)
+- [Building programs](docs/build.md)
 - [Guide to the library](docs/qremix.md)
 - [Tests](tests/README.md), which are also examples
 - [Attribution](ATTRIBUTION.md): what Remix takes from Grid and QEX

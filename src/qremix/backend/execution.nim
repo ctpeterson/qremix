@@ -39,10 +39,12 @@ import qremix/backend/session
 export sequestration, session
 
 import qremix/backend/target
+from qremix/comms/communicator import globalReduce
 import qremix/comms/job
 import qremix/comms/packets
 import qremix/comms/routes
 import qremix/field/private/accesskey
+import qremix/field/private/lanes
 import qremix/field/private/packedcontract
 import qremix/layout/geometry
 import qremix/field/tensors
@@ -100,8 +102,10 @@ type
 
 const UnsetLoopParity = -2
 
-# A context holds the buffers that its views have opened. It closes them once
-# the kernels that use them are complete, which its views do not outlive.
+# A context holds the buffers that its views have opened, and closes them in
+# the end. It need not wait for its kernels. Those of a device run one after
+# the other, and the device finishes them before the host or other ranks get
+# anything from it.
 
 proc launchRange(
   ctx: Context;
@@ -140,7 +144,11 @@ proc checkCoverage(lease: Lease; bytes: int) =
     if not flags[i]: fail("WriteDiscard closed with uninitialized components")
 
 proc close(scope: Scope) =
-  wait(scope.work)
+  var checked = false
+  for i in 0..<scope.leases.len:
+    if scope.leases[i].coverage.data != nil: checked = true
+  if checked or copies(scope.work): waitWithProgress(scope.work)
+  elif progressing(): progressTransfers()
   for i in 0..<scope.leases.len:
     let
       lease = scope.leases[i]
@@ -157,7 +165,9 @@ proc `=destroy`(c: Context) =
   let scope = c.scope
   if scope != nil: close(scope)
   `=destroy`(c.scope)
-proc `=wasMoved`(c: var Context) = c.scope = nil
+proc `=wasMoved`(c: var Context) {.nodestroy, inline.} =
+  # An assignment would release what was there, which can be nothing yet.
+  `=wasMoved`(c.scope)
 proc `=copy`(a: var Context; b: Context) {.error.}
 proc `=dup`(a: Context): Context {.error.}
 
@@ -205,11 +215,9 @@ proc hostData(lease: Lease): pointer {.inline.} =
   if lease.onDevice: fail("host dereference of accelerator view")
   cast[pointer](lease.data)
 
-proc completedData(lease: Lease): pointer =
-  ## The data, after the kernels that write it
-  let scope = lease.scope
-  if scope == nil: fail("field view used outside its execution context")
-  wait(scope.work)
+proc streamData(lease: Lease): pointer =
+  ## The data. On a device it is for work that follows the main stream.
+  live(lease)
   cast[pointer](lease.data)
 
 proc coverageMap(lease: Lease): pointer {.inline.} =
@@ -249,7 +257,8 @@ proc launchRange(
   if scope.onDevice:
     launchKernel(mainStream(), name, env, n)
     started(scope.work)
-  else: shareRange(n, env, body)
+    if progressing(): progressTransfers()
+  else: computeWithProgress(n, env, body)
 
 proc capture[T](x: T): T {.untyped.} =
   {.error: "kernel capture contains a pointer or managed value".}
@@ -379,6 +388,37 @@ template parallel*(body: untyped) {.untyped.} =
     let parallelRegion = ParallelRegion()
     lowerParallel(Context, SiteKind, body)
 
+template lowerReduction(
+  context: typedesc,
+  domainKind: typedesc;
+  how, body: untyped
+): untyped {.plugin: "../compiler/parallel".}
+
+template reduction(how, body: untyped): untyped {.untyped.} =
+  # Nimony also looks at the body of a context before it has made that.
+  when declared(executionLocation):
+    block:
+      let parallelRegion = ParallelRegion()
+      lowerReduction(Context, SiteKind, how, body)
+  else: {.error: "site loop requires a lexical execution context".}
+
+template reduce*(how, body: untyped): untyped {.untyped.} =
+  ## The same for the largest or smallest number, with `reduce(max) for` or
+  ## `reduce(min) for`
+  reduction(how, body)
+
+template reduce*(body: untyped): untyped {.untyped.} =
+  ## A parallel loop that returns the sum of what its sites return, over all
+  ## ranks:
+  ##
+  ##   let energy = reduce for n in l.sites(Packed):
+  ##     return 0.5*norm2(p[n])
+  ##
+  ## Sites can return several numbers, (a, b), and can write to views too. All
+  ## ranks have to reach the loop. Its order of sums does not depend on
+  ## threads, but it does on ranks.
+  reduction(sum, body)
+
 # Without an accelerator, every parallel loop runs on the host.
 const cpuBuild = remixBackend == "cpu"
 
@@ -398,7 +438,8 @@ func storageSite[L: static[int]](
   i: int
 ): LaneIndex[L] =
   LaneIndex[L](
-    outer: i div L, lane: i mod L, identity: d.lattice.geometry.identity
+    outer: wordOf(i, L), lane: laneOf(i, L),
+    identity: d.lattice.geometry.identity
   )
 
 func storageSite[L: static[int]](
@@ -485,7 +526,7 @@ proc nativeViewBuffer*[T, M](
   # What a library operation writes, it writes whole.
   when defined(remixCheckDiscard):
     when M is WriteDiscard or M is Write: markCoverage(v.lease, true)
-  completedData(v.lease)
+  streamData(v.lease)
 
 proc isDeviceView*[T, M](v: FieldView[T, M]): bool =
   live(v.lease)
@@ -514,11 +555,23 @@ proc captureAt[T, M, K; L: static[int]](
     shadow: shadow
   )
 
+func viewIn[T, M, K; L: static[int]](
+  v: KernelView[T, M];
+  d: Domain[K, L]
+): KernelView[T, M] {.untyped.} =
+  ## A view in a kernel. If the loop is over packed fields, the kernel need not
+  ## look for the layout. For two layouts, a GPU would keep two addresses of
+  ## every component in registers.
+  when K is PackedLane:
+    KernelView[T, M](data: v.data, order: AoSoA, shadow: v.shadow)
+  else: v
+
 # These field operations share the private view representation. The compiler
 # plugins also resolve their generated calls in this module.
 include qremix/field/fieldaccess
 include qremix/comms/stencilaccess
 include qremix/comms/stencildecls
+include qremix/field/loopreductions
 
 template view*(f, mode: untyped): untyped {.untyped.} =
   when mode is Read: acquireRead(executionContext, f)

@@ -150,7 +150,6 @@ proc checkTensor(
       v[n][0] = x
       v[n][1] = 3.0*x + Real[D](2)
   sequester Halo(st, second):
-    exchange(src)
     template evaluate(location, order: untyped) {.untyped.} =
       within location:
         let
@@ -172,8 +171,10 @@ proc checkTensor(
             diff = Real[D](f-b)
           require(v[n][0] == diff and v[n][1] == 3.0*diff,
                   "tensor stencil mismatch")
-    if layout == AoSoA: evaluate(Accelerator, Packed)
-    else: evaluate(Accelerator, Dense)
+    sequester Async:
+      src.exchange()
+      if layout == AoSoA: evaluate(Accelerator, Packed)
+      else: evaluate(Accelerator, Dense)
     checkResult()
     # Reopen the same two snapshots at the other memory location.
     if layout == AoSoA: evaluate(Host, Packed)
@@ -184,9 +185,10 @@ proc checkTensor(
       var v = src.view(Write)
       parallel for n in grid.sites(Dense):
         v[n][0] = v[n][0] + Real[D](1)
-    src.refresh()
-    if layout == AoSoA: evaluate(Accelerator, Packed)
-    else: evaluate(Accelerator, Dense)
+    sequester Async:
+      src.refresh()
+      if layout == AoSoA: evaluate(Accelerator, Packed)
+      else: evaluate(Accelerator, Dense)
     checkResult()
 
 proc named(grid: Lattice[RemixLanes]) =
@@ -243,6 +245,128 @@ proc named(grid: Lattice[RemixLanes]) =
             diff = near + far
           require(d[n] == Real[D](stride*diff), "named stencil family mismatch")
 
+proc exchangePair(east, west: StencilGeometry; x, y: Field[Real[D]]) =
+  east.exchange(x)
+  west.exchange(y)
+
+proc refreshAndLeave(x: Field[Real[D]]) =
+  sequester Async:
+    x.refresh()
+    return
+
+proc interruptRefresh(x: Field[Real[D]]) {.raises.} =
+  sequester Async:
+    x.refresh()
+    raise ValueError
+
+proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
+  let
+    east = grid.newStencil()
+    west = grid.newStencil()
+    e = east.add([1, 0])
+    w = west.add([-2, 0])
+  var
+    x = grid.fieldWithLayout(Real[D], layout)
+    y = x.newLike()
+    middle = x.newLike()
+    result = x.newLike()
+    reference = x.newLike()
+    visits = x.newLike()
+  within Host:
+    var a = x.view(WriteDiscard)
+    var b = y.view(WriteDiscard)
+    parallel for n in grid.sites(Dense):
+      let t = Real[D](grid.globalLinear(n, UnsetParity))
+      a[n] = 2.0*t
+      b[n] = t + Real[D](3)
+
+  template chain(mode, order: untyped) {.untyped.} =
+    visits.fill(Real[D](0))
+    middle.fill(Real[D](-12345))
+    result.fill(Real[D](-67890))
+    sequester Halo(east, west):
+      sequester mode:
+        exchangePair(east, west, x, y)
+        # Ranks may consume different pending halos before the next exchange.
+        if worldRank() mod 2 == 0:
+          within Host:
+            let p = x.view(Read)
+            let st = east.view(Read)
+            var tmp = result.view(WriteDiscard)
+            parallel for n in grid.sites(Dense): tmp[n] = p[n -> st[e]]
+
+        within Accelerator:
+          let
+            a = x.view(Read)
+            b = y.view(Read)
+            s = east.view(Read)
+            t = west.view(Read)
+          var m = middle.view(WriteDiscard)
+          var count = visits.view(Write)
+          parallel for n in grid.sites(order):
+            count[n] = count[n] + Real[D](1)
+            m[n] = a[n -> s[e]] + b[n -> t[w]]
+          parallel for n in grid.sites(order): m[n] = m[n] + a[n]
+
+        # Every boundary result of the producer is part of the next input.
+        east.exchange(middle)
+        within Accelerator:
+          let
+            src = middle.view(Read)
+            next = east.view(Read)
+          var d = result.view(WriteDiscard)
+          parallel for n in grid.sites(order): d[n] = src[n -> next[e]] - src[n]
+        require(norm2(result) > 0.0, "reduction of the chained result")
+
+  if layout == AoSoA:
+    chain(Sync, Packed)
+    within Host: reference = 1.0*result
+    chain(Async, Packed)
+  else:
+    chain(Sync, Dense)
+    within Host: reference = 1.0*result
+    chain(Async, Dense)
+  require(norm2(reference - result) == 0.0, "chained asynchronous halos")
+  within Host:
+    let counts = visits.view(Read)
+    for n in grid.sites(Dense):
+      require(counts[n] == Real[D](1), "a stencil site was skipped or repeated")
+
+  # Among multiple ranks every site is on the boundary for this displacement.
+  let far = grid.newStencil()
+  let hop = far.add([grid.geometry.full[0], 0])
+  sequester Halo(far):
+    sequester Async:
+      x.exchange()
+      within Accelerator:
+        let p = x.view(Read)
+        let s = far.view(Read)
+        var d = result.view(WriteDiscard)
+        parallel for n in grid.sites(Dense): d[n] = p[n -> s[hop]]
+  within Host:
+    let d = result.view(Read)
+    for n in grid.sites(Dense):
+      let
+        coords = grid.globalCoords(n, UnsetParity)
+        width = grid.geometry.globalDims[0]
+        nx = (coords[0] + grid.geometry.full[0]) mod width
+      require(d[n] == Real[D](2*(nx + width*coords[1])), "all-boundary loop")
+
+  sequester Halo(east):
+    x.exchange()
+    x.fill(Real[D](9))
+    refreshAndLeave(x)
+    var caught = false
+    try: interruptRefresh(x)
+    except ErrorCode as error: caught = error == ValueError
+    require(caught, "exception did not leave Async")
+    within Host:
+      let a = x.view(Read)
+      let s = east.view(Read)
+      var d = result.view(WriteDiscard)
+      parallel for n in grid.sites(Dense): d[n] = a[n -> s[e]]
+    require(norm2(result - x) == 0.0, "early return from an async refresh")
+
 remix.init()
 let
   ranks = worldSize()
@@ -251,6 +375,8 @@ let
 leaveEarly(lattice)
 require(probes == 0, "sequestration did not unwind on return")
 run(lattice)
+checkOverlap(lattice, AoSoA)
+checkOverlap(lattice, Lexicographic)
 named(lattice)
 let cb = lattice.newCheckerboardLattice()
 checkTensor(lattice, UnsetParity, UnsetParity, AoSoA)

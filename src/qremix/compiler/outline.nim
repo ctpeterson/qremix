@@ -40,7 +40,7 @@ import std/hashes
 type Lowering = object
   arrows: HashSet[SymId]
   variables, views, indices: HashSet[SymId]
-  viewTypes, iterators, packedProducts: HashSet[SymId]
+  viewTypes, iterators, packedProducts, contributions: HashSet[SymId]
   library, moduleKey: string
   serial: int
 
@@ -71,12 +71,14 @@ proc collect(f: var Lowering; n: NifCursor) =
         let head = firstChild(r.typevars)
         if head.kind == Symbol and
             (f.owned(head.symId, "[]") or f.owned(head.symId, "[]=") or
-             f.owned(head.symId, "value")):
+             f.owned(head.symId, "value") or f.owned(head.symId, "loaded")):
           f.indices.incl r.name.symId
         if head.kind == Symbol and f.owned(head.symId, "->"):
           f.arrows.incl r.name.symId
         if head.kind == Symbol and f.owned(head.symId, "siteIndices"):
           f.iterators.incl r.name.symId
+        if head.kind == Symbol and f.owned(head.symId, "contribute"):
+          f.contributions.incl r.name.symId
 
   c = n
   c.linearScan:
@@ -139,7 +141,8 @@ proc shifted(
 proc validSites(f: Lowering; n: NifCursor; loop: SymId): bool =
   # A whole view may only occur as the receiver of library indexing at this
   # exact site. Helpers consume site values, never unchecked whole-field
-  # handles.
+  # handles. Uses of a template declared in the body are already expanded.
+  if n.stmtKind == TemplateS: return true
   var pair = default(ShiftPair)
   var selector = NifCursor()
   if f.shifted(n, loop, pair, selector): return f.validSites(selector, loop)
@@ -169,6 +172,7 @@ proc validSites(f: Lowering; n: NifCursor; loop: SymId): bool =
 proc storageIndexOnly(f: Lowering; n: NifCursor; loop: SymId): bool =
   # Packed GPU lanes only need their word and lane for field indexing. Keep
   # the full token when user code reads it or passes it to another routine.
+  if n.stmtKind == TemplateS: return true
   if n.kind == Symbol: return n.symId != loop
   if n.kind != TagLit: return true
   var c = firstChild(n)
@@ -199,6 +203,7 @@ proc collectUses(
   loop: SymId;
   pairs: var seq[ShiftPair]
 ) =
+  if n.stmtKind == TemplateS: return
   var pair = default(ShiftPair)
   var selector = NifCursor()
   if f.shifted(n, loop, pair, selector):
@@ -222,10 +227,12 @@ proc captures(
   f: Lowering;
   n: NifCursor;
   loop: SymId;
+  results: array[2, SymId];
   pairs: var seq[ShiftPair]
 ): seq[SymId] =
   var locals = initHashSet[SymId]()
   locals.incl loop
+  for sym in results: locals.incl sym
   var c = firstChild(n)
   while c.hasMore:
     if c.kind == SymbolDef: locals.incl c.symId
@@ -301,6 +308,73 @@ proc emitPackedProduct(
   o.closeTree()
   true
 
+proc sitePart(
+  f: Lowering;
+  n: NifCursor;
+  loop: SymId;
+  site: var NifCursor;
+  indices: var seq[NifCursor]
+): bool =
+  # Recognize view[n][i] and view[n][i, j], which are indices of the data of a
+  # vector or a matrix.
+  result = false
+  if n.kind != TagLit or n.tagText != "arrat": return
+  var
+    data = firstChild(n)
+    index = data
+  skip index
+  indices = @[index]
+  if data.kind == TagLit and data.tagText == "arrat":
+    index = firstChild(data)
+    data = index
+    skip index
+    indices = @[index, indices[0]]
+  if data.exprKind != DotX: return
+  site = firstChild(data)
+  var field = site
+  skip field
+  if field.kind != Symbol or field.symId.symBasename != "data": return
+  while site.kind == TagLit and site.tagText == "expr":
+    site = firstChild(site)
+  var pair = default(ShiftPair)
+  var selector = NifCursor()
+  result = f.indexedView(site, loop) != default(SymId) or
+    f.shifted(site, loop, pair, selector)
+
+type Reduction = object
+  ## What a loop does with the values that its sites return, as the first of
+  ## them says. Each has the type of the variable `share`.
+  found: bool
+  how, lanes: NifCursor
+  share, sum: SymId
+
+proc contributes(f: Lowering; n: NifCursor): bool =
+  ## Whether this is the return of a site
+  if n.exprKind notin {CallX, HcallX}: return false
+  let fn = firstChild(n)
+  fn.kind == Symbol and fn.symId in f.contributions
+
+proc reduction(f: Lowering; n: NifCursor): Reduction =
+  result = Reduction()
+  if n.kind != TagLit: return
+  var c = firstChild(n)
+  if f.contributes(n):
+    skip c
+    skip c # value
+    result.how = c
+    skip c
+    result.lanes = c
+    skip c
+    result.share = selectorRoot(c)
+    skip c
+    result.sum = selectorRoot(c)
+    result.found = true
+    return
+  while c.hasMore:
+    result = f.reduction(c)
+    if result.found: return
+    skip c
+
 proc emitBody(
   f: Lowering;
   o: var NifBuilder;
@@ -311,12 +385,45 @@ proc emitBody(
 ) =
   var pair = default(ShiftPair)
   var selector = NifCursor()
-  if f.shifted(n, loop, pair, selector):
-    o.openTree("call")
-    o.openTree("cchoice")
-    o.addSymUse "stencilRead.0." & f.library, n.info
-    o.addSymUse "stencilRead.1." & f.library, n.info
+  var site = NifCursor()
+  var indices: seq[NifCursor] = @[]
+  if n.stmtKind == TemplateS: discard
+  elif f.contributes(n):
+    let how = f.reduction(n).how
+    var value = firstChild(n)
+    skip value
+    o.openTree("stmts", n.info)
+    f.libraryCall(o, "joinSite", n)
+    o.addSubtree how
+    o.addIdent "exResult"
+    f.emitBody(o, value, caps, loop, pairs)
     o.closeTree()
+    o.openTree("ret", n.info)
+    o.addDotToken()
+    o.closeTree()
+    o.closeTree()
+  elif f.sitePart(n, loop, site, indices):
+    # Load this component instead of the whole site.
+    let
+      local = f.indexedView(site, loop)
+      name = if local != default(SymId): "sitePart" else: "stencilPart"
+    o.openTree("call", n.info)
+    o.openTree("cchoice")
+    o.addSymUse name & ".0." & f.library, n.info
+    o.addSymUse name & ".1." & f.library, n.info
+    o.closeTree()
+    if local != default(SymId):
+      o.addIdent "exValue" & $caps.find(local)
+      o.addIdent "exSite"
+    else:
+      discard f.shifted(site, loop, pair, selector)
+      o.addIdent "exStencil" & $pairs.find(pair)
+      o.addIdent "exSite"
+      f.emitBody(o, selector, caps, loop, pairs)
+    for index in indices: f.emitBody(o, index, caps, loop, pairs)
+    o.closeTree()
+  elif f.shifted(n, loop, pair, selector):
+    f.libraryCall(o, "stencilRead", n)
     o.addIdent "exStencil" & $pairs.find(pair)
     o.addIdent "exSite"
     f.emitBody(o, selector, caps, loop, pairs)
@@ -347,7 +454,12 @@ proc emitBody(
       if fn.kind == Symbol and fn.symId in f.indices:
         if f.emitPackedProduct(o, n, caps, loop): return
         o.openTree("call", n.info)
-        o.addIdent fn.symId.symBasename
+        if fn.symId.symBasename == "loaded":
+          o.openTree("cchoice")
+          o.addSymUse "loaded.0." & f.library, n.info
+          o.addSymUse "loaded.1." & f.library, n.info
+          o.closeTree()
+        else: o.addIdent fn.symId.symBasename
         skip fn
         while fn.hasMore:
           f.emitBody(o, fn, caps, loop, pairs)
@@ -385,6 +497,66 @@ proc emitOrder(
   for i in 1..<views.len: o.closeTree()
   o.closeTree()
 
+proc bindPair(f: Lowering; o: var NifBuilder; n: NifCursor; pair: ShiftPair;
+              context: SymId) =
+  f.libraryCall(o, "bindStencil", n)
+  o.addSymUse pair.field, n.info
+  o.addSymUse pair.stencil, n.info
+  o.addSymUse context, n.info
+  o.addIdent "exDomain"
+  o.addIdent "exPlan"
+  o.closeTree()
+
+proc addReduction(o: var NifBuilder; r: Reduction; n: NifCursor) =
+  o.addSubtree r.how
+  o.addSubtree r.lanes
+  o.addSymUse r.share, n.info
+  o.addSymUse r.sum, n.info
+
+proc addResult(o: var NifBuilder; r: Reduction; name: string; n: NifCursor) =
+  ## A parameter for where some sites have left what they return together
+  o.openTree("param")
+  o.addIdent name
+  o.addEmptyNode2()
+  o.openTree("ptr")
+  o.beginCall "typeof"
+  o.addSymUse r.share, n.info
+  o.closeTree()
+  o.closeTree()
+  o.addDotToken()
+  o.closeTree()
+
+proc emitJoin(
+  f: Lowering;
+  o: var NifBuilder;
+  n: NifCursor;
+  r: Reduction;
+  key: string
+) =
+  ## The procedure that joins two results, which a device also needs
+  o.openTree("proc")
+  o.addIdent "exJoin"
+  o.addEmptyNode3()
+  o.openTree("params")
+  for name in ["exLeft", "exRight"]: o.addResult(r, name, n)
+  o.closeTree()
+  o.addDotToken()
+  o.openTree("pragmas")
+  o.openTree("exportc")
+  o.addStrLit key
+  o.closeTree()
+  o.addIdent "cdecl"
+  o.closeTree()
+  o.addDotToken()
+  o.openTree("stmts")
+  f.libraryCall(o, "joinShares", n)
+  o.addSubtree r.how
+  o.addIdent "exLeft"
+  o.addIdent "exRight"
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+
 proc lower(
   f: var Lowering;
   o: var NifBuilder;
@@ -413,7 +585,8 @@ proc lower(
   var pairs: seq[ShiftPair] = @[]
   let
     loop = asLocal(firstChild(s.vars)).name.symId
-    caps = f.captures(s.body, loop, pairs)
+    reduction = f.reduction(s.body)
+    caps = f.captures(s.body, loop, [reduction.share, reduction.sum], pairs)
   if not f.validSites(s.body, loop):
     o.addTree errorTree(
       "parallel views require direct indexing by the current site",
@@ -424,7 +597,8 @@ proc lower(
   inc f.serial
   let
     prefix = if accelerator: "remix_device_" else: "remix_host_"
-    key = prefix & f.moduleKey & "_" & $f.serial
+    name = f.moduleKey & "_" & $f.serial
+    key = prefix & (if reduction.found: "reduce_" else: "") & name
 
   o.openTree("block", n.info)
   o.addDotToken()
@@ -442,6 +616,26 @@ proc lower(
   o.closeTree()
   o.closeTree()
 
+  if pairs.len > 0:
+    o.beginVar "exPlan"
+    f.libraryCall(o, "newStencilSchedule", n)
+    o.closeTree()
+    o.closeTree()
+    for pair in pairs:
+      f.libraryCall(o, "needHalo", n)
+      o.addIdent "exPlan"
+      o.addSymUse pair.field, n.info
+      o.addSymUse pair.stencil, n.info
+      o.addSymUse context, n.info
+      o.addIdent "exDomain"
+      o.closeTree()
+    f.libraryCall(o, "schedule", n)
+    o.addIdent "exPlan"
+    o.addSymUse context, n.info
+    o.addIdent "exDomain"
+    o.addIdent "exCount"
+    o.closeTree()
+
   f.libraryCall(o, "beginCapture", n)
   o.addSymUse context, n.info
   o.closeTree()
@@ -452,6 +646,14 @@ proc lower(
   o.addIdent "domain"
   o.addIdent "exDomain"
   o.closeTree()
+
+  if pairs.len > 0:
+    o.openTree("kv")
+    o.addIdent "order"
+    f.libraryCall(o, "interiorOrder", n)
+    o.addIdent "exPlan"
+    o.closeTree()
+    o.closeTree()
 
   for i, sym in caps:
     o.openTree("kv")
@@ -469,12 +671,7 @@ proc lower(
   for i, pair in pairs:
     o.openTree("kv")
     o.addIdent "s" & $i
-    f.libraryCall(o, "bindStencil", n)
-    o.addSymUse pair.field, n.info
-    o.addSymUse pair.stencil, n.info
-    o.addSymUse context, n.info
-    o.addIdent "exDomain"
-    o.closeTree()
+    f.bindPair(o, n, pair, context)
     o.closeTree()
   o.closeTree()
   o.closeTree()
@@ -501,6 +698,7 @@ proc lower(
   o.addIdent "int"
   o.addDotToken()
   o.closeTree()
+  if reduction.found: o.addResult(reduction, "exResult", n)
   o.closeTree()
   o.addDotToken()
 
@@ -526,7 +724,17 @@ proc lower(
   o.closeTree()
   o.addIdent "domain"
   o.closeTree()
-  o.addIdent "exIndex"
+  if pairs.len > 0:
+    f.libraryCall(o, "stencilIndex", n)
+    o.openTree("dot")
+    o.openTree("deref")
+    o.addIdent "exEnv"
+    o.closeTree()
+    o.addIdent "order"
+    o.closeTree()
+    o.addIdent "exIndex"
+    o.closeTree()
+  else: o.addIdent "exIndex"
   o.closeTree()
   o.closeTree()
 
@@ -534,12 +742,21 @@ proc lower(
     o.openTree(if sym in f.views: "var" else: "let")
     o.addIdent "exValue" & $i
     o.addEmptyNode3()
+    if sym in f.views: f.libraryCall(o, "viewIn", n)
     o.openTree("dot")
     o.openTree("deref")
     o.addIdent "exEnv"
     o.closeTree()
     o.addIdent "c" & $i
     o.closeTree()
+    if sym in f.views:
+      o.openTree("dot")
+      o.openTree("deref")
+      o.addIdent "exEnv"
+      o.closeTree()
+      o.addIdent "domain"
+      o.closeTree()
+      o.closeTree()
     o.closeTree()
 
   for i in 0..<pairs.len:
@@ -558,14 +775,46 @@ proc lower(
   o.closeTree()
   o.closeTree()
 
-  f.libraryCall(o, "launch", n)
-  o.addSymUse context, n.info
-  o.addStrLit key
-  o.beginCall "addr"
-  o.addIdent "exCaptures"
-  o.closeTree()
-  o.addIdent "exCount"
-  o.addIdent "exBody"
+  if reduction.found: f.emitJoin(o, n, reduction, prefix & "join_" & name)
+
+  if pairs.len == 0 and not reduction.found:
+    f.libraryCall(o, "launch", n)
+    o.addSymUse context, n.info
+    o.addStrLit key
+    o.beginCall "addr"
+    o.addIdent "exCaptures"
+    o.closeTree()
+    o.addIdent "exCount"
+    o.addIdent "exBody"
+  elif pairs.len == 0:
+    f.libraryCall(o, "launchLoop", n)
+    o.addSymUse context, n.info
+    o.addStrLit key
+    o.addIdent "exCaptures"
+    o.addIdent "exCount"
+    o.addIdent "exBody"
+    o.addReduction(reduction, n)
+  else:
+    f.libraryCall(
+      o, if reduction.found: "launchStencilLoop" else: "launchStencil", n
+    )
+    o.addSymUse context, n.info
+    o.addStrLit key
+    o.addIdent "exCaptures"
+    o.addIdent "exCount"
+    o.addIdent "exPlan"
+    o.addIdent "exBody"
+    o.openTree("stmts")
+    for i, pair in pairs:
+      o.openTree("asgn")
+      o.openTree("dot")
+      o.addIdent "exCaptures"
+      o.addIdent "s" & $i
+      o.closeTree()
+      f.bindPair(o, n, pair, context)
+      o.closeTree()
+    o.closeTree()
+    if reduction.found: o.addReduction(reduction, n)
   o.closeTree()
   o.closeTree()
   o.closeTree()

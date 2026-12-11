@@ -29,7 +29,8 @@ SOFTWARE.
 
 import qremix/comms/communicator
 import qremix/backend/execution
-import qremix/rng/random
+import qremix/rng/generators/counterstream
+import qremix/rng/sitestreams
 
 import std/assertions
 

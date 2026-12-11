@@ -55,8 +55,10 @@ proc baseAt[T, M; L: static[int]](
 
 func baseAt[T, M, I](v: KernelView[T, M]; n: I): pointer = v.data
 
-func offsetPointer(base: pointer; offset: int): pointer =
-  cast[pointer](cast[uint](base) + uint(offset))
+func offsetPointer(base: pointer; offset: int): pointer {.inline.} =
+  # The sum of integers would hide from compilers what it points into.
+  let bytes = cast[ptr UncheckedArray[uint8]](base)
+  cast[pointer](addr bytes[offset])
 
 type
   HostAddress = object
@@ -187,6 +189,13 @@ converter value*[T, A; N: static[int]](
   loadCell(v)
 
 func value*[T](v: T): T = v
+
+# Templates find these from modules that import only a part of QrEmiX.
+func loaded[T](x: T): T = x
+proc loaded[T, A](x: SiteCell[T, A]): T {.untyped.} = loadCell(x)
+
+template norm2*[T, A](x: SiteCell[T, A]): untyped {.untyped.} =
+  norm2(loaded(x))
 
 proc putPacked[T, M, V, X; L: static[int]](
   v: V;
@@ -384,15 +393,19 @@ proc `[]`*[T, M; L: static[int]](
 ): T {.untyped.} =
   getLane(v, n, T, M)
 
-proc `[]`*[T, M; L: static[int]](
+proc wordAt[T, M; L: static[int]](
   v: KernelView[T, M];
   n: PackedIndex[L]
-): packedType(T, L) {.untyped.} =
+): ptr packedType(T, L) {.untyped, inline.} =
   type P = packedType(T, L)
-  let p = cast[ptr UncheckedArray[P]](baseAt(v, n))
-
   checkBytes(address(v), n.outer*sizeof(P), P, -1, false)
-  p[n.outer]
+  cast[ptr P](offsetPointer(baseAt(v, n), n.outer*sizeof(P)))
+
+template `[]`*[T, M; L: static[int]](
+  v: KernelView[T, M];
+  n: PackedIndex[L]
+): untyped {.untyped.} =
+  wordAt(v, n)[]
 
 proc `[]=`*[T, M; L: static[int]](
   v: KernelView[T, M];
@@ -461,6 +474,70 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
     lane: -1
   )
 
+# A kernel that indexes the site it reads, as in v[n][mu], loads that component
+# alone. The outliner calls these.
+
+proc readPart[T, M, C; L: static[int]](
+  v: KernelView[T, M];
+  n: LaneIndex[L];
+  i: int;
+  part: typedesc[C]
+): C {.untyped.} =
+  type P = packedType(C, L)
+  checkBytes(
+    address(v),
+    laneOffset(n, v.order, T) +
+      (if v.order == Lexicographic: i*sizeof(C) else: i*sizeof(P)),
+    C,
+    (if v.order == Lexicographic: -1 else: n.lane),
+    false
+  )
+  if v.order == Lexicographic:
+    cast[ptr C](
+      offsetPointer(baseAt(v, n), n.slot*sizeof(T) + i*sizeof(C))
+    )[]
+  else:
+    laneValue(
+      cast[ptr P](
+        offsetPointer(baseAt(v, n), n.outer*L*sizeof(T) + i*sizeof(P))
+      )[],
+      n.lane
+    )
+
+proc partAt[T, M, C; L: static[int]](
+  v: KernelView[T, M];
+  n: PackedIndex[L];
+  i: int;
+  part: typedesc[C]
+): ptr packedType(C, L) {.untyped, inline.} =
+  type P = packedType(C, L)
+  let offset = n.outer*sizeof(packedType(T, L)) + i*sizeof(P)
+
+  checkBytes(address(v), offset, P, -1, false)
+  cast[ptr P](offsetPointer(baseAt(v, n), offset))
+
+template readPart[T, M, C; L: static[int]](
+  v: KernelView[T, M];
+  n: PackedIndex[L];
+  i: int;
+  part: typedesc[C]
+): untyped {.untyped.} =
+  partAt(v, n, i, C)[]
+
+template sitePart[T, M, I; N: static[int]](
+  v: KernelView[Vector[T, N], M];
+  n: I;
+  i: int
+): untyped {.untyped.} =
+  readPart(v, n, componentIndex(i, N - 1), T)
+
+template sitePart[T, M, I; N: static[int]](
+  v: KernelView[Matrix[T, N], M];
+  n: I;
+  i, j: int
+): untyped {.untyped.} =
+  readPart(v, n, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T)
+
 proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]](
   z: KernelView[Matrix[Complex[P], N], M];
   n: PackedIndex[L];
@@ -480,11 +557,14 @@ proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]](
 
   # A fused assignment may borrow both reads from the output lease.
   # Read the complete product before overwriting either aliased input.
-  if c == a or c == b:
-    let temp = a[]*b[]
-    c[] = temp
+  when fillsRegisters(L):
+    let product = a[]*b[]
+    c[] = product
   else:
-    contractPacked[Site, L, N](c[], a, b)
+    if c == a or c == b:
+      let product = a[]*b[]
+      c[] = product
+    else: contractPacked[Site, L, N](c[], a, b)
 
 # For example, a dense-site field may itself contain an already packed tensor.
 # Its mathematical operator is the same, but its addressing is different.

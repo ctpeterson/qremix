@@ -190,6 +190,67 @@ template `*`*[T, U; N: static[int]](
 ): untyped {.untyped.} =
   remixMultiply(a, b, ExpressionLibrary, operationLocation())
 
+proc remixDivide[T](
+  a: Field[T],
+  b: Field[T];
+  library: typedesc[ExpressionLibrary];
+  target: Location
+): Field[T] {.untyped.} =
+  result = a.newLike()
+  eagerBody(`/`, a, b, result, target)
+
+template `/`*[T](a, b: Field[T]): untyped {.untyped.} =
+  remixDivide(a, b, ExpressionLibrary, operationLocation())
+
+proc remixDivide[A: SomeNumber|Real|Complex; T](
+  a: A;
+  b: Field[T];
+  library: typedesc[ExpressionLibrary];
+  target: Location
+): Field[T] {.untyped.} =
+  result = b.newLike()
+  eagerBody(`/`, a, b, result, target)
+
+template `/`*[A: SomeNumber|Real|Complex; T](
+  a: A;
+  b: Field[T]
+): untyped {.untyped.} =
+  remixDivide(a, b, ExpressionLibrary, operationLocation())
+
+proc remixDivide[T; B: SomeNumber|Real|Complex](
+  a: Field[T];
+  b: B;
+  library: typedesc[ExpressionLibrary];
+  target: Location
+): Field[T] {.untyped.} =
+  result = a.newLike()
+  eagerBody(`/`, a, b, result, target)
+
+template `/`*[T; B: SomeNumber|Real|Complex](
+  a: Field[T];
+  b: B
+): untyped {.untyped.} =
+  remixDivide(a, b, ExpressionLibrary, operationLocation())
+
+template updateBody(op, dst, x: untyped) {.untyped.} =
+  when declared(executionLocation):
+    remixOperationScope: dst = op(dst, x)
+  else:
+    within Accelerator: dst = op(dst, x)
+
+template `+=`*[T, X](dst: Field[T]; x: X) {.untyped.} =
+  ## Change a field in place, in one loop with the expression x.
+  updateBody(`+`, dst, x)
+
+template `-=`*[T, X](dst: Field[T]; x: X) {.untyped.} =
+  updateBody(`-`, dst, x)
+
+template `*=`*[T, X](dst: Field[T]; x: X) {.untyped.} =
+  updateBody(`*`, dst, x)
+
+template `/=`*[T, X](dst: Field[T]; x: X) {.untyped.} =
+  updateBody(`/`, dst, x)
+
 template unaryBody(op, src, dst, target: untyped) {.untyped.} =
   let grid = src.lattice
 

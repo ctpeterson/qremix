@@ -59,6 +59,8 @@ type
     main, side: Stream
     ready: Event
     idle: seq[Event]
+    answer: Address
+    answerBytes: int
     program: Address
     kernels: Table[uint, Address] ## By the addresses of their names
 
@@ -90,6 +92,8 @@ template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
     proc MemGetInfo(available, total: ptr int)
     proc Malloc(p: ptr Address; bytes: int)
     proc Free(p: Address)
+    proc HostAlloc(p: ptr Address; bytes: int; flags: cuint)
+    proc FreeHost(p: Address)
     proc MemcpyAsync(to, source: Address; bytes: int; kind: cint; s: Address)
     proc MemsetAsync(p: Address; value: cint; bytes: int; s: Address)
     proc StreamCreateWithFlags(s: ptr Address; flags: cuint)
@@ -97,6 +101,7 @@ template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
     proc StreamWaitEvent(s, e: Address; flags: cuint)
     proc EventCreateWithFlags(e: ptr Address; flags: cuint)
     proc EventRecord(e, s: Address)
+    proc EventQuery(e: Address): cint
     proc EventSynchronize(e: Address)
     proc EventDestroy(e: Address)
     proc IpcGetMemHandle(name: ptr MemoryName; p: Address)
@@ -118,11 +123,12 @@ else: declareDriver("", "", "")
 
 const
   OutOfMemory = cint(2)
+  EventNotReady = cint(600) # cudaErrorNotReady / hipErrorNotReady
   AnyDirection = cint(4)
   NonBlocking = cuint(1)
   NoTiming = cuint(2)
   EnablePeers = cuint(1)
-  GroupSize = 256
+  GroupSize* = 256 ## Threads that run together
 
 # The link driver embeds the program's kernels under this name.
 when onGpu:
@@ -202,11 +208,28 @@ proc driverAllocate*(bytes: int): Address =
   if status == OutOfMemory: return nil
   check status
 
-proc driverFree*(p: Address) = Free(p)
+proc driverFree*(p: Address) =
+  ## Free memory once no kernel uses it.
+  StreamSynchronize(opened().main.handle)
+  Free(p)
+
+proc answerSpace*(bytes: int): Address =
+  ## Memory of the host that kernels can write to, for what they find out. It
+  ## is good until the next call, and saves a copy.
+  let d = opened()
+  if d.answerBytes < bytes:
+    if d.answer != nil: FreeHost(d.answer)
+    d.answer = nil
+    d.answerBytes = max(bytes, 1 shl 16)
+    HostAlloc(addr d.answer, d.answerBytes, 0)
+  d.answer
+
+proc startCopy*(to, source: Address; bytes: int; stream: Stream) =
+  MemcpyAsync(to, source, bytes, AnyDirection, stream.handle)
 
 proc startCopy*(to, source: Address; bytes: int) =
   ## Copy to, from or within the device, in the main stream.
-  MemcpyAsync(to, source, bytes, AnyDirection, opened().main.handle)
+  startCopy(to, source, bytes, opened().main)
 
 proc startFill*(p: Address; value, bytes: int) =
   MemsetAsync(p, cint(value), bytes, opened().main.handle)
@@ -236,11 +259,19 @@ proc sideStream*(): Stream =
 
 proc finish*(s: Stream) = StreamSynchronize(s.handle)
 
-proc record*(e: var Event) =
-  ## Let the event stand for all work in the main stream so far.
+proc record*(e: var Event; stream: Stream) =
+  ## Let the event stand for all work in the stream so far.
   let d = opened()
   if e.handle == nil: e = newEvent(d)
-  EventRecord(e.handle, d.main.handle)
+  EventRecord(e.handle, stream.handle)
+
+proc record*(e: var Event) = record(e, mainStream())
+
+proc finished*(e: Event): bool =
+  let status = EventQuery(e.handle)
+  if status == EventNotReady: return false
+  check(status)
+  true
 
 proc wait*(e: Event) = EventSynchronize(e.handle)
 
@@ -274,5 +305,28 @@ proc launchKernel*(
   LaunchKernel(
     kernel(opened(), name),
     cuint((n + GroupSize - 1) div GroupSize), 1, 1, cuint(GroupSize), 1, 1, 0,
+    s.handle, addr arguments[0], nil
+  )
+
+proc launchReduction*(
+  s: Stream;
+  name: cstring;
+  env: Address;
+  count, groups: int;
+  sums, start: Address
+) =
+  ## Start a kernel that returns something for every index below the count. Each
+  ## group of threads combines what its part of them return, beginning with the
+  ## value at `start`, and leaves its result among `sums`.
+  var
+    n = count
+    parts = groups
+    results = sums
+    arguments = [
+      env, cast[Address](addr n), cast[Address](addr parts),
+      cast[Address](addr results), start
+    ]
+  LaunchKernel(
+    kernel(opened(), name), cuint(groups), 1, 1, cuint(GroupSize), 1, 1, 0,
     s.handle, addr arguments[0], nil
   )

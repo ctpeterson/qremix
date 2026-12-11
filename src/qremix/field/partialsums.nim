@@ -24,21 +24,24 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Sums over the sites of a rank. Sites are divided into blocks of 256 and
-## each block into 256 partial sums, which are combined in an order that does
+## Sums over the sites of a rank. Sites next to each other form a group, and
+## each group has 256 partial sums, which are combined in an order that does
 ## not depend on threads. The host and a device get the same result.
+##
+## Groups follow each other in memory, as the shares of threads do in loops
+## over sites. A thread of the host finds much of its groups in its cache.
 
 import qremix/backend/device
 import qremix/backend/kernels
 import qremix/backend/memory
-import qremix/backend/sitemoves
+import qremix/comms/packets
+import qremix/field/private/lanes
 import qremix/layout/geometry
 
 const
   BlockSites = 256
   MostBlocks = 256
   Folded = 16 ## Numbers to add at a time in the end
-  FewGroups = 64 ## Faster to copy from a device than to add up there
 
 type
   Summation = object
@@ -53,16 +56,24 @@ type
 
 func sitesOf(
   s: ptr Summation;
-  plane: int;
+  tile: int;
   first, past: var int
 ) {.inline.} =
-  if s.members == nil:
-    first = 0
-    past = s.sites
-  else:
-    let starts = cast[ptr UncheckedArray[int32]](s.members)
-    first = int(starts[plane])
-    past = int(starts[plane + 1])
+  ## Part of a plane, in whole blocks
+  var
+    start = 0
+    stop = s.sites
+  if s.members != nil:
+    let
+      plane = tile div s.blocks
+      starts = cast[ptr UncheckedArray[int32]](s.members)
+    start = int(starts[plane])
+    stop = int(starts[plane + 1])
+  let
+    all = (stop - start + BlockSites - 1) div BlockSites
+    part = tile mod s.blocks
+  first = start + part*all div s.blocks*BlockSites
+  past = min(stop, start + (part + 1)*all div s.blocks*BlockSites)
 
 func numberAt(s: ptr Summation; member, component: int): int {.inline.} =
   ## Where a site's component is among the values
@@ -76,8 +87,9 @@ func numberAt(s: ptr Summation; member, component: int): int {.inline.} =
       site mod RemixLanes
   else: site*s.components + component
 
-# A group is a block of one plane for one component, the fastest. Every
-# partial sum takes one site of each block, as far as there are sites.
+# A group has one component, the fastest, of a tile. That is a part of one
+# plane, of up to `blocks`. Every partial sum takes one site of each block of
+# 256, as far as there are sites.
 
 func partialSum[T](s: ptr Summation; group, n: int): T {.untyped.} =
   let
@@ -86,12 +98,12 @@ func partialSum[T](s: ptr Summation; group, n: int): T {.untyped.} =
   var
     first = 0
     past = 0
-  sitesOf(s, tile div s.blocks, first, past)
+  sitesOf(s, tile, first, past)
   result = default(T)
-  var i = first + tile mod s.blocks*BlockSites + n
+  var i = first + n
   while i < past:
     result += cast[ptr UncheckedArray[T]](s.values)[numberAt(s, i, component)]
-    i += s.blocks*BlockSites
+    i += BlockSites
 
 proc startSum[T](s: ptr Summation; i: int) {.untyped.} =
   cast[ptr UncheckedArray[T]](s.partials)[i] =
@@ -111,34 +123,73 @@ proc fold[T](f: ptr Folding; group: int) {.untyped.} =
   cast[ptr UncheckedArray[T]](f.sums)[group] =
     foldAll[T](addr values[group*BlockSites])
 
+# The host adds several components of a tile at once, as they are next to each
+# other. Its sums over blocks have the order of a packed field.
+
+const
+  Batch = 16 ## The most components at once
+  Together = if Folded mod RemixLanes == 0: RemixLanes else: 1
+
+func batches(s: ptr Summation): int {.inline.} =
+  (s.components + Batch - 1) div Batch
+
+proc addWord[T](sums, values: ptr T) {.untyped, inline.} =
+  when fillsRegisters(Together): addLanes(Together, sums, sums, values)
+  else:
+    let
+      z = cast[ptr UncheckedArray[T]](sums)
+      x = cast[ptr UncheckedArray[T]](values)
+    for lane in 0..<Together: z[lane] += x[lane]
+
 proc sumGroup[T](s: ptr Summation; group: int) {.untyped.} =
   ## What the kernels do together, for the host
   let
-    component = group mod s.components
-    tile = group div s.components
+    tile = group div batches(s)
+    component = group mod batches(s)*Batch
+    count = min(Batch, s.components - component)
     values = cast[ptr UncheckedArray[T]](s.values)
   var
     first = 0
     past = 0
-    work = default(array[BlockSites, T])
-  sitesOf(s, tile div s.blocks, first, past)
-  first += tile mod s.blocks*BlockSites
-  while first < past:
-    let n = min(BlockSites, past - first)
-    if s.members == nil and s.packed and n == BlockSites and
-        BlockSites mod RemixLanes == 0:
-      # Consecutive sites of a packed field fill whole words.
-      var at = (first div RemixLanes*s.components + component)*RemixLanes
-      var k = 0
-      while k < BlockSites:
-        for lane in 0..<RemixLanes: work[k + lane] += values[at + lane]
-        k += RemixLanes
-        at += s.components*RemixLanes
-    else:
-      for k in 0..<n: work[k] += values[numberAt(s, first + k, component)]
-    first += s.blocks*BlockSites
+    sums {.noinit.}: array[BlockSites*Batch, T]
+  sitesOf(s, tile, first, past)
 
-  cast[ptr UncheckedArray[T]](s.partials)[group] = foldAll[T](addr work[0])
+  # The first fold of a single block is its sites' sum. Either span is a power
+  # of two.
+  let span = if past - first > BlockSites: BlockSites else: Folded
+  fillBytes(addr sums, 0, span*count*sizeof(T))
+
+  if s.members == nil and s.packed and Together == RemixLanes and
+      (past - first) mod Together == 0:
+    # Consecutive sites of a packed field fill whole words.
+    for word in 0..<(past - first) div Together:
+      let
+        to = (word*Together and (span - 1))*count
+        at = (first div Together + word)*s.components + component
+      for c in 0..<count:
+        addWord[T](addr sums[to + c*Together], addr values[(at + c)*Together])
+  else:
+    let step = if s.packed: RemixLanes else: 1
+    for k in 0..<past - first:
+      let
+        n = k and (span - 1)
+        to = n div Together*Together*count + n mod Together
+        at = numberAt(s, first + k, component)
+      for c in 0..<count: sums[to + c*Together] += values[at + c*step]
+
+  # As in the kernels, two folds
+  for word in Folded div Together..<span div Together:
+    for c in 0..<count:
+      addWord[T](
+        addr sums[(word*Together mod Folded*count) + c*Together],
+        addr sums[(word*count + c)*Together]
+      )
+  for c in 0..<count:
+    var total = default(T)
+    for n in 0..<Folded:
+      total += sums[(n div Together*count + c)*Together + n mod Together]
+    cast[ptr UncheckedArray[T]](s.partials)[
+      tile*s.components + component + c] = total
 
 proc startSumReal(
   s: ptr Summation;
@@ -159,7 +210,8 @@ proc foldWhole(
 proc sumGroupReal(s: ptr Summation; i: int) = sumGroup[float64](s, i)
 proc sumGroupWhole(s: ptr Summation; i: int) = sumGroup[uint64](s, i)
 
-proc sumOnDevice(s: var Summation; groups: int; whole: bool; sums: Address) =
+proc sumOnDevice(s: var Summation; groups: int; whole: bool): Address =
+  ## The groups' sums, on the host
   const Number = sizeof(float64)
   let
     stream = mainStream()
@@ -171,17 +223,14 @@ proc sumOnDevice(s: var Summation; groups: int; whole: bool; sums: Address) =
       if whole: "remix_device_fold_whole" else: "remix_device_fold_real"
   s.partials = a.data
   launchKernel(stream, start, addr s, groups*BlockSites)
-  if groups <= FewGroups:
-    let partials = newScratch(groups*BlockSites*Number, false)
-    copyBytes(partials.data, a.data, groups*BlockSites*Number)
-    var f = Folding(partials: partials.data, sums: sums)
-    for g in 0..<groups:
-      if whole: foldWhole(addr f, g) else: foldReal(addr f, g)
-  else:
-    let totals = newScratch(groups*Number, true)
-    var f = Folding(partials: a.data, sums: totals.data)
-    launchKernel(stream, folds, addr f, groups)
-    copyBytes(sums, totals.data, groups*Number)
+  var f = Folding(partials: a.data, sums: answerSpace(groups*Number))
+  launchKernel(stream, folds, addr f, groups)
+  if progressing():
+    let work = Work()
+    started(work, stream)
+    waitWithProgress(work)
+  else: finish(stream)
+  f.sums
 
 proc total[T](s: Summation; sums: Address; output: pointer) {.untyped.} =
   let
@@ -217,13 +266,14 @@ proc sumSites*(
   s.blocks = max(1, s.blocks)
   let
     groups = planes*components*s.blocks
-    sums = newScratch(groups*sizeof(float64), false)
-  if onDevice: sumOnDevice(s, groups, whole, sums.data)
+    space = newScratch(if onDevice: 0 else: groups*sizeof(float64), false)
+  var sums = space.data
+  if onDevice: sums = sumOnDevice(s, groups, whole)
   else:
-    s.partials = sums.data
+    s.partials = sums
     let body =
       if whole: rangeOf(Summation, sumGroupWhole)
       else: rangeOf(Summation, sumGroupReal)
-    shareRange(groups, addr s, body, 2)
-  if whole: total[uint64](s, sums.data, output)
-  else: total[float64](s, sums.data, output)
+    computeWithProgress(planes*s.blocks*batches(addr s), addr s, body, 2)
+  if whole: total[uint64](s, sums, output)
+  else: total[float64](s, sums, output)

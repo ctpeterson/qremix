@@ -34,9 +34,11 @@ template completeSequestration*[T](state: T) {.untyped.} = discard
 template sequester*(kind, body: untyped): untyped {.untyped.} =
   block:
     var state = beginSequestration(kind)
-    defer: endSequestration(state)
-    body
-    completeSequestration(state)
+    try:
+      body
+      completeSequestration(state)
+    finally:
+      endSequestration(state)
 
 template sequester*(first, second, body: untyped): untyped {.untyped.} =
   sequester first:

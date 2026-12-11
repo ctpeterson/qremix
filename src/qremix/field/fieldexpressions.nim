@@ -117,12 +117,21 @@ template remixOpenResult*(dst, shape, preserve: untyped): untyped {.untyped.} =
       dst.setParity(shape.parity)
     fusionWrite(executionContext, dst, preserve)
 
+template isWholeField[T: SomeInteger](a: Field[T]): bool = true
+
+template isWholeField[T](a: T): bool = false
+
 template remixOpenInput*(x, dst, writer: untyped): untyped {.untyped.} =
+  ## What a kernel reads of an operand. A whole number is a real one, except
+  ## to a field of whole numbers.
   when isLatticeField(x):
     when typeof(x) is typeof(dst):
       if sameStorage(x, dst): fusionAliasRead(writer)
       else: x.view(Read)
     else: x.view(Read)
+  elif typeof(x) is SomeInteger:
+    when isWholeField(dst): x
+    else: float64(x)
   else: x
 
 template remixSiteValue*(x, n: untyped): untyped {.untyped.} =
@@ -138,7 +147,7 @@ template remixPackedMath*(
   factor: static[bool]
 ): untyped {.untyped.} =
   when isLatticeField(x): true
-  else: factor and (typeof(x) is float64)
+  else: factor and (typeof(x) is float64 or typeof(x) is SomeInteger)
 
 template remixPointLoop*(
   canPack: untyped,

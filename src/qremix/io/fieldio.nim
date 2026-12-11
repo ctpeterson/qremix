@@ -30,7 +30,13 @@ SOFTWARE.
 ## scope. With IO[Update], parts of a file change in place.
 
 import qremix/backend/execution
-import qremix/io/formats
+import qremix/io/formats/binary
+import qremix/io/formats/lime
+import qremix/io/formats/milc
+import qremix/io/formats/nersc
+import qremix/io/formats/numpy
+import qremix/io/formats/openqcd
+import qremix/io/formats/scidac
 import qremix/io/records
 import qremix/io/regions
 import qremix/io/sharedfile

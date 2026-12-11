@@ -2,7 +2,7 @@
 
 # Attribution
 
-QrEmiX builds on two lattice field theory libraries, Grid and QEX.
+QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction loops also take ideas from Kokkos.
 
 ## Grid
 
@@ -46,10 +46,10 @@ update its entry here along with the file header.
 | Directory | Files with the QEX notice |
 | --- | --- |
 | `src` | `qremix.nim` |
-| `src/qremix` | `base.nim`, `field.nim`, `io.nim`, `layout.nim`, `rng.nim`, `simd.nim` |
+| `src/qremix` | `base.nim`, `field.nim`, `io.nim`, `layout.nim`, `rng.nim` |
 | `src/qremix/base` | `hyper.nim`, `parametertext.nim`, `params.nim`, `profile.nim`, `stdUtils.nim`, `xml.nim` |
 | `src/qremix/base/deps` | `parambindings.nim` |
-| `src/qremix/comms` | `comms.nim`, `gather.nim`, `halo.nim`, `node.nim` |
+| `src/qremix/comms` | `comms.nim`, `gather.nim`, `node.nim` |
 | `src/qremix/field` | `reductions.nim`, `sitefields.nim`, `tensors.nim` |
 | `src/qremix/field/tensors` | `elementary.nim` |
 | `src/qremix/io` | `crc32.nim` |
@@ -61,6 +61,10 @@ update its entry here along with the file header.
 | `tests/io` | `tarrayvalidation.nim` |
 | `tests/rng` | `tlegacyrng.nim`, `trandom.nim` |
 | `tests/rng/reference` | `philox4x64_ref.cpp`, `threefry4x64_ref.cpp` |
+
+## Kokkos
+
+[Kokkos](https://github.com/kokkos/kokkos) is a C++ library for parallel programs that run on many kinds of processors, by Christian R. Trott, H. Carter Edwards, Daniel Sunderland and other contributors. Grid's views and site loops, which QrEmiX's follow, resemble those of Kokkos. What QrEmiX takes from its `parallel_reduce` is that a loop gives a result, that a reduction has a value to begin with and a way to join two results, and that one loop may have several results. `field/loopreductions.nim`, `compiler/parallel.nim` and `compiler/outline.nim` have no code from Kokkos.
 
 ## Random number generators and statistical tests
 

@@ -1,0 +1,121 @@
+#[
+file: tests/solvers/fixtures/conjugategradient.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## A conjugate gradient solver for the tests, and the operator mass² - Δ.
+## Solvers are not part of QrEmiX yet.
+
+import qremix
+
+import std/math
+
+type
+  Laplacian* = object
+    stencil: StencilGeometry
+    diagonal: float64
+
+  Solution* = object
+    iterations*: int
+    converged*: bool
+    residual*: float64 ## Relative to the source
+
+func axis(mu, distance, rank: int): seq[int] =
+  result = newSeq[int](rank)
+  result[mu] = distance
+
+proc newLaplacian*(l: Lattice[RemixLanes]; massSquared: float64): Laplacian =
+  let
+    rank = l.geometry.rank
+    stencil = l.newStencil()
+  for mu in 0..<rank:
+    discard stencil.add(axis(mu, 1, rank))
+    discard stencil.add(axis(mu, -1, rank))
+  Laplacian(stencil: stencil, diagonal: massSquared + 2.0*float64(rank))
+
+proc apply*[T](op: Laplacian; dst: var Field[T]; src: Field[T]) {.untyped.} =
+  let
+    grid = src.lattice
+    diagonal = op.diagonal
+    stencil = op.stencil
+    count = stencil.points
+
+  sequester Halo(stencil):
+    src.exchange()
+
+    within Accelerator:
+      let
+        x = src.view(Read)
+        s = stencil.view(Read)
+      var y = dst.view(WriteDiscard)
+
+      parallel for n in grid.sites(Packed):
+        var total = diagonal*x[n]
+        for k in 0..<count: total = total - x[n -> s[k]]
+        y[n] = total
+
+func realPart(x: float64): float64 = x
+func realPart(x: Complex[D]): float64 = x.re
+
+proc solve*[Op, T](
+  op: Op;
+  x: var Field[T];
+  b: Field[T];
+  tolerance: float64 = 1.0e-10;
+  maxIterations: int = 1000
+): Solution {.untyped.} =
+  ## Solve op x = b, starting from zero.
+  result = Solution()
+  var
+    r = b.newLike()
+    p = b.newLike()
+    ap = b.newLike()
+    size = 0.0
+
+  x.fill(default(T))
+  within Accelerator:
+    r = 1.0*b
+    p = 1.0*b
+    size = norm2(b)
+  var rho = size
+
+  while rho > tolerance*tolerance*size and result.iterations < maxIterations:
+    op.apply(ap, p)
+    within Accelerator:
+      let alpha = rho/realPart(innerProduct(p, ap))
+      x = x + alpha*p
+      r = r - alpha*ap
+      let next = norm2(r)
+      let beta = next/rho
+      p = r + beta*p
+      rho = next
+    inc result.iterations
+
+  # The true residual, rather than the one that the iterations kept
+  op.apply(ap, x)
+  within Accelerator:
+    r = b - ap
+    rho = norm2(r)
+  result.residual = if size > 0.0: sqrt(rho/size) else: 0.0
+  result.converged = result.residual <= 2.0*tolerance

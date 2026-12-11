@@ -82,9 +82,16 @@ proc init*(r: Remix) =
   )
   r.ready = true
 
+proc wait*(r: Remix) =
+  ## Wait until the device has run all kernels so far. Contexts do not wait
+  ## for theirs when they end. Whatever gets data from a device does, so that
+  ## a program needs this only to measure the time that kernels take.
+  when onGpu: finish(mainStream())
+
 proc finalize*(r: Remix) =
   ## End communication. MPI ends with it unless the application started MPI.
   ## What remix knows about the process can still be read.
+  wait(r)
   finishJob()
 
 proc known(r: Remix): Facts =
@@ -104,7 +111,7 @@ proc nodeRank*(r: Remix): int =
 proc nodeSize*(r: Remix): int = r.known.nodeSize
 
 proc threads*(r: Remix): int =
-  ## OpenMP threads that run this rank's host kernels.
+  ## Threads that run this rank's host kernels.
   r.known.threads
 
 proc backend*(r: Remix): string =

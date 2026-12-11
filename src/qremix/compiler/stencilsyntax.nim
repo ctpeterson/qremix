@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## The declaration executes twice. Constant evaluation enumerates integer
+## A declaration executes twice. Constant evaluation enumerates integer
 ## family keys and ordinals, and host construction adds the displacements in
 ## that same order. Only the selected ordinal reaches the site lookup.
 
@@ -46,16 +46,30 @@ func decimal(s: string): int =
   discard parseutils.parseBiggestInt(s, v)
   int(v)
 
+proc nameOf(n: NifCursor): string =
+  ## A name that the program wrote. In a template, the name of anything that
+  ## is already declared has become a symbol, or a choice of them.
+  if n.kind == Ident: n.identText
+  elif n.kind == Symbol: n.symId.symBasename
+  elif n.kind == TagLit and n.exprKind in {OchoiceX, CchoiceX}:
+    nameOf(firstChild(n))
+  else: ""
+
 proc call(o: var NifBuilder; module, fn: string; info: LineInfo) =
   o.openTree("call", info)
   o.addSymUse fn & ".0." & module, info
+
+type Form = enum
+  Labels ## Add the names of the entries to a string
+  Pattern ## The same, with the displacements
+  Entries ## Add the displacements to a stencil
 
 proc declarations(
   o: var NifBuilder;
   body: NifCursor;
   module: string;
   target: SymId;
-  labels: bool
+  form: Form
 ) =
   for n in body.children:
     if n.stmtKind == ForS:
@@ -64,18 +78,28 @@ proc declarations(
         o.addSubtree loop.iter
         o.addSubtree loop.vars
         o.withTree StmtsS, n.info:
-          declarations(o, loop.body, module, target, labels)
+          declarations(o, loop.body, module, target, form)
+    elif n.stmtKind == IfS:
+      o.withTree IfS, n.info:
+        for branch in n.children:
+          var part = firstChild(branch)
+          o.openTree(branch.tag, branch.info)
+          if part.hasMore and part.stmtKind != StmtsS: o.takeTree part
+          o.withTree StmtsS, branch.info:
+            declarations(o, part, module, target, form)
+          o.closeTree()
     elif n.kind == TagLit and n.tagText == "comment":
       discard
     else:
       if n.exprKind notin {CallX, CmdX}:
-        o.addTree errorTree("expected a stencil label or a for loop", n)
+        o.addTree errorTree("expected a stencil label, a for loop or an if", n)
         return
       let entry = firstChild(n)
       let name = if entry.exprKind == AtX: firstChild(entry) else: entry
       var value = entry
       skip value
-      if name.kind != Ident or not value.hasMore or value.stmtKind != StmtsS:
+      if nameOf(name) == "" or not value.hasMore or
+          value.stmtKind != StmtsS:
         o.addTree errorTree(
           "expected label: displacement or label[keys]: displacement", n
         )
@@ -90,11 +114,11 @@ proc declarations(
       if tail.hasMore or value.hasMore:
         o.addTree errorTree("each stencil entry needs one displacement", n)
         return
-      if labels:
+      if form != Entries:
         o.withTree CallS, n.info:
           o.bindSym "add"
           o.addSymUse target, n.info
-          o.addStrLit name.identText
+          o.addStrLit nameOf(name)
         if entry.exprKind == AtX:
           var key = name
           skip key
@@ -118,6 +142,11 @@ proc declarations(
                       o.bindSym "int"
                       o.takeTree key
                     o.addIdent "remixStencilKey"
+        if form == Pattern:
+          o.call module, "addDisplacement", n.info
+          o.addSymUse target, n.info
+          o.addSubtree delta
+          o.closeTree()
         o.withTree CallS, n.info:
           o.bindSym "add"
           o.addSymUse target, n.info
@@ -129,6 +158,22 @@ proc declarations(
           o.addSubtree delta
           o.closeTree()
 
+proc described(
+  o: var NifBuilder; body: NifCursor; module: string; form: Form;
+  info: LineInfo
+) =
+  ## A string with the entries
+  let rows = genSym()
+  o.withTree BlockS, info:
+    o.addDotToken()
+    o.withTree StmtsS, info:
+      o.withTree VarS, info:
+        o.addSymDef rows, info
+        o.addEmptyNode3()
+        o.addStrLit ""
+      declarations(o, body, module, rows, form)
+      o.addSymUse rows, info
+
 proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
   var arg = callArgs(input)
   skip arg
@@ -138,15 +183,20 @@ proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
   skip arg
   let body = arg
   if body.stmtKind != StmtsS:
-    o.call module, "newStencilGeometry", input.info
+    # A pattern, or the parity of a stencil without entries
+    o.openTree("call", input.info)
+    o.openTree("cchoice")
+    o.addSymUse "startStencil.0." & module, input.info
+    o.addSymUse "startStencil.1." & module, input.info
+    o.closeTree()
     o.addSubtree lattice
+    o.addSubtree parity
     o.addSubtree body
     o.closeTree()
     return
   let
     encoded = genSym()
     checked = genSym()
-    rows = genSym()
     geometry = genSym()
   o.withTree BlockS, input.info:
     o.addDotToken()
@@ -154,15 +204,7 @@ proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
       o.withTree ConstS, input.info:
         o.addSymDef encoded, input.info
         o.addEmptyNode3()
-        o.withTree BlockS, input.info:
-          o.addDotToken()
-          o.withTree StmtsS, input.info:
-            o.withTree VarS, input.info:
-              o.addSymDef rows, input.info
-              o.addEmptyNode3()
-              o.addStrLit ""
-            declarations(o, body, module, rows, true)
-            o.addSymUse rows, input.info
+        described(o, body, module, Labels, input.info)
       # Validate separately so overload resolution cannot swallow the diagnostic
       # while probing declaredStencil's static type argument.
       o.withTree ConstS, input.info:
@@ -180,7 +222,7 @@ proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
           o.addSymUse "newStencilGeometry.0." & module, input.info
           o.addSubtree lattice
           o.addSubtree parity
-      declarations(o, body, module, geometry, false)
+      declarations(o, body, module, geometry, Entries)
       o.withTree CallS, input.info:
         o.addSymUse "finishStencil.0." & module, input.info
         o.addSymUse geometry, input.info
@@ -199,7 +241,8 @@ proc names(o: var NifBuilder; arg: NifCursor; module: string; validate: bool) =
   var ordinal = 0
   for record in stringArg(arg).split(';'):
     if record.len == 0: continue
-    let values = record.split(',')
+    # A pattern also has the displacement, after a colon.
+    let values = record.split(':')[0].split(',')
     let name = values[0]
     if name == "core":
       o.addTree errorTree("'core' is reserved by the stencil view", arg)
@@ -385,6 +428,7 @@ proc main() =
   var o = createTree()
   case pluginName(input)
   of "buildStencil": newStencil(o, input, module)
+  of "describedStencil": described(o, arg, module, Pattern, input.info)
   of "checkedStencilSchema", "stencilNames":
     names(o, arg, module, pluginName(input) == "checkedStencilSchema")
   else: family(o, arg)

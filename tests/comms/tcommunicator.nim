@@ -28,7 +28,7 @@ SOFTWARE.
 ## application owns MPI_Finalize and remains free to use MPI after QrEmiX exits.
 
 import qremix/comms/comms
-import qremix/comms/halo
+import qremix/comms/neighbours
 import qremix/comms/node
 import qremix/backend/execution
 

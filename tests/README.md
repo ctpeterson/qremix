@@ -4,7 +4,9 @@
 
 `nimble test` runs the `t*.nim` programs in each test area with one or more MPI ranks. Set `BACKEND` and `RANKS` to select an execution target and rank count. On a device it repeats the programs with `REMIX_DEVICE_MEMORY=0`, which moves every field back to the host when its context closes. The suite also exercises eager arithmetic, compiler and runtime rejection cases, rebuilding after an edit, and alternative SIMD and tensor widths.
 
-The test directories follow the corresponding library modules. For stencil declarations, begin with the [3D stencil construction test](comms/tstencilconstruction.nim). The [halo lifetime test](comms/tstencil.nim) covers multi-field exchange, refresh and reuse in packed kernels.
+The test directories follow the corresponding library modules. For stencil declarations, begin with the [3D stencil construction test](comms/tstencilconstruction.nim). The [halo lifetime test](comms/tstencil.nim) covers multi-field exchange, refresh, and chains of asynchronous stencil kernels, including reuse of an intermediate on a different rank.
+
+The [reduction loop test](field/treduceloops.nim) has every form of `reduce for`: several results, the largest and smallest, writes, stencils and checkerboards.
 
 `nimble test` also checks file headers, QEX and Grid notices, and Nimony formatting. Run `python3 tests/check-source.py` to check these on their own.
 

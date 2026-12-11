@@ -26,14 +26,14 @@ SOFTWARE.
 
 ## The build target of a QrEmiX program, chosen on Nimony's command line:
 ##
-##   nimony c -d:remixBackend=hip -d:remixArch=gfx1201 app.nim
+##   nimony c -d:remixBackend=hip -d:remixArch=gfx90a app.nim
 ##
 ## Importing this module makes Nimony finish the program with the QrEmiX link
 ## driver, which adds its device kernels.
 
 const
   remixBackend* {.strdefine.} = "cpu" ## cpu, hip or cuda
-  remixArch* {.strdefine.} = "" ## GPU architecture, e.g. gfx1201 or sm_90
+  remixArch* {.strdefine.} = "" ## GPU architecture, e.g. gfx90a or sm_90
 
 when remixBackend != "cpu" and remixBackend != "hip" and
     remixBackend != "cuda":

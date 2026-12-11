@@ -1,0 +1,13 @@
+--- a/src/nimony/sem.nim
++++ b/src/nimony/sem.nim
+@@ -3980,8 +3980,8 @@ proc semReturn(c: var SemContext; dest: var TokenBuf; it: var Item) =
+     else:
+       var a = Item(n: it.n, typ: c.routine.returnType)
+       # `return` within a template refers to the caller, so
+-      # we allow any type here:
+-      if c.routine.kind == TemplateY:
++      # we allow any type here. Outside of routines there is no type:
++      if c.routine.kind in {TemplateY, NoSym}:
+         a.typ = c.types.autoType
+       semExpr c, dest, a
+       it.n = a.n

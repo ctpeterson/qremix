@@ -35,6 +35,7 @@ SOFTWARE.
 import qremix/backend/device
 import qremix/backend/memory
 import qremix/backend/sitemoves
+import qremix/backend/threads
 import qremix/comms/job
 import qremix/layout/geometry
 
@@ -79,6 +80,8 @@ type
     packet: Address
     ours, inbox, hostPacket, hostInbox: Scratch
     messages: Messages
+    slot: int
+    stream: Stream
 
   Mailbox = ref object
     ## Device memory that the ranks of a node can read
@@ -86,8 +89,19 @@ type
     bytes: int
     peers: seq[Address] ## Where every rank's mailbox is, or nil if it cannot
     complete: bool      ## be reached. All ranks reach all if it is complete.
+    busy: bool
 
-let mailbox = Mailbox(memory: Scratch(), peers: @[])
+  PendingFetch* = ref object
+    packets: Packets
+    exchange: Exchange
+    data*: Buffer
+    target: SitePlaces
+    work: Work
+    onDevice, unpacked, retired: bool
+    ready*: bool
+
+var mailboxes {.threadvar.}: seq[Mailbox]
+var transfers {.threadvar.}: seq[PendingFetch]
 
 const SmallestMailbox = 1 shl 16
 
@@ -120,6 +134,25 @@ proc table(s: var Slots; packed: bool): Buffer =
     result = newTable(slots)
   else: result = newTable(s.dense)
   s.tables[ord(packed)] = result
+
+proc arrange(source, target: var Slots) =
+  ## Put pairs of sites in the order of the second ones' packed slots. Whole
+  ## words can then be copied at once.
+  let l = target.lattice
+  var pair = newSeq[int32](l.localSites) # One more than where the pair is
+  for i in 0..<target.len:
+    let slot = l.packedSlot(target[i])
+    if pair[slot] != 0: return # Not an order, and an error
+    pair[slot] = int32(i + 1)
+  var
+    sources: seq[int32] = @[]
+    targets: seq[int32] = @[]
+  for i in pair:
+    if i != 0:
+      sources.add source.dense[i - 1]
+      targets.add target.dense[i - 1]
+  source.dense = sources
+  target.dense = targets
 
 proc open(s: var Slots; p: SitePlaces; onDevice: bool): SitePlaces =
   ## The slots' sites in some field
@@ -232,6 +265,8 @@ proc newRoute*(
   for r in 0..<j.size:
     for site in here[r]: add(incoming, int(site))
 
+  if scatter: arrange(target, source)
+  else: arrange(source, target)
   let packets = newPackets(remote, wanted, incoming)
   result = SiteRoute(packets: packets, source: source, target: target)
   if scatter:
@@ -289,11 +324,16 @@ proc viaPeer(e: Exchange; j: Job; rank: int): bool =
   ## Whether a rank's packet can be read from device to device
   let i = j.onNode[rank]
   e.onDevice and j.peering and viaNode(j, rank) and e.notices[i].onDevice and
-    mailbox.peers[i] != nil
+    mailboxes[e.slot].peers[i] != nil
 
 proc prepare(e: var Exchange; j: Job; length: int) =
   ## Collectively find space for the packets of this node's ranks. Some may
   ## be on the host and others on their devices.
+  while e.slot < mailboxes.len and mailboxes[e.slot].busy: inc e.slot
+  if e.slot == mailboxes.len:
+    mailboxes.add Mailbox(memory: Scratch(), peers: @[])
+  let mailbox = mailboxes[e.slot]
+  mailbox.busy = true
   e.notices = gathered(j.node, Notice(length: length, onDevice: e.onDevice))
   var
     longest = 0
@@ -305,7 +345,7 @@ proc prepare(e: var Exchange; j: Job; length: int) =
   # Some devices cannot read each other's memory.
   e.hosted = devices < j.nodeSize or not j.peering or not mailbox.complete
   let window =
-    if e.hosted: sharedMemory(j, longest) else: cast[pointer](0)
+    if e.hosted: sharedMemory(j, longest, e.slot) else: cast[pointer](0)
 
   if not e.onDevice: e.packet = window
   elif j.peering: e.packet = mailbox.memory.data
@@ -319,7 +359,8 @@ proc start(
   p: Packets;
   source: SitePlaces;
   shape: SiteShape;
-  onDevice: bool
+  onDevice: bool;
+  overlap = false
 ): Exchange =
   ## Collectively pack the sites of a field and send them.
   let
@@ -341,6 +382,9 @@ proc start(
     let sites = open(p.outgoing, source, onDevice)
     moveSites(sites, places(result.packet), p.sending.total, shape, onDevice)
     close(p.outgoing, source, onDevice)
+  elif onDevice:
+    # Messages do not wait for kernels that use the memory they go to.
+    finish(mainStream())
 
   let staged = onDevice and not j.gpuAware
   var
@@ -363,6 +407,14 @@ proc start(
   let
     origin = if staged: result.hostPacket.data else: result.packet
     target = if staged: result.hostInbox.data else: result.inbox.data
+
+  if p.withinNode:
+    if result.hosted:
+      if onDevice: copyBytes(ownMemory(j, result.slot), result.packet, length)
+      syncMemory(j, result.slot)
+    publish(result.messages, j.node)
+  if onDevice:
+    result.stream = if overlap: sideStream() else: mainStream()
 
   for r in 0..<j.size:
     let n = p.receiving.count[r]*width
@@ -389,7 +441,7 @@ proc unpack(
   let
     sites = after(target, p.receiving.first[rank])
     n = p.receiving.count[rank]
-  if e.onDevice: startMove(places(packet), sites, n, e.shape, mainStream())
+  if e.onDevice: startMove(places(packet), sites, n, e.shape, e.stream)
   else: moveSites(places(packet), sites, n, e.shape, false)
 
 proc readNode(p: Packets; e: Exchange; target: SitePlaces) =
@@ -397,13 +449,7 @@ proc readNode(p: Packets; e: Exchange; target: SitePlaces) =
   let
     j = activeJob()
     width = e.shape.bytes
-  if e.hosted:
-    if e.onDevice:
-      copyBytes(ownMemory(j), e.packet, p.sending.total*width)
-    syncMemory(j)
-  barrier(j.node)
-  if e.hosted: syncMemory(j)
-
+  if e.hosted: syncMemory(j, e.slot)
   for i in 0..<j.nodeSize:
     let
       r = j.members[i]
@@ -411,38 +457,44 @@ proc readNode(p: Packets; e: Exchange; target: SitePlaces) =
       start = p.theirFirst[r]*width
     if n == 0: continue
     if viaPeer(e, j, r):
-      unpack(p, e, after(mailbox.peers[i], start), r, target)
+      unpack(p, e, after(mailboxes[e.slot].peers[i], start), r, target)
       j.received[DevicePeer] += n
       continue
-    let shared = theirMemory(j, i, start, n)
+    let shared = theirMemory(j, i, start, n, e.slot)
     if e.onDevice:
       let packet = after(e.inbox.data, p.receiving.first[r]*width)
-      copyBytes(packet, shared, n)
+      startCopy(packet, shared, n, e.stream)
       unpack(p, e, packet, r, target)
     else: unpack(p, e, shared, r, target)
     j.received[SharedMemory] += n
 
-  # They can be packed again once everyone has read them.
-  if e.onDevice: finish(mainStream())
-  barrier(j.node)
-
-proc finish(p: Packets; e: var Exchange; target: SitePlaces) =
-  ## Collectively unpack what arrives.
+proc unpackAll(p: Packets; e: Exchange; target: SitePlaces) =
   let
     j = activeJob()
     width = e.shape.bytes
   if p.withinNode: readNode(p, e, target)
-  complete(e.messages)
   for r in 0..<j.size:
     let
       n = p.receiving.count[r]*width
       start = p.receiving.first[r]*width
     if n == 0 or viaNode(j, r): continue
     if e.hostInbox.data != nil:
-      copyBytes(after(e.inbox.data, start), after(e.hostInbox.data, start), n)
+      startCopy(after(e.inbox.data, start), after(e.hostInbox.data, start),
+                n, e.stream)
     unpack(p, e, after(e.inbox.data, start), r, target)
     j.received[GlobalMpi] += n
-  if e.onDevice: finish(mainStream())
+
+proc releasePacket(p: Packets; e: Exchange) =
+  if p.withinNode:
+    # All readers must finish before the next owner repacks the mailbox.
+    barrier(activeJob().node)
+    mailboxes[e.slot].busy = false
+
+proc finish(p: Packets; e: var Exchange; target: SitePlaces) =
+  complete(e.messages)
+  unpackAll(p, e, target)
+  if e.onDevice: finish(e.stream)
+  releasePacket(p, e)
 
 proc apply*(
   t: SiteRoute;
@@ -456,7 +508,9 @@ proc apply*(
     a = open(t.source, source, onDevice)
     b = open(t.target, target, onDevice)
     p = t.packets
-  if p == nil: moveSites(a, b, n, shape, onDevice)
+  if p == nil:
+    if onDevice: startMove(a, b, n, shape, mainStream())
+    else: moveSites(a, b, n, shape, false)
   else:
     agree(
       activeJob(), Shifting, identity(p), agreed(shape.bytes),
@@ -498,3 +552,72 @@ proc fetch*(
     var e = start(p, source, shape, onDevice)
     finish(p, e, sites)
   close(result, onDevice, Overwriting)
+
+proc startFetch*(
+  p: Packets;
+  source: SitePlaces;
+  shape: SiteShape;
+  packed, onDevice: bool
+): PendingFetch =
+  agree(activeJob(), StartingExchange, identity(p), agreed(shape.bytes),
+        agreed(shape.leaf))
+  let
+    lanes = if packed: RemixLanes else: 1
+    words = (p.receiving.total + lanes - 1) div lanes
+    data = newBuffer(product(words*lanes, shape.bytes))
+  result = PendingFetch(packets: p, data: data, onDevice: onDevice,
+    target: places(open(data, onDevice, Overwriting), packed),
+    work: Work(), unpacked: idle(p))
+  if not result.unpacked:
+    result.exchange = start(p, source, shape, onDevice, true)
+    transfers.add result
+
+proc progressing*(): bool = transfers.len > 0
+
+proc receiveHalo(t: PendingFetch) =
+  unpackAll(t.packets, t.exchange, t.target)
+  if t.onDevice: started(t.work, t.exchange.stream)
+  t.unpacked = true
+
+proc progressTransfers*() =
+  ## Local progress only. A rank can compute a different amount than its peers.
+  var i = transfers.len
+  while i > 0:
+    dec i
+    let t = transfers[i]
+    if arrived(t.exchange.messages):
+      receiveHalo(t)
+      transfers.delete i
+
+proc waitWithProgress*(work: Work) =
+  ## Drive pending transfers on the MPI thread while the accelerator runs.
+  while progressing() and not finished(work): progressTransfers()
+  wait(work)
+
+proc computeWithProgress*(
+  count: int; env: pointer; body: RangeBody; least = 1
+) =
+  if progressing(): shareRange(count, env, body, least, progressTransfers)
+  else: shareRange(count, env, body, least)
+
+proc makeReady*(t: PendingFetch) =
+  ## No collective here: ranks can need their boundary at different times.
+  if t.ready: return
+  if not t.unpacked:
+    complete(t.exchange.messages)
+    receiveHalo(t)
+    transfers.delete transfers.find(t)
+  waitWithProgress(t.work)
+  close(t.data, t.onDevice, Overwriting)
+  t.ready = true
+
+proc available*(t: PendingFetch): bool =
+  if t.unpacked and finished(t.work): makeReady(t)
+  t.ready
+
+proc finishFetch*(t: PendingFetch) =
+  if t.retired: return
+  agree(activeJob(), ClosingExchange, identity(t.packets))
+  makeReady(t)
+  releasePacket(t.packets, t.exchange)
+  t.retired = true

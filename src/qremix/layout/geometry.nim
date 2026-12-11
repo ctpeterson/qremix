@@ -272,6 +272,15 @@ func loopCount*[K; L: static[int]](d: Domain[K, L]): int {.untyped.} =
 func physicalCount*[K; L: static[int]](d: Domain[K, L]): int =
   d.lattice.geometry.outer
 
+# Compilers know that these are not negative.
+func wordOf*(slot, lanes: int): int {.inline.} =
+  ## The word of a packed slot
+  int(uint(slot) div uint(lanes))
+
+func laneOf*(slot, lanes: int): int {.inline.} =
+  ## The lane of a packed slot
+  int(uint(slot) mod uint(lanes))
+
 func siteAt*[L: static[int]](d: Domain[PackedWord, L]; i: int): PackedIndex[L] =
   PackedIndex[L](outer: i, identity: d.lattice.descriptor.identity)
 
@@ -291,9 +300,9 @@ func laneSlot(g: Geometry; outer, lane: int): int =
 func laneSite[L: static[int]](l: Lattice[L]; i: int): LaneIndex[L] =
   # Read the descriptor in place. A copy of it for every site is costly.
   LaneIndex[L](
-    outer: i div L,
-    lane: i mod L,
-    slot: laneSlot(l.descriptor, i div L, i mod L),
+    outer: wordOf(i, L),
+    lane: laneOf(i, L),
+    slot: laneSlot(l.descriptor, wordOf(i, L), laneOf(i, L)),
     identity: l.descriptor.identity
   )
 

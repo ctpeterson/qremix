@@ -30,7 +30,13 @@ SOFTWARE.
 ## The collective and independent seed interfaces come from QEX.
 
 import qremix/comms/communicator
-import qremix/rng/generators
+import qremix/rng/generators/adapters
+import qremix/rng/generators/counterstream
+import qremix/rng/generators/milc
+import qremix/rng/generators/mrg32k3a
+import qremix/rng/generators/mt19937
+import qremix/rng/generators/ranlux48
+import qremix/rng/generators/sitmo
 
 func siteStream*[R](
   algorithm: typedesc[R];

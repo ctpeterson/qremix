@@ -26,27 +26,24 @@ SOFTWARE.
 
 ## Check the shifted Laplacian and conjugate-gradient solution.
 
+## Solve a linear system with stencils, whole-field expressions and reductions.
+
 import qremix
+import fixtures/conjugategradient
 
 import std/assertions
 
 type Diagonal = object
   coefficient: Real[D]
 
-proc apply(
-  op: Diagonal;
-  dst: var Field[Real[D]];
-  src: Field[Real[D]];
-  target: Location
-) =
+proc apply(op: Diagonal; dst: var Field[Real[D]]; src: Field[Real[D]]) =
   let c = op.coefficient
-
-  atLocation(target): dst = c*src
+  within Accelerator: dst = c*src
 
 proc main() =
   let
     grid = newLattice([16, 8], simd = [2, 2])
-    op = grid.newShiftedLaplacian(2.0)
+    op = grid.newLaplacian(2.0)
   var
     exact = grid.newField(Real[D])
     source = grid.newField(Real[D])
@@ -82,35 +79,25 @@ proc main() =
         y += factor*float64((3*a + c*a + 2*c) mod 19 - 9)
       assert b[n] == Real[D](y)
 
-  let solution = conjugateGradient(op, result, source, tolerance = 1.0e-10)
+  let solution = op.solve(result, source)
   assert solution.converged and solution.iterations > 0
   within Accelerator:
     let delta = result - exact
 
     assert norm2(delta) < 1.0e-16*norm2(exact)
-  # A consumer-defined operator and an already-converged initial guess.
+
+  # An operator with one eigenvalue takes one iteration.
   let diagonal = Diagonal(coefficient: Real[D](2))
   var x = exact.newLike()
-  let capped = conjugateGradient(
-    diagonal,
-    x,
-    exact,
-    maxIterations = 0,
-    target = Host
-  )
-  assert not capped.converged and capped.iterations == 0
+  let solved = diagonal.solve(x, exact)
+  assert solved.converged and solved.iterations == 1 and solved.residual == 0.0
 
-  let solved = conjugateGradient(diagonal, x, exact, maxIterations = 1)
-  assert solved.converged and solved.iterations == 1 and
-    solved.residualNorm2 == 0.0
+  let capped = op.solve(x, source, maxIterations = 1)
+  assert not capped.converged and capped.iterations == 1
 
-  let warm = conjugateGradient(diagonal, x, exact, target = Host)
-  assert warm.converged and warm.iterations == 0
   var zero = source.newLike()
-
   zero.fill(Real[D](0))
-
-  let trivial = conjugateGradient(op, result, zero)
+  let trivial = op.solve(result, zero)
   assert trivial.converged and trivial.iterations == 0 and norm2(result) == 0.0
 
 remix.init()

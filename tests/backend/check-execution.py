@@ -44,6 +44,9 @@ def build(source,binary,*options):
             f'-d:remixBackend={args.backend}',*options,f'-o:{binary}',source]
 
 domains = {
+    'orphanAsync':'exchange modes require sequester Halo',
+    'pendingWrite':'conflicting field views',
+    'pendingRefresh':'halo exchange already pending',
     'missingHalo':'field has no exchange',
     'wrongStencil':'field has no exchange',
     'editedStencil':'field has no exchange',
@@ -78,6 +81,7 @@ cases = {
 compile_failures = {
     'badStencilLabel':'duplicate stencil label',
     'badStencilKey':'duplicate stencil label',
+    'badPattern':'duplicate stencil label',
     'badStencilArity':'incorrect number of stencil family indices',
     'badRead':'cannot write a Read view',
     'badMutation':'cannot pass fixed to var/out',

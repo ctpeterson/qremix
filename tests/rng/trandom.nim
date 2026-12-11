@@ -29,7 +29,7 @@ SOFTWARE.
 ## against Random123 reference values.
 
 import qremix/backend/session
-import qremix/rng/generators
+import qremix/rng/generators/counterstream
 import qremix/rng/generators/philox4x64
 import qremix/rng/generators/threefry4x64
 

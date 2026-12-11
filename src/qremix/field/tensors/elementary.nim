@@ -153,6 +153,83 @@ func max*[T: SomeFloat|Half|Real; L: static[int]](
 ): Word[T, L] {.untyped.} =
   binaryWord(max, x, y)
 
+# The same for a single real number, which is what a kernel of a GPU gets.
+
+func abs*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](abs(toDouble(x)))
+
+func inv*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](reciprocal(toDouble(x)))
+
+func rsqrt*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](reciprocalSqrt(toDouble(x)))
+
+func sqrt*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceSqrt(toDouble(x)))
+
+func sin*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceSin(toDouble(x)))
+
+func cos*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceCos(toDouble(x)))
+
+func acos*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceAcos(toDouble(x)))
+
+func tanh*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceTanh(toDouble(x)))
+
+func exp*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceExp(toDouble(x)))
+
+func expm1*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceExpm1(toDouble(x)))
+
+func ln*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceLog(toDouble(x)))
+
+func ln1p*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceLog1p(toDouble(x)))
+
+func erfc*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceErfc(toDouble(x)))
+
+func arctan*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceAtan(toDouble(x)))
+
+func trunc*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceTrunc(toDouble(x)))
+
+func atan2*[P: static[int]](x, y: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceAtan2(toDouble(x), toDouble(y)))
+
+func copySign*[P: static[int]](x, y: Real[P]): Real[P] {.untyped.} =
+  Real[P](deviceCopySign(toDouble(x), toDouble(y)))
+
+func min*[P: static[int]](x, y: Real[P]): Real[P] {.untyped.} =
+  Real[P](min(toDouble(x), toDouble(y)))
+
+func max*[P: static[int]](x, y: Real[P]): Real[P] {.untyped.} =
+  Real[P](max(toDouble(x), toDouble(y)))
+
+func `<`*[P: static[int]](x, y: Real[P]): bool {.untyped.} =
+  toDouble(x) < toDouble(y)
+
+func `<`*[P: static[int]](x: Real[P]; y: float64): bool {.untyped.} =
+  toDouble(x) < y
+
+func `<`*[P: static[int]](x: float64; y: Real[P]): bool {.untyped.} =
+  x < toDouble(y)
+
+func `<=`*[P: static[int]](x, y: Real[P]): bool {.untyped.} =
+  toDouble(x) <= toDouble(y)
+
+func `<=`*[P: static[int]](x: Real[P]; y: float64): bool {.untyped.} =
+  toDouble(x) <= y
+
+func `<=`*[P: static[int]](x: float64; y: Real[P]): bool {.untyped.} =
+  x <= toDouble(y)
+
 func sqrt*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
   ## Principal square root. The sign of imaginary zero selects the branch cut.
   let
@@ -238,6 +315,12 @@ func `/`*[P: static[int]](a, b: Complex[P]): Complex[P] {.untyped.} =
   Complex[P](scaledQuotient(ar, br, ai, bi, norm, 2*eb),
              scaledQuotient(ai, br, -ar, bi, norm, 2*eb))
 
+func `/`*[P: static[int]](a: Real[P]; b: Complex[P]): Complex[P] {.untyped.} =
+  Complex[P](toDouble(a))/b
+
+func `/`*[P: static[int]](a: float64; b: Complex[P]): Complex[P] {.untyped.} =
+  Complex[P](a)/b
+
 func inv*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
   Complex[P](1.0)/z
 
@@ -253,6 +336,19 @@ func `/`*[P, L: static[int]](
 ): PackedComplex[P, L] {.untyped.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, laneValue(a, i)/laneValue(b, i))
+
+func `/`*[P, L: static[int]](
+  a: PackedComplex[P, L];
+  b: Complex[P]
+): PackedComplex[P, L] {.untyped.} =
+  a/broadcast(b, L)
+
+func `/`*[A: SomeNumber|Real|Complex; P, L: static[int]](
+  a: A;
+  b: PackedComplex[P, L]
+): PackedComplex[P, L] {.untyped.} =
+  result = default(PackedComplex[P, L])
+  for i in 0..<L: putLane(result, i, a/laneValue(b, i))
 
 func inv*[P, L: static[int]](
   z: PackedComplex[P, L]

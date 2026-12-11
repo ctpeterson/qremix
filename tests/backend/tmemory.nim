@@ -31,7 +31,10 @@ import qremix
 import qremix/backend/target
 
 proc measure(x: Field[Real[D]]): float64 =
-  within Accelerator: result = norm2(x)
+  ## With a field that the device has only for a moment
+  within Accelerator:
+    let y = 2.0*x
+    result = norm2(y)
 
 proc testReuse() =
   ## Repeating an operation asks the driver for no more memory.

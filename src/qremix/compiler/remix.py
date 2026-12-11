@@ -40,7 +40,7 @@ package=library.parent
 
 examples='''examples:
   remix build app.nim                         build bin/app for the CPU
-  remix build app.nim -b hip -a gfx1201       build it for an AMD GPU
+  remix build app.nim -b hip -a gfx90a       build it for an AMD GPU
   remix run app.nim -n 4 -- --mass 0.1        build, then run on four MPI ranks
   remix check app.nim                         report errors without building
 '''
@@ -53,7 +53,7 @@ def parse():
     g=common.add_argument_group('target')
     g.add_argument('-b','--backend',choices=['cpu','hip','cuda'],default='cpu',
                    help='where Accelerator code runs (default: cpu)')
-    g.add_argument('-a','--arch',metavar='NAME',help='GPU architecture, such as gfx1201 or sm_80')
+    g.add_argument('-a','--arch',metavar='NAME',help='GPU architecture, such as gfx90a or sm_80')
     g.add_argument('--cpu-arch',metavar='NAME',help='CPU architecture, such as native or x86-64-v3')
     g=common.add_argument_group('code')
     g.add_argument('-d','--define',metavar='NAME[=VALUE]',action='append',default=[],
@@ -73,7 +73,7 @@ def parse():
                    usage='remix run [options] program [-- argument ...]')
     g=r.add_argument_group('run')
     g.add_argument('-n','--ranks',type=int,metavar='N',help='MPI ranks (default: run directly)')
-    g.add_argument('-t','--threads',type=int,metavar='N',help='OpenMP threads on each rank')
+    g.add_argument('-t','--threads',type=int,metavar='N',help='threads on each rank')
     s.add_parser('check',parents=[common],help='report errors without building')
 
     # Everything after -- belongs to the program.

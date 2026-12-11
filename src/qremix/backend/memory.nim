@@ -54,6 +54,8 @@ type
   Started = object
     event: Event
     pending: bool
+    marked: bool ## Whether the event stands for what was started last
+    copies: bool ## Whether the host's memory is being copied
 
   Work* = ref Started
     ## What an execution context has started on the device
@@ -88,9 +90,16 @@ type
     data: Address
     bytes: int
 
+  Spares = object
+    ## Freed blocks, the oldest first
+    blocks: seq[Block]
+    bytes: int
+
   Engine = ref object
     stats: DeviceMemory
-    spare: seq[Block] ## Freed blocks of the device, the oldest first
+    spares: Spares ## On the device
+    hostSpares: Spares
+    hostUsed, hostPeak: int
     resident: seq[ptr Storage] ## Buffers with a copy on the device
     identities, closings: int
 
@@ -106,37 +115,73 @@ proc newIdentity*(): int =
   inc engine.identities
   engine.identities
 
-# Device memory is slow to allocate and to free, and whole-field operations
-# need temporaries of a few sizes over and over. Freed blocks are handed out
-# again to requests of the same size. The driver gets them back when it runs
-# out, or when they exceed what the program has used at once.
+# Memory is slow to allocate and to free, and whole-field operations need
+# temporaries of a few sizes over and over. On the host, the system clears
+# every page of a new block when it is first used, which can take longer than
+# the operation. Freed blocks are handed out again to requests of the same
+# size. The driver gets those of the device back when it runs out, or when
+# they exceed what the program has used at once. On the host, spare blocks
+# never make a program larger than it was before.
 
-proc releaseSpare(e: Engine): bool =
-  ## Return the oldest spare block to the driver.
-  if e.spare.len == 0: return false
-  driverFree(e.spare[0].data)
-  e.stats.spare -= e.spare[0].bytes
-  e.spare.delete 0
-  true
+proc keep(s: var Spares; p: Address; bytes: int) =
+  s.blocks.add Block(data: p, bytes: bytes)
+  s.bytes += bytes
 
-proc takeSpare(e: Engine; bytes: int): Address =
-  for i in countdown(e.spare.len - 1, 0):
-    if e.spare[i].bytes == bytes:
-      result = e.spare[i].data
-      e.spare.delete i
-      e.stats.spare -= bytes
-      inc e.stats.reused
+proc take(s: var Spares; bytes: int): Address =
+  ## A block of this size, or nil
+  for i in countdown(s.blocks.len - 1, 0):
+    if s.blocks[i].bytes == bytes:
+      result = s.blocks[i].data
+      s.blocks.delete i
+      s.bytes -= bytes
       return
   result = nil
 
+proc takeOldest(s: var Spares): Address =
+  result = s.blocks[0].data
+  s.bytes -= s.blocks[0].bytes
+  s.blocks.delete 0
+
+proc releaseSpare(e: Engine): bool =
+  ## Return the oldest spare block to the driver.
+  if e.spares.blocks.len == 0: return false
+  driverFree(takeOldest(e.spares))
+  true
+
 proc freeDevice(p: Address; bytes: int) =
-  ## No device work that uses the block may be outstanding.
+  ## Only work in the main stream may still use the block, as whatever gets
+  ## the block next comes after that.
   if p == nil: return
   let e = engine
   e.stats.used -= bytes
-  e.stats.spare += bytes
-  e.spare.add Block(data: p, bytes: bytes)
-  while e.stats.spare > e.stats.peak: discard releaseSpare(e)
+  keep(e.spares, p, bytes)
+  while e.spares.bytes > e.stats.peak: discard releaseSpare(e)
+
+const SmallestSpare = 1 shl 16 ## Smaller blocks are quick to allocate.
+
+proc allocateHost(bytes: int): Address =
+  let e = engine
+  result = nil
+  e.hostUsed += bytes
+  if bytes >= SmallestSpare:
+    result = take(e.hostSpares, bytes)
+    while e.hostUsed + e.hostSpares.bytes > e.hostPeak and
+        e.hostSpares.blocks.len > 0:
+      freeAligned(takeOldest(e.hostSpares))
+  e.hostPeak = max(e.hostPeak, e.hostUsed)
+  if result != nil: return
+
+  if allocateAligned(addr result, 64, csize_t(bytes)) != 0:
+    fail("host allocation failed")
+
+proc freeHost(p: Address; bytes: int) =
+  if p == nil: return
+  let e = engine
+  e.hostUsed -= bytes
+  if bytes >= SmallestSpare and
+      e.hostUsed + e.hostSpares.bytes + bytes <= e.hostPeak:
+    keep(e.hostSpares, p, bytes)
+  else: freeAligned(p)
 
 proc fill(
   p: Address;
@@ -157,14 +202,36 @@ proc copyBytes*(to, source: Address; bytes: int) =
 proc `=destroy`(w: Started) = release(w.event)
 proc `=wasMoved`(w: var Started) = w.event = Event()
 
-proc started*(w: Work) =
+proc started*(w: Work; stream: Stream) =
   ## Remember the device work that was started last.
-  record(w.event)
+  record(w.event, stream)
+  w.marked = true
   w.pending = true
 
+proc started*(w: Work) =
+  ## The same in the main stream. If nothing waits for the work, its event
+  ## need not be recorded.
+  w.marked = false
+  w.pending = true
+
+proc mark(w: Work) =
+  if not w.marked: record(w.event, mainStream())
+  w.marked = true
+
+proc finished*(w: Work): bool =
+  if w.pending:
+    mark(w)
+    if finished(w.event): w.pending = false
+  not w.pending
+
 proc wait*(w: Work) =
-  if w.pending: wait(w.event)
+  if w.pending:
+    mark(w)
+    wait(w.event)
   w.pending = false
+  w.copies = false
+
+func copies*(w: Work): bool = w.pending and w.copies
 
 # Bytes to keep on the device. Open views can take more.
 
@@ -202,10 +269,11 @@ proc limit(e: Engine): int =
 proc deviceMemory*(): DeviceMemory =
   ## Report what this rank has on its device.
   discard limit(engine)
-  engine.stats
+  result = engine.stats
+  result.spare = engine.spares.bytes
 
 proc overLimit(e: Engine; more = 0): bool =
-  e.stats.used + e.stats.spare + more > limit(e)
+  e.stats.used + e.spares.bytes + more > limit(e)
 
 # Buffers
 
@@ -225,10 +293,6 @@ proc leaveDevice(e: Engine; b: ptr Storage) =
   freeDevice(b.device.data, b.bytes)
   b.device = Copy(data: nil, version: -1)
 
-proc allocateHost(b: ptr Storage) =
-  if allocateAligned(addr b.host.data, 64, csize_t(b.bytes)) != 0:
-    fail("host allocation failed")
-
 proc update(e: Engine; b: ptr Storage; onDevice: bool; work: nil Work) =
   ## Bring one copy up to date with the other.
   if b.bytes > 0:
@@ -239,17 +303,18 @@ proc update(e: Engine; b: ptr Storage; onDevice: bool; work: nil Work) =
       startCopy(b.host.data, b.device.data, b.bytes)
       e.stats.fetched += b.bytes
     # A copy to the device can complete with an execution context.
-    if work != nil: started(work)
+    if work != nil:
+      started(work)
+      work.copies = true
     else: finish(mainStream())
   if onDevice: b.device.version = b.version
   else: b.host.version = b.version
 
 proc evict(e: Engine): bool =
   ## Take the device's copy from the buffer that has been without views for
-  ## longest. A view lasts as long as its execution context, and a context
-  ## waits for its kernels, so no device work uses the copy. Moving a buffer
-  ## leaves its version alone: its halos stay valid, and ranks need not move
-  ## the same ones.
+  ## longest. Kernels may still use the copy. Those that use its memory later
+  ## follow them in the stream. Moving a buffer leaves its version alone: its
+  ## halos stay valid, and ranks need not move the same ones.
   var oldest = -1
   for i in 0..<e.resident.len:
     if e.resident[i].device.views == 0 and
@@ -258,7 +323,7 @@ proc evict(e: Engine): bool =
   if oldest < 0: return false
   let b = e.resident[oldest]
   if current(b[], true) and not current(b[], false):
-    if b.host.data == nil: allocateHost(b)
+    if b.host.data == nil: b.host.data = allocateHost(b.bytes)
     update(e, b, false, nil)
   leaveDevice(e, b)
   inc e.stats.evictions
@@ -270,8 +335,10 @@ proc allocateDevice(bytes: int): Address =
   let e = engine
   inc e.stats.requests
   while true:
-    result = takeSpare(e, bytes)
-    if result != nil: break
+    result = take(e.spares, bytes)
+    if result != nil:
+      inc e.stats.reused
+      break
     if overLimit(e, bytes) and reclaim(e): continue
     result = driverAllocate(bytes)
     if result != nil: break
@@ -282,7 +349,7 @@ proc allocateDevice(bytes: int): Address =
 
 proc `=destroy`(b: Storage) =
   leaveDevice(engine, addr b)
-  freeAligned(b.host.data)
+  freeHost(b.host.data, b.bytes)
 proc `=wasMoved`(b: var Storage) =
   b.host.data = nil
   b.device.data = nil
@@ -333,7 +400,8 @@ proc open*(
       dec b.device.views
       b.place = e.resident.len
       e.resident.add address(b[])
-  elif b.host.data == nil and b.bytes > 0: allocateHost(address(b[]))
+  elif b.host.data == nil and b.bytes > 0:
+    b.host.data = allocateHost(b.bytes)
 
   if mode != Overwriting and not current(b[], onDevice):
     update(e, address(b[]), onDevice, if onDevice: work else: nil)
@@ -350,7 +418,7 @@ proc open*(
     b.host.data
 
 proc close*(b: Buffer; onDevice: bool; mode: Mode) =
-  ## All work that uses the opened copy must be complete.
+  ## Work in the main stream may still use the device's copy.
   if mode != Reading: b.writing = false
   if onDevice:
     let e = engine

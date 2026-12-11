@@ -36,6 +36,25 @@ proc run(which: string) =
     half = full.newCheckerboardLattice()
 
   case which
+  of "orphanAsync":
+    sequester Async: discard
+  of "pendingWrite", "pendingRefresh":
+    let g = full.newStencil()
+    discard g.add([1, 0])
+    var src = full.newField(Real[D])
+    src.fill(Real[D](1))
+    var dst = src.newLike()
+    sequester Halo(g), Async:
+      src.exchange()
+      within Accelerator:
+        let
+          v = src.view(Read)
+          s = g.view(Read)
+        var d = dst.view(WriteDiscard)
+        parallel for n in full.sites(Packed): d[n] = v[n -> s[0]]
+      if which == "pendingRefresh": src.refresh()
+      else:
+        within Host: discard src.view(Write)
   of "missingHalo", "staleHalo", "wrongStencil", "expiredStencil", "noHalo",
      "editedStencil":
     let g = full.newStencil()

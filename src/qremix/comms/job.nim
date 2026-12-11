@@ -32,6 +32,7 @@ SOFTWARE.
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import qremix/backend/target
+import qremix/backend/threads
 import qremix/comms/mpi
 
 import std/envvars
@@ -47,7 +48,13 @@ type
     ## What ranks enter together.
     Synchronizing, Reducing, Broadcasting, DeclaringPlan, MakingRoute,
     MakingGather, MakingScatter, MakingStencil, Shifting, Exchanging,
-    OpeningFile, MovingBytes, MovingSites, ClosingFile, Finishing
+    OpeningFile, MovingBytes, MovingSites, ClosingFile, Finishing,
+    StartingExchange, ClosingExchange
+
+  SharedWindow = object
+    handle: Window
+    base: nil pointer
+    bytes: int
 
   Job* = ref object
     everyone*, node*: Comm
@@ -58,13 +65,11 @@ type
     gpuAware*, checking*: bool
     deviceRanks*: int ## Ranks that share this one's device
     received*: array[Transport, int]
-    window: Window ## What the ranks of this node share
-    windowBase: nil pointer
-    windowBytes: int
+    windows: seq[SharedWindow] ## One per simultaneously used packet slot
     plans: int
     open, closed, ownsMpi: bool
 
-let thisJob = Job(deviceRanks: 1, size: 1, nodeSize: 1, windowBytes: -1)
+let thisJob = Job(deviceRanks: 1, size: 1, nodeSize: 1, windows: @[])
 
 # MPI_THREAD_FUNNELED allows calls from the thread that started MPI alone.
 var mainThread {.threadvar.}: bool
@@ -99,7 +104,8 @@ proc finishJob*() =
   if not j.open: return
   if not ended():
     agree(j, Finishing)
-    if j.windowBytes >= 0: free(j.window)
+    for i in 0..<j.windows.len:
+      if j.windows[i].bytes >= 0: free(j.windows[i].handle)
     free(j.node)
     free(j.everyone)
     if j.ownsMpi: finish()
@@ -169,6 +175,7 @@ proc open(j: Job) =
   j.onNode = newSeq[int](j.size)
   for i in 0..<j.size: j.onNode[i] = -1
   for i in 0..<j.nodeSize: j.onNode[j.members[i]] = i
+  shareProcessors(j.nodeSize)
 
   let transport = getEnv("REMIX_LOCAL_TRANSPORT", "auto")
   if transport notin ["auto", "shared", "mpi"]:
@@ -193,29 +200,30 @@ proc activeJob*(): Job =
     endJob("MPI operation outside its initializing thread")
   elif ended(): endJob("communicator used after external MPI finalization")
 
-proc ownMemory*(j: Job): pointer =
+proc ownMemory*(j: Job; slot = 0): pointer =
   ## What this rank shares with the others of its node
-  cast[pointer](j.windowBase)
+  cast[pointer](j.windows[slot].base)
 
-proc sharedMemory*(j: Job; length: int): pointer =
+proc sharedMemory*(j: Job; length: int; slot = 0): pointer =
   ## Collectively ask for memory that the other ranks of this node can read.
   ## All ask for as much. It can be the same as before.
-  if j.windowBytes < length:
-    if j.windowBytes >= 0: free(j.window)
-    j.windowBytes = length
-    j.window = newWindow(j.node, length, j.windowBase)
-  ownMemory(j)
+  while j.windows.len <= slot: j.windows.add SharedWindow(bytes: -1)
+  if j.windows[slot].bytes < length:
+    if j.windows[slot].bytes >= 0: free(j.windows[slot].handle)
+    j.windows[slot].handle = newWindow(j.node, length, j.windows[slot].base)
+    j.windows[slot].bytes = length
+  ownMemory(j, slot)
 
-proc theirMemory*(j: Job; nodeRank, first, length: int): pointer =
+proc theirMemory*(j: Job; nodeRank, first, length: int; slot = 0): pointer =
   ## A part of what another rank of this node shares
   var size = 0
-  result = part(j.window, nodeRank, size)
+  result = part(j.windows[slot].handle, nodeRank, size)
   if first > size - length: endJob("invalid shared window extent")
   result = cast[pointer](cast[uint](result) + uint(first))
 
-proc syncMemory*(j: Job) =
+proc syncMemory*(j: Job; slot = 0) =
   ## Make what was written to shared memory visible.
-  sync(j.window)
+  sync(j.windows[slot].handle)
 
 proc newPlan*(j: Job): int =
   ## A number by which ranks can tell that they use the same plan.

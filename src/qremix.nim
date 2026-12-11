@@ -32,6 +32,5 @@ import qremix/field
 import qremix/layout
 import qremix/rng
 import qremix/io
-import qremix/solvers/conjugateGradient as solvers
 
-export base, field, layout, rng, io, solvers
+export base, field, layout, rng, io

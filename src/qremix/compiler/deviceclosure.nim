@@ -119,8 +119,10 @@ proc visit(c: var Closure; sym: SymId) =
          (native == "fma" and name == "nativeFma64"))
       stop = native == "__builtin_trap" and name == "trap" and
         c.m.pool.symModule(sym).startsWith("bou")
+      # Only kernels for the processor call these.
+      lanes = native.startsWith("qremix_") and name.endsWith("Lanes")
 
-    if not (copy or math or fma or stop):
+    if not (copy or math or fma or stop or lanes):
       c.fail(sym, "external procedure needs a device implementation")
   let check = c.systemBounds(sym, d)
   if check.len > 0:

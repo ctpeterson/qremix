@@ -35,6 +35,7 @@ SOFTWARE.
 import qremix/backend/session
 import qremix/backend/target
 import qremix/comms/job
+import qremix/comms/mpi
 
 export session, Transport
 
@@ -80,6 +81,10 @@ proc globalSumInPlace*[T](values: var openArray[T]) {.untyped.} =
 proc globalSumBuffer*[T](p: pointer; n: int; t: typedesc[T]) {.untyped.} =
   ## Sum n contiguous entries of type T in the supplied host buffer.
   combine(cast[ptr T](p), n, Sum)
+
+proc globalReduce*[T](data: ptr T; n: int; how: Reduction) {.untyped.} =
+  ## Combine n numbers with those of the other ranks, and replace them.
+  combine(data, n, how)
 
 proc globalMin*[T: SomeNumber](value: T): T {.untyped.} =
   result = value

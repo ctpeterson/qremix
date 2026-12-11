@@ -48,13 +48,29 @@ type
     stencil: StencilGeometry
     field, revision, version: int
     data: Buffer
+    pending: nil PendingFetch
+  ExchangeMode* = enum Sync, Async
+  HaloExchangeScope = ref object
+    mode: ExchangeMode
+    holds: seq[HaloHold]
+  HaloHold = object
+    source: Buffer
+    onDevice: bool
+    binding: int
+
+  CombinedPartition = object
+    routes: seq[StencilRoute]
+    words: bool
+    sites: SitePartition
+
   HaloScope* = ref object
     ## Owns the exchanged buffers of fields. See Halo.
     stencils: seq[StencilGeometry]
     bindings: seq[HaloBinding]
+    exchanges: seq[HaloExchangeScope]
+    partitions: seq[CombinedPartition]
 
 type
-  StencilTable = unchecked ptr UncheckedArray[int]
   StencilCore* = object
     ## A read view tied to the context that opened the stencil.
     stencil, context, count: int
@@ -64,10 +80,14 @@ type
   ShiftedSite[I] = object
     site: I
     point: StencilPoint
+  Numbers[T] = unchecked ptr UncheckedArray[T]
   StencilInput[T, K] {.view.} = object
-    local, halo: pointer
-    table, mixed, parities: StencilTable
-    stride, entries, outputParity: int
+    local: pointer
+    apart: int ## Bytes from the field to its halo
+    rows: Numbers[uint32]
+    entries, mixed: Numbers[int32]
+    parities: Numbers[int]
+    points, outputParity: int
     order: FieldLayout
 
 var haloScopes {.threadvar.}: seq[HaloScope]
@@ -77,6 +97,21 @@ proc beginSequestration*(s: HaloScope): HaloScope =
   s
 
 proc endSequestration*(s: HaloScope) = discard haloScopes.pop()
+
+proc beginSequestration*(mode: ExchangeMode): HaloExchangeScope =
+  require(haloScopes.len > 0, "exchange modes require sequester Halo(stencil)")
+  result = HaloExchangeScope(mode: mode, holds: @[])
+  haloScopes[haloScopes.len-1].exchanges.add result
+
+proc endSequestration*(s: HaloExchangeScope) =
+  let halo = haloScopes[haloScopes.len-1]
+  for i in 0..<s.holds.len:
+    let hold = s.holds[i]
+    let pending = halo.bindings[hold.binding].pending
+    if pending != nil: finishFetch(pending)
+    halo.bindings[hold.binding].pending = nil
+    close(hold.source, hold.onDevice, Reading)
+  discard halo.exchanges.pop()
 
 proc newStencilGeometry*(
   l: Lattice[RemixLanes];
@@ -160,6 +195,44 @@ proc compiled(g: StencilGeometry): StencilRoute =
     panic("finish or exchange the stencil before opening its view\n")
   route
 
+proc fetchBuffer(
+  scope: HaloScope; g: StencilGeometry; source: Buffer; shape: SiteShape;
+  packed: bool
+) =
+  # Exchange where the source is current. Only the compact halo needs to
+  # migrate if a later view opens at the other location.
+  let
+    device = onDevice(source)
+    packets = compiled(g).packets
+    asynchronous = scope.exchanges.len > 0 and
+      scope.exchanges[scope.exchanges.len-1].mode == Async
+  var i = 0
+  while i < scope.bindings.len:
+    if scope.bindings[i].field == identity(source) and
+        scope.bindings[i].stencil == g: break
+    inc i
+  if i < scope.bindings.len:
+    require(scope.bindings[i].pending == nil,
+            "halo exchange already pending for this field and stencil")
+  let sites = places(open(source, device, Reading), packed)
+  var pending: nil PendingFetch = nil
+  let data =
+    if asynchronous:
+      let transfer = startFetch(packets, sites, shape, packed, device)
+      pending = transfer
+      scope.exchanges[scope.exchanges.len-1].holds.add(
+        HaloHold(source: source, onDevice: device, binding: i))
+      transfer.data
+    else:
+      let buffer = fetch(packets, sites, shape, packed, device)
+      close(source, device, Reading)
+      buffer
+  let binding = HaloBinding(stencil: g, field: identity(source),
+    revision: version(source), version: g.identity, data: data,
+    pending: pending)
+  if i == scope.bindings.len: scope.bindings.add binding
+  else: scope.bindings[i] = binding
+
 proc fetch[T](
   scope: HaloScope;
   g: StencilGeometry;
@@ -172,28 +245,9 @@ proc fetch[T](
   )
   finishStencil(g)
 
-  # Exchange where the source is current. Only the compact halo needs to
-  # migrate if a later view opens at the other location.
-  let location = if onDevice(f.owner.buffer): Accelerator else: Host
-  var ctx = newContext(location)
-  let
-    v = acquireRead(ctx, f)
-    packed = f.order == AoSoA
-    data = fetch(
-      compiled(g).packets, places(completedData(v.lease), packed),
-      SiteShape(bytes: sizeof(T), leaf: componentBytes(f)), packed,
-      isDeviceView(v)
-    )
-    binding = HaloBinding(
-      stencil: g, version: g.identity, field: identity(f.owner.buffer),
-      revision: version(f.owner.buffer), data: data
-    )
-  for i in 0..<scope.bindings.len:
-    if scope.bindings[i].stencil == g and
-        scope.bindings[i].field == binding.field:
-      scope.bindings[i] = binding
-      return
-  scope.bindings.add(binding)
+  fetchBuffer(scope, g, f.owner.buffer,
+              SiteShape(bytes: sizeof(T), leaf: componentBytes(f)),
+              f.order == AoSoA)
 
 proc newHaloScope*[S](s: S): HaloScope {.untyped.} =
   ## Part of Halo.
@@ -254,16 +308,8 @@ proc refresh*[T](f: Field[T]) {.untyped.} =
       found = true
   require(found, "refresh requires an exchanged field")
 
-proc tableOf(ctx: Context; b: Buffer): StencilTable =
-  cast[StencilTable](reading(ctx, b))
-
 proc openStencil(ctx: Context; g: StencilGeometry): StencilCore =
-  # Packed views share the geometry on this device across fields, kernels
-  # and Halo scopes. The scalar expansion is needed only for Dense loops.
-  let route = compiled(g)
-
-  discard tableOf(ctx, route.wordTable)
-  discard tableOf(ctx, route.mixedTable)
+  discard compiled(g)
   StencilCore(
     stencil: g.identity, context: active(ctx).identity, count: g.points
   )
@@ -281,11 +327,105 @@ func `->`*[I](n: I; entry: StencilPoint): ShiftedSite[I] =
   ## Select the neighbor of this site when indexing a field in a kernel.
   ShiftedSite[I](site: n, point: entry)
 
+type
+  StencilSchedule = object
+    routes: seq[StencilRoute]
+    pending: seq[PendingFetch]
+    interior: int
+    order: unchecked ptr UncheckedArray[int32]
+
+func newStencilSchedule(): StencilSchedule = StencilSchedule()
+func interiorOrder(plan: StencilSchedule): unchecked ptr UncheckedArray[int32] =
+  plan.order
+
+func stencilIndex(order: unchecked ptr UncheckedArray[int32]; i: int): int =
+  if order == nil: i else: int(order[i])
+
+proc needHalo[T, S, K; L: static[int]](
+  plan: var StencilSchedule; field: FieldView[T, Read]; stencil: S;
+  ctx: Context; d: Domain[K, L]
+) {.untyped.} =
+  if haloScopes.len == 0: return # bindStencil diagnoses a missing scope.
+  let scope = haloScopes[haloScopes.len-1]
+  if scope.exchanges.len == 0: return
+  require(field.identity == d.lattice.geometry.identity,
+          "field and loop lattice identities differ")
+  require(stencil.core.context == active(ctx).identity,
+          "stencil view belongs to a different execution context")
+  let id = identity(leased(field.lease, ctx))
+  for i in 0..<scope.bindings.len:
+    let
+      b = scope.bindings[i]
+      t = b.pending
+    if b.version == stencil.core.stencil and b.field == id and t != nil:
+      if not available(t):
+        let route = compiled(b.stencil)
+        if route notin plan.routes: plan.routes.add route
+        if t notin plan.pending: plan.pending.add t
+      return
+
+proc combined(
+  scope: HaloScope; routes: seq[StencilRoute]; words: bool
+): SitePartition =
+  if routes.len == 1: return partition(routes, words)
+  for i in 0..<scope.partitions.len:
+    let cached = scope.partitions[i]
+    if cached.words == words and cached.routes == routes: return cached.sites
+  result = partition(routes, words)
+  scope.partitions.add CombinedPartition(routes: routes, words: words,
+                                         sites: result)
+
+proc scheduleSites(
+  plan: var StencilSchedule; ctx: Context; words: bool; count: int
+) =
+  plan.interior = count
+  if plan.pending.len == 0: return
+  let
+    sites = combined(haloScopes[haloScopes.len-1], plan.routes, words)
+    indices = sites.order
+  plan.interior = sites.interior
+  if indices != nil:
+    plan.order = cast[unchecked ptr UncheckedArray[int32]](
+      reading(ctx, indices))
+
+proc schedule[K; L: static[int]](
+  plan: var StencilSchedule; ctx: Context; d: var Domain[K, L]; count: int
+) {.untyped.} =
+  scheduleSites(plan, ctx, K is PackedWord, count)
+  # The partition numbers scalar sites in packed order for every layout.
+  if plan.order != nil: d.packed = true
+
+proc finishBoundary(plan: StencilSchedule) =
+  for i in 0..<plan.pending.len: makeReady(plan.pending[i])
+
+func boundaryOrder(plan: StencilSchedule): unchecked ptr UncheckedArray[int32] =
+  if plan.order == nil: return nil
+  cast[unchecked ptr UncheckedArray[int32]](
+    cast[uint](plan.order) + uint(plan.interior*sizeof(int32)))
+
+template launchStencil(ctx, name, env, count, plan, body, bindBoundary: untyped)
+    {.untyped.} =
+  launch(ctx, name, addr env, plan.interior, body)
+  if plan.interior < count:
+    finishBoundary(plan)
+    bindBoundary
+    env.order = boundaryOrder(plan)
+    launch(ctx, name, addr env, count - plan.interior, body)
+
+proc haloData(ctx: Context; binding: HaloBinding; plan: StencilSchedule):
+    pointer =
+  let pending = binding.pending
+  if pending != nil and not pending.ready:
+    require(pending in plan.pending, "unplanned read of a pending halo")
+    return cast[pointer](0)
+  reading(ctx, binding.data)
+
 proc bindStencil[T, S, K; L: static[int]](
   v: FieldView[T, Read];
   s: S;
   ctx: Context;
-  d: Domain[K, L]
+  d: Domain[K, L];
+  plan: StencilSchedule
 ): StencilInput[T, K] {.untyped.} =
   let selected = s.core
   require(
@@ -319,98 +459,172 @@ proc bindStencil[T, S, K; L: static[int]](
         if g.dstParity == MixedDestinations: active(ctx).parity
         else: g.dstParity
 
-    result = StencilInput[T, K](
-      local: captureData(v.lease, ctx, loopParity),
-      halo: reading(ctx, binding.data),
-      order: v.order, entries: g.points, outputParity: loopParity,
-      parities: nil, table: nil, mixed: nil
-    )
-    if g.dstParity == MixedDestinations and loopParity != MixedDestinations:
-      result.parities = tableOf(ctx, route.parityTable)
-
     when K is PackedWord or K is PackedLane:
       require(v.order == AoSoA, "sites(Packed) requires a packed field")
-      result.table = tableOf(ctx, route.wordTable)
-      result.mixed = tableOf(ctx, route.mixedTable)
-      result.stride = g.grid.geometry.outer
-    else:
-      result.table = tableOf(ctx, slotTable(route, v.order == AoSoA))
-      result.stride = g.grid.localSites
+    let
+      local = captureData(v.lease, ctx, loopParity)
+      halo = haloData(ctx, binding, plan)
+      # A GPU has no use for entries of words. Compilers move arithmetic past
+      # the branches that it takes to read them, so that all neighbours are in
+      # registers at once.
+      table =
+        when K is PackedWord: route.wordTable
+        else: slotTable(route, v.order == AoSoA)
+
+    result = StencilInput[T, K](
+      local: local, apart: cast[int](halo) - cast[int](local),
+      order: v.order, outputParity: loopParity, points: g.points,
+      rows: cast[Numbers[uint32]](reading(ctx, table.rows)),
+      entries: cast[Numbers[int32]](reading(ctx, table.entries)),
+      parities: nil, mixed: nil
+    )
+    when K is PackedWord:
+      result.mixed = cast[Numbers[int32]](reading(ctx, route.mixedTable))
+    if g.dstParity == MixedDestinations and loopParity != MixedDestinations:
+      result.parities = cast[Numbers[int]](reading(ctx, route.parityTable))
     return
 
   panic("field has no exchange for this stencil in the active Halo scope")
 
-func permutedLane(word, lane, lanes: int): int =
-  let offset = (word and (ExclusiveLanes - 1)) mod lanes
-  if word < RotatedLanes: lane xor offset
-  else: (lane + offset) mod lanes
+func partAt[C](base: pointer; offset: int): ptr C {.untyped, inline.} =
+  cast[ptr C](offsetPointer(base, offset))
 
-proc readPhysical[T, K; L: static[int]](
+# These read the component C at an offset in each site, which may be all of it.
+
+proc readPhysical[C, T, K; L: static[int]](
   v: StencilInput[T, K];
-  slot: int
-): T {.untyped.} =
-  let base = if slot >= 0: v.local else: v.halo
-  let i = if slot >= 0: slot else: not slot
+  slot, offset: int
+): C {.untyped.} =
+  # There is one base, whose memory a GPU then knows. With a choice of two,
+  # compilers may load either from an address on the stack.
   type P = packedType(T, L)
-  laneValue(cast[ptr UncheckedArray[P]](base)[i div L], i mod L)
+  let
+    received = slot shr 63
+    i = slot xor received
+    at = wordOf(i, L)*sizeof(P) + offset + (received and v.apart)
+  laneValue(partAt[packedType(C, L)](v.local, at)[], laneOf(i, L))
 
-func stencilRow[T, K](
+func neighbour[T, K](
   v: StencilInput[T, K];
-  entry: StencilPoint
-): int {.untyped.} =
-  let k = componentIndex(entry.ordinal, v.entries-1)
+  site, step: int;
+  point: StencilPoint
+): int {.untyped, inline.} =
+  ## The entry of a site for a point of the stencil
+  let k = componentIndex(point.ordinal, v.points-1)
   if v.parities != nil:
     let tag = v.parities[k]
     discard componentIndex(ord(tag != v.outputParity), 0)
-  k*v.stride
+  site*step + int(v.entries[int(v.rows[site])*v.points + k])
 
-proc stencilRead[T, K; L: static[int]](
+proc readShifted[T, K, C; L: static[int]](
   v: StencilInput[T, K];
   n: LaneIndex[L];
-  entry: StencilPoint
-): T {.untyped.} =
-  let start = stencilRow(v, entry)
+  entry: StencilPoint;
+  offset: int;
+  part: typedesc[C]
+): C {.untyped.} =
   when K is PackedLane:
-    let code = v.table[start+n.outer]
-    if code < MixedLanes:
-      return readPhysical[T, K, L](v, v.mixed[(code-low(int))+n.lane])
-    let word = if code >= 0: code else: not code
-    let base = if code >= 0: v.local else: v.halo
-    type P = packedType(T, L)
-    let p = cast[ptr UncheckedArray[P]](base)
-    if word < ExclusiveLanes: return laneValue(p[word], n.lane)
-    let source = (word and (ExclusiveLanes - 1)) div L
-    laneValue(p[source], permutedLane(word, n.lane, L))
+    readPhysical[C, T, K, L](
+      v, neighbour(v, n.outer*L+n.lane, 1, entry), offset
+    )
   else:
     if v.order == Lexicographic:
-      let slot = v.table[start+n.slot]
-      if slot >= 0: cast[ptr UncheckedArray[T]](v.local)[slot]
-      else: cast[ptr UncheckedArray[T]](v.halo)[not slot]
+      let
+        slot = neighbour(v, n.slot, 1, entry)
+        received = slot shr 63
+        # The components of a scalar site are smaller than those of a word.
+        at = (slot xor received)*sizeof(T) + offset div L
+      partAt[C](v.local, at + (received and v.apart))[]
     else:
-      readPhysical[T, K, L](v, v.table[start+n.outer*L+n.lane])
+      readPhysical[C, T, K, L](
+        v, neighbour(v, n.outer*L+n.lane, 1, entry), offset
+      )
 
-proc stencilRead[T, K; L: static[int]](
+proc gather[T, K, C, Q; L: static[int]](
   v: StencilInput[T, K];
   n: PackedIndex[L];
-  entry: StencilPoint
-): packedType(T, L) {.untyped.} =
+  entry, offset: int;
+  part: typedesc[C];
+  room: var Q
+) {.untyped, noinline.} =
+  ## The lanes of a word that is not stored as such
   type P = packedType(T, L)
-  let start = stencilRow(v, entry)
-  let code = v.table[start+n.outer]
-  if code < MixedLanes:
-    result = default(P)
+  let
+    received = entry shr 63
+    code = entry xor received
+    kind = code and (LaneKinds - 1)
+    first = wordOf(code, LaneKinds)
+  if kind == MixedLanes:
     for lane in 0..<L:
-      let slot = v.mixed[(code-low(int))+lane]
-      putLane(result, lane, readPhysical[T, K, L](v, slot))
+      let slot = int(v.mixed[first + lane])
+      putLane(room, lane, readPhysical[C, T, K, L](v, slot, offset))
   else:
-    let word = if code >= 0: code else: not code
-    let base = if code >= 0: v.local else: v.halo
-    let p = cast[ptr UncheckedArray[P]](base)
-    if word < ExclusiveLanes: return p[word]
-    let source = p[(word and (ExclusiveLanes - 1)) div L]
-    result = default(P)
-    for lane in 0..<L:
-      putLane(result, lane, laneValue(source, permutedLane(word, lane, L)))
+    let at = wordOf(first, L)*sizeof(P) + offset + (received and v.apart)
+    room = rearrange(
+      partAt[Q](v.local, at)[], laneOf(first, L), kind == RotatedLanes
+    )
+
+proc placeShifted[T, K, C, Q; L: static[int]](
+  v: StencilInput[T, K];
+  n: PackedIndex[L];
+  entry: StencilPoint;
+  offset: int;
+  part: typedesc[C];
+  room: var Q
+): ptr Q {.untyped, inline.} =
+  ## Where the word is. Most are in the field, and need no copy.
+  type P = packedType(T, L)
+  let
+    found = neighbour(v, n.outer, LaneKinds*L, entry)
+    received = found shr 63
+    code = found xor received
+  if (code and (LaneKinds - 1)) == StraightLanes:
+    let at = wordOf(code, LaneKinds*L)*sizeof(P) + offset
+    partAt[Q](v.local, at + (received and v.apart))
+  else:
+    gather(v, n, found, offset, C, room)
+    addr room
+
+template readShifted[T, K, C; L: static[int]](
+  v: StencilInput[T, K];
+  n: PackedIndex[L];
+  entry: StencilPoint;
+  offset: int;
+  part: typedesc[C]
+): untyped {.untyped.} =
+  type Room = packedType(C, L)
+  var room {.noinit.}: Room
+  placeShifted(v, n, entry, offset, C, room)[]
+
+template stencilRead[T, K, I](
+  v: StencilInput[T, K];
+  n: I;
+  entry: StencilPoint
+): untyped {.untyped.} =
+  readShifted(v, n, entry, 0, T)
+
+template stencilPart[T, K, I; N: static[int]](
+  v: StencilInput[Vector[T, N], K];
+  n: I;
+  entry: StencilPoint;
+  i: int
+): untyped {.untyped.} =
+  readShifted(
+    v, n, entry, componentIndex(i, N - 1)*sizeof(packedType(T, RemixLanes)), T
+  )
+
+template stencilPart[T, K, I; N: static[int]](
+  v: StencilInput[Matrix[T, N], K];
+  n: I;
+  entry: StencilPoint;
+  i, j: int
+): untyped {.untyped.} =
+  readShifted(
+    v, n, entry,
+    (componentIndex(i, N - 1)*N + componentIndex(j, N - 1))*
+      sizeof(packedType(T, RemixLanes)),
+    T
+  )
 
 # These overloads type the original body. The outliner binds the field and
 # stencil together before launch and specializes stencilRead for the domain.

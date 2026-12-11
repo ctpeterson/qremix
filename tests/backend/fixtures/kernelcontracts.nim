@@ -126,6 +126,11 @@ elif defined(badStencilKey):
   let invalid = grid.newStencil:
     for axis in [0, 1, 0]:
       jump[axis]: [axis]
+elif defined(badPattern):
+  const pattern = stencilPattern:
+    for axis in [0, 1, 0]:
+      jump[axis]: [axis]
+  let invalid = grid.newStencil(pattern)
 elif defined(badStencilArity):
   let st = grid.newStencil:
     for k in [-1, 1]:

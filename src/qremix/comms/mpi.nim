@@ -148,6 +148,8 @@ foreign "MPI_", "<mpi.h>":
     data: pointer; n: cint; t: Datatype; peer, tag: cint; c: Comm;
     r: ptr Request
   )
+  proc Ibarrier(c: Comm; r: ptr Request)
+  proc Test(r: ptr Request; flag: ptr cint; s: ptr Status)
   proc Wait(r: ptr Request; s: ptr Status)
   proc Get_count(s: ptr Status; t: Datatype; n: ptr cint)
 
@@ -328,16 +330,38 @@ proc send*(m: var Messages; c: Comm; peer: int; data: pointer; length: int) =
 proc receive*(m: var Messages; c: Comm; peer: int; data: pointer; length: int) =
   post(m, c, peer, data, length, false)
 
-proc complete*(m: var Messages) =
-  ## Wait for all the messages.
-  for i in 0..<m.list.len:
+proc publish*(m: var Messages; c: Comm) =
+  ## Peers may read the shared packets after every rank has published them.
+  var message = Message(expected: -1)
+  Ibarrier(c, addr message.request)
+  m.list.add message
+
+proc checkMessage(message: Message; status: var Status) =
+  if message.expected >= 0:
+    var n = cint(0)
+    Get_count(addr status, bytes, addr n)
+    if n != message.expected: endJob("incomplete neighbor message")
+
+proc arrived*(m: var Messages): bool =
+  ## Advance MPI on its initializing thread; consume completed requests once.
+  var i = m.list.len
+  while i > 0:
+    dec i
     var
       status = default(Status)
-      n = cint(0)
+      done = cint(0)
+    Test(addr m.list[i].request, addr done, addr status)
+    if done != 0:
+      checkMessage(m.list[i], status)
+      m.list[i] = m.list[m.list.len-1]
+      m.list.shrink(m.list.len-1)
+  m.list.len == 0
+
+proc complete*(m: var Messages) =
+  for i in 0..<m.list.len:
+    var status = default(Status)
     Wait(addr m.list[i].request, addr status)
-    if m.list[i].expected >= 0:
-      Get_count(addr status, bytes, addr n)
-      if n != m.list[i].expected: endJob("incomplete neighbor message")
+    checkMessage(m.list[i], status)
   m.list.setLen 0
 
 # Memory that the ranks of a node share

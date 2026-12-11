@@ -37,24 +37,37 @@ import qremix/comms/packets
 import qremix/layout/geometry
 
 const
-  # A complemented entry is a word among the received sites. These bits tell
-  # how lanes are permuted, and the entry then has the slot for lane 0.
-  ExclusiveLanes* = 1 shl 61 ## Lanes are combined by exclusive or.
-  RotatedLanes* = 2 shl 61   ## Lanes are rotated.
-  # Less than this, the neighbours are in several words, and the entry counts
-  # from low(int) where their slots start in the table of mixed words.
-  MixedLanes* = -(3 shl 61)
+  # An entry is four times the packed slot of the neighbour in lane 0, plus one
+  # of these. It is complemented if the neighbours are among received sites.
+  StraightLanes* = 0  ## The other lanes follow in order.
+  ExclusiveLanes* = 1 ## Their numbers are combined by exclusive or.
+  RotatedLanes* = 2   ## They are rotated.
+  MixedLanes* = 3     ## They are in several words. Instead of a slot, the entry
+                      ## has where theirs start in the table of mixed words.
+  LaneKinds* = 4
 
 type
+  SitePartition* = ref object
+    order*: nil Buffer ## Packed indices: local first, then halo-dependent.
+    interior*: int
+
+  NeighbourTable* = ref object
+    ## Where neighbours are. Most sites have theirs in the same directions, so
+    ## they share rows of offsets.
+    rows*, entries*: Buffer
+
   StencilRoute* = ref object
     packets*: Packets
     points, sites: int
+    partitions: array[2, nil SitePartition]
     denseSlots: seq[int32] ## By packed slot
-    words, mixed: seq[int]
-    wordTable*, mixedTable*, parityTable*: Buffer
-    slotTables: array[2, nil Buffer] ## For lexicographic and packed fields
+    words, mixed: seq[int32]
+    wordTable*: NeighbourTable
+    mixedTable*, parityTable*: Buffer
+    slotTables: array[2, nil NeighbourTable]
+      ## For lexicographic and packed fields
 
-func wordEntry(slots: array[RemixLanes, int]; mixed: var seq[int]): int =
+func wordEntry(slots: array[RemixLanes, int]; mixed: var seq[int32]): int32 =
   const lanes = RemixLanes
   let
     received = slots[0] < 0
@@ -73,33 +86,118 @@ func wordEntry(slots: array[RemixLanes, int]; mixed: var seq[int]): int =
       exclusive = exclusive and slot mod lanes == (i xor shift)
       rotated = rotated and slot mod lanes == (i + shift) mod lanes
   if exclusive or rotated:
-    result =
-      if shift == 0: word
-      elif exclusive: first or ExclusiveLanes
-      else: first or RotatedLanes
+    let kind =
+      if shift == 0: StraightLanes
+      elif exclusive: ExclusiveLanes
+      else: RotatedLanes
+    result = int32(first*LaneKinds + kind)
     if received: result = not result
   else:
-    result = low(int) + mixed.len
-    for slot in slots: mixed.add slot
+    result = int32(mixed.len*LaneKinds + MixedLanes)
+    for slot in slots: mixed.add int32(slot)
 
 func slotIn(r: StencilRoute; point, slot: int): int =
   ## The packed slot of a neighbour, complemented if it is received
   const lanes = RemixLanes
   let
-    entry = r.words[(point*r.sites + slot) div lanes]
+    entry = int(r.words[(point*r.sites + slot) div lanes])
     lane = slot mod lanes
-  if entry < MixedLanes: return r.mixed[entry - low(int) + lane]
-  let code = if entry < 0: not entry else: entry
-  if code < ExclusiveLanes: result = code*lanes + lane
-  else:
-    let
-      first = code and (ExclusiveLanes - 1)
-      shift = first mod lanes
-      other =
-        if code < RotatedLanes: lane xor shift
-        else: (lane + shift) mod lanes
-    result = first - shift + other
+    code = if entry < 0: not entry else: entry
+    first = code div LaneKinds
+    shift = first mod lanes
+    kind = code mod LaneKinds
+  if kind == MixedLanes: return int(r.mixed[first + lane])
+  let other =
+    if kind == RotatedLanes: (lane + shift) mod lanes
+    else: lane xor shift
+  result = first - shift + other
   if entry < 0: result = not result
+
+func local(r: StencilRoute; i: int; words: bool): bool =
+  ## A packed word is interior only if every lane of every point is local.
+  const lanes = RemixLanes
+  let word = if words: i else: i div lanes
+  for k in 0..<r.points:
+    let entry = int(r.words[k*(r.sites div lanes) + word])
+    if entry < 0: return false
+    if entry mod LaneKinds != MixedLanes: continue
+    let first = entry div LaneKinds
+    if words:
+      for lane in 0..<lanes:
+        if r.mixed[first + lane] < 0: return false
+    elif r.mixed[first + i mod lanes] < 0: return false
+  true
+
+proc partition*(routes: seq[StencilRoute]; words: bool): SitePartition =
+  let
+    first = routes[0]
+    count = if words: first.sites div RemixLanes else: first.sites
+    cached = first.partitions[ord(words)]
+  if routes.len == 1 and cached != nil: return cached
+  result = SitePartition()
+  var
+    indices = newSeq[int32](count)
+    past = count
+  for i in 0..<count:
+    var inside = true
+    for k in 0..<routes.len:
+      if not local(routes[k], i, words):
+        inside = false
+        break
+    if inside:
+      indices[result.interior] = int32(i)
+      inc result.interior
+    else:
+      dec past
+      indices[past] = int32(i)
+  if past > 0 and past < count:
+    var last = count-1
+    while past < last:
+      swap(indices[past], indices[last])
+      inc past
+      dec last
+    result.order = newTable(indices)
+  if routes.len == 1: first.partitions[ord(words)] = result
+
+proc newNeighbourTable(
+  table: seq[int32];
+  points, step: int
+): NeighbourTable =
+  ## A table of [point, site], where a site's own entry would be `step` times
+  ## its number. Rows have entries less that, which many sites share.
+  let n = table.len div points
+  var
+    rows = newSeq[uint32](n)
+    entries: seq[int32] = @[]
+    row = newSeq[int32](points)
+    count = 0
+    size = 64
+  while size < 2*n: size *= 2
+  var places = newSeq[int32](size) # One more than a row, by its hash
+  for i in 0..<n:
+    var hash = 0'u32
+    for k in 0..<points:
+      row[k] = table[k*n + i] - int32(i*step)
+      hash = (hash xor cast[uint32](row[k]))*16777619'u32
+      hash = hash xor (hash shr 15)
+    var
+      place = int(hash) mod size
+      found = -1
+    while places[place] != 0:
+      let first = int(places[place] - 1)*points
+      var same = true
+      for k in 0..<points: same = same and entries[first + k] == row[k]
+      if same:
+        found = first div points
+        break
+      place = (place + 1) mod size
+    if found < 0:
+      found = count
+      for k in 0..<points: entries.add row[k]
+      inc count
+      places[place] = int32(count)
+    rows[i] = uint32(found)
+  NeighbourTable(rows: newTable(rows), entries: newTable(entries))
 
 proc newStencilRoute*(
   l: Lattice[RemixLanes];
@@ -114,7 +212,8 @@ proc newStencilRoute*(
     n = l.localSites
     points = offsets.len
   agree(j, MakingStencil, agreed(n), agreed(points), signature, true)
-  if n > (ExclusiveLanes - 1) div points: endJob("invalid stencil dimensions")
+  # Entries less a site's own stay within 32 bits.
+  if n > (1 shl 28) div points: endJob("too many sites for a stencil")
 
   var
     packed = newSeq[int32](n)
@@ -152,8 +251,8 @@ proc newStencilRoute*(
   let packets = newPackets(l, wanted, newSlots(l))
   finish(packets)
   var
-    words: seq[int] = @[]
-    mixed: seq[int] = @[]
+    words: seq[int32] = @[]
+    mixed: seq[int32] = @[]
     lane = default(array[RemixLanes, int])
   for k in 0..<points:
     for word in 0..<n div lanes:
@@ -171,26 +270,27 @@ proc newStencilRoute*(
   for parity in parities: several = several or parity != parities[0]
   StencilRoute(
     packets: packets, points: points, sites: n, denseSlots: dense,
-    wordTable: newTable(words), mixedTable: newTable(mixed),
+    wordTable: newNeighbourTable(words, points, LaneKinds*lanes),
+    mixedTable: newTable(mixed),
     parityTable: newTable(if several: parities else: @[]),
     words: words, mixed: mixed, slotTables: [nil, nil]
   )
 
-proc slotTable*(r: StencilRoute; packed: bool): Buffer =
+proc slotTable*(r: StencilRoute; packed: bool): NeighbourTable =
   ## The slots of all neighbours, for fields of one or the other layout.
   ## Loops over words do not need it.
   let made = r.slotTables[ord(packed)]
   if made != nil: return made
   let n = r.sites
-  var slots = newSeq[int](n*r.points)
+  var slots = newSeq[int32](n*r.points)
   for k in 0..<r.points:
     for slot in 0..<n:
       let
         place = slotIn(r, k, slot)
         site = int(r.denseSlots[slot])
-      if packed: slots[k*n + slot] = place
+      if packed: slots[k*n + slot] = int32(place)
       else:
         slots[k*n + site] =
-          if place < 0: place else: int(r.denseSlots[place])
-  result = newTable(slots)
+          if place < 0: int32(place) else: r.denseSlots[place]
+  result = newNeighbourTable(slots, r.points, 1)
   r.slotTables[ord(packed)] = result
