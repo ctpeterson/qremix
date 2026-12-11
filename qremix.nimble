@@ -168,6 +168,9 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda|sycl, RANKS=2)":
         compile(source, bin / name & width, "lanes" & width, lanes)
         mpi bin / name & width
 
+  # The compiler must not reuse what an edit has made out of date.
+  check "rebuilds": exec "python3 tests/check-rebuilds.py"
+
   check "diagnostics":
     exec "python3 tests/backend/check-execution.py --backend " & backend
 

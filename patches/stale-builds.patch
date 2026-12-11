@@ -1,0 +1,70 @@
+--- a/src/nimony/deps.nim
++++ b/src/nimony/deps.nim
+@@ -1730,6 +1730,13 @@ proc generateFinalBuildFile(c: DepContext; commandLineArgsLengc: string; passC,
+           b.addIdent builderCmdName.getOrDefault(backendToolBuilderCmd.getOrDefault(toolName))
+           b.withTree "input":
+             b.addStrLit src
++          # A tool may import the modules next to it and the compiler's own.
++          b.withTree "input":
++            b.addStrLit c.nimsem
++          for f in globFiles(splitFile(src).dir / "*.nim"):
++            if f != src:
++              b.withTree "input":
++                b.addStrLit f
+           b.withTree "output":
+             b.addStrLit backendToolExe.getOrDefault(toolName)
+       for bt in c.backendTools:
+@@ -2013,6 +2020,20 @@ proc generateFinalBuildFile(c: DepContext; commandLineArgsLengc: string; passC,
+         if i == 0 or not v.files[0].std:
+           emitHexerNode(c, b, v, i == 0, backendDir)
+ 
++proc importClosure(c: DepContext; v: Node): seq[int] =
++  ## The modules `v` imports, directly or through others.
++  result = @[]
++  var seen = initHashSet[int]()
++  seen.incl v.id
++  for d in v.deps:
++    if not seen.containsOrIncl(d): result.add d
++  var i = 0
++  while i < result.len:
++    let n = c.nodes[result[i]]
++    for d in n.deps:
++      if not seen.containsOrIncl(d): result.add d
++    inc i
++
+ proc generateSemInstructions(c: DepContext; v: Node; b: var Builder; isMain: bool) =
+   b.withTree "do":
+     b.addIdent "nimsem"
+@@ -2034,15 +2055,23 @@ proc generateSemInstructions(c: DepContext; v: Node; b: var Builder; isMain: boo
+       if not seenDeps.containsOrIncl(pf):
+         b.withTree "input":
+           b.addStrLit pf
+-    # Input: the compiler. A stdlib module's results outlive any one build of
+-    # it (`stdCacheDir`), so a rebuilt nimsem must redo them.
+-    if v.files[0].std:
+-      b.withTree "input":
+-        b.addStrLit c.nimsem
+-    # Input: dependencies
+-    for j in 0 ..< v.deps.len:
+-      let i = v.deps[j]
+-      let idxFile = c.config.indexFile(c.nodes[i].files[0], c.nodes[i].plugin, c.cmd == DoDoc)
++    # Input: the compiler. A module's results outlive any one build of it, so
++    # a rebuilt nimsem must redo them.
++    b.withTree "input":
++      b.addStrLit c.nimsem
++    # Input: dependencies. A module instantiates an imported generic together
++    # with what its body calls, and names the types of imported declarations,
++    # so it reads modules it does not import itself. One that evaluated an
++    # expression at compile time also ran the bodies of ordinary procs, which
++    # no interface covers.
++    let evaluated = dirExists(c.config.cacheDir(v.files[0]) / v.files[0].modname & ".eval")
++    for i in importClosure(c, v):
++      let dep = c.nodes[i]
++      let idxFile =
++        if evaluated and not dep.files[0].std:
++          c.config.semmedFile(dep.files[0], dep.plugin, c.cmd == DoDoc)
++        else:
++          c.config.indexFile(dep.files[0], dep.plugin, c.cmd == DoDoc)
+       if not seenDeps.containsOrIncl(idxFile):
+         b.withTree "input":
+           b.addStrLit idxFile
