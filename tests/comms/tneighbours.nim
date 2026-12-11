@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Coordinate oracle for the same program on CPU, HIP and SYCL. Run under MPI
+## Coordinate oracle for the same program on CPU, HIP and CUDA. Run under MPI
 ## to exercise shared windows, device IPC, or the forced global route.
 
 import qremix/comms/communicator

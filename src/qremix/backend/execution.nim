@@ -31,11 +31,17 @@ SOFTWARE.
 ## read, write or overwrite, as in Grid (https://github.com/paboyle/Grid). See
 ## ATTRIBUTION.md.
 
+import qremix/backend/bounds
+import qremix/backend/kernels
+import qremix/backend/memory
 import qremix/backend/sequestration
 import qremix/backend/session
 export sequestration, session
 
 import qremix/backend/target
+import qremix/comms/job
+import qremix/comms/packets
+import qremix/comms/routes
 import qremix/field/private/accesskey
 import qremix/field/private/packedcontract
 import qremix/layout/geometry
@@ -47,8 +53,25 @@ type
   Location* = enum Host, Accelerator
   FieldLayout* = enum AoSoA, Lexicographic
 
+  LeaseState = object
+    ## A view's hold on a buffer, which ends with its context
+    buffer: nil Buffer
+    scope: nil Scope
+    data: Address
+    coverage: Scratch ## Bytes that have been written, if they are checked
+    mode: Mode
+    onDevice: bool
+  Lease = ref LeaseState
+
+  ScopeState = object
+    identity, parity: int
+    onDevice: bool
+    work: Work
+    leases: seq[Lease]
+  Scope = ref ScopeState
+
   Context* {.plugin: "../compiler/outline".} = object
-    handle: pointer
+    scope: nil Scope
   ParallelRegion = object
   AcceleratorRegion = object
 
@@ -57,7 +80,7 @@ type
   WriteDiscard* = object
 
   StorageOwner = object
-    handle: pointer
+    buffer: Buffer
   Field*[T] = object
     ## Owns storage for scalar sites of type T in the selected layout.
     owner: StorageOwner
@@ -65,9 +88,6 @@ type
     order: FieldLayout
     tag: int
 
-  LeaseHandle = object
-    handle: pointer
-  Lease = ref LeaseHandle
   FieldView*[T, M] = object
     ## The context retains the storage and revokes this lease on exit.
     lease: Lease
@@ -77,86 +97,159 @@ type
     data, shadow: pointer
     order: FieldLayout
 
-  HostRange = proc(env: pointer; first, past: int) {.cdecl.}
+
+const UnsetLoopParity = -2
+
+# A context holds the buffers that its views have opened. It closes them once
+# the kernels that use them are complete, which its views do not outlive.
 
 proc launchRange(
-  scope: pointer;
+  ctx: Context;
   name: cstring;
   env: pointer;
-  bytes: int,
   n: int;
-  kernel: HostRange
-) {.importc: "remix_launch".}
+  body: RangeBody
+)
 
-template launch(scope, name, env, bytes, n, body: untyped) {.untyped.} =
-  block:
-    type Environment = typeof(env)
+template launch(ctx, name, env, n, body: untyped) {.untyped.} =
+  launchRange(ctx, name, env, n, rangeOf(typeof(env[]), body))
 
-    proc runRange(
-      remixCapturedEnv: Environment;
-      remixChunkFirst: int,
-      remixChunkPast: int
-    ) {.cdecl.} =
-      var remixChunkIndex = remixChunkFirst
+proc newContext(target: Location): Context =
+  Context(
+    scope: Scope(
+      identity: newIdentity(),
+      parity: UnsetLoopParity,
+      onDevice: onGpu and target == Accelerator,
+      work: Work(),
+      leases: @[]
+    )
+  )
 
-      while remixChunkIndex < remixChunkPast:
-        body(remixCapturedEnv, remixChunkIndex)
-        inc remixChunkIndex
+proc active(ctx: Context): Scope =
+  let scope = ctx.scope
+  if scope == nil: fail("execution context used after it closed")
+  scope
 
-    launchRange(scope, name, env, bytes, n, cast[HostRange](runRange))
+proc checkCoverage(lease: Lease; bytes: int) =
+  var written = newScratch(bytes, false)
+  if lease.onDevice: copyBytes(written.data, lease.coverage.data, bytes)
+  let flags = cast[ptr UncheckedArray[bool]](
+    if lease.onDevice: written.data else: lease.coverage.data
+  )
+  for i in 0..<bytes:
+    if not flags[i]: fail("WriteDiscard closed with uninitialized components")
 
-proc contextOpen(location: int): pointer {.importc: "remix_context_open".}
-proc contextClose(scope: pointer) {.importc: "remix_context_close".}
+proc close(scope: Scope) =
+  wait(scope.work)
+  for i in 0..<scope.leases.len:
+    let
+      lease = scope.leases[i]
+      buffer = lease.buffer
+    if buffer == nil: continue
+    if lease.coverage.data != nil: checkCoverage(lease, bytes(buffer))
+    close(buffer, lease.onDevice, lease.mode)
+    lease.buffer = nil
+    lease.scope = nil
+    lease.coverage = Scratch()
+  scope.leases.shrink 0
 
-proc bufferNew(bytes: int): pointer {.importc: "remix_buffer_new".}
-proc bufferFree(b: pointer) {.importc: "remix_buffer_free".}
-proc bufferReady(b: pointer): bool {.importc: "remix_buffer_ready".}
-proc bufferClear(b: pointer) {.importc: "remix_buffer_clear".}
-
-proc viewOpen(
-  f: pointer,
-  scope: pointer;
-  mode: int
-): pointer {.importc: "remix_view_open".}
-proc viewRelease(v: pointer) {.importc: "remix_view_release".}
-proc viewData(
-  v: pointer;
-  hostOnly: bool
-): pointer {.importc: "remix_view_data".}
-proc viewShadow(handle: pointer): pointer {.importc: "remix_view_shadow".}
-
-proc nativeWrite(handle: pointer) {.importc: "remix_native_write".}
-proc shadowAccess(
-  map: pointer;
-  offset: int,
-  bytes: int,
-  leaf: int,
-  lanes: int,
-  lane: int;
-  writing: bool
-) {.importc: "remix_shadow_access", header: "${path}/remix_device_bounds.hpp".}
-
-proc viewDevice(v: pointer): bool {.importc: "remix_view_device".}
-
-proc captureData(
-  v: pointer,
-  scope: pointer;
-  parity: int
-): pointer {.importc: "remix_capture_data".}
-proc beginCapture(scope: pointer) {.importc: "remix_begin_capture".}
-
-proc `=destroy`(h: LeaseHandle) = viewRelease(h.handle)
-proc `=wasMoved`(h: var LeaseHandle) = h.handle = nil
-
-proc `=destroy`(c: Context) = contextClose(c.handle)
-proc `=wasMoved`(c: var Context) = c.handle = nil
+proc `=destroy`(c: Context) =
+  let scope = c.scope
+  if scope != nil: close(scope)
+  `=destroy`(c.scope)
+proc `=wasMoved`(c: var Context) = c.scope = nil
 proc `=copy`(a: var Context; b: Context) {.error.}
 proc `=dup`(a: Context): Context {.error.}
 
-proc `=destroy`(o: StorageOwner) = bufferFree(o.handle)
-proc `=wasMoved`(o: var StorageOwner) = o.handle = nil
 proc `=copy`(a: var StorageOwner; b: StorageOwner) {.error.}
 proc `=dup`(a: StorageOwner): StorageOwner {.error.}
+
+proc markCoverage(lease: Lease; written: bool) =
+  if lease.coverage.data == nil: return
+  let
+    scope = lease.scope
+    buffer = lease.buffer
+  if scope == nil or buffer == nil: return
+  if lease.onDevice:
+    startFill(lease.coverage.data, ord(written), bytes(buffer))
+    started(scope.work)
+  else: fillBytes(lease.coverage.data, ord(written), bytes(buffer))
+
+proc lend(ctx: Context; buffer: Buffer; mode: Mode): Lease =
+  let scope = active(ctx)
+  result = Lease(
+    buffer: buffer, scope: scope, mode: mode, onDevice: scope.onDevice,
+    data: open(buffer, scope.onDevice, mode, scope.work), coverage: Scratch()
+  )
+  when defined(remixCheckDiscard):
+    if mode == Overwriting:
+      let size = bytes(buffer)
+      result.coverage = newScratch(size, scope.onDevice)
+      markCoverage(result, false)
+  scope.leases.add result
+
+proc reading(ctx: Context; buffer: Buffer): pointer =
+  ## A buffer's contents where the context runs, until it closes
+  let scope = active(ctx)
+  for i in 0..<scope.leases.len:
+    let lease = scope.leases[i]
+    if lease.buffer == buffer and lease.mode == Reading:
+      return cast[pointer](lease.data)
+  cast[pointer](lend(ctx, buffer, Reading).data)
+
+proc live(lease: Lease) {.inline.} =
+  if lease.scope == nil: fail("field view used outside its execution context")
+
+proc hostData(lease: Lease): pointer {.inline.} =
+  live(lease)
+  if lease.onDevice: fail("host dereference of accelerator view")
+  cast[pointer](lease.data)
+
+proc completedData(lease: Lease): pointer =
+  ## The data, after the kernels that write it
+  let scope = lease.scope
+  if scope == nil: fail("field view used outside its execution context")
+  wait(scope.work)
+  cast[pointer](lease.data)
+
+proc coverageMap(lease: Lease): pointer {.inline.} =
+  live(lease)
+  cast[pointer](lease.coverage.data)
+
+proc beginCapture(ctx: Context) = active(ctx).parity = UnsetLoopParity
+
+proc requireSame(lease: Lease; ctx: Context) =
+  live(lease)
+  if lease.scope != ctx.scope:
+    fail("captured view belongs to a different execution context")
+
+proc leased(lease: Lease; ctx: Context): Buffer =
+  requireSame(lease, ctx)
+  let buffer = lease.buffer
+  if buffer == nil: fail("field view used outside its execution context")
+  buffer
+
+proc captureData(lease: Lease; ctx: Context; parity: int): pointer =
+  requireSame(lease, ctx)
+  let scope = active(ctx)
+  if scope.parity != UnsetLoopParity and scope.parity != parity:
+    fail("captured fields have different parity")
+  scope.parity = parity
+  cast[pointer](lease.data)
+
+proc launchRange(
+  ctx: Context;
+  name: cstring;
+  env: pointer;
+  n: int;
+  body: RangeBody
+) =
+  if n == 0: return
+  let scope = active(ctx)
+  if scope.onDevice:
+    launchKernel(mainStream(), name, env, n)
+    started(scope.work)
+  else: shareRange(n, env, body)
 
 proc capture[T](x: T): T {.untyped.} =
   {.error: "kernel capture contains a pointer or managed value".}
@@ -179,9 +272,9 @@ func storageLanes*[T](f: Field[T]): int =
   if f.order == Lexicographic: 1 else: RemixLanes
 
 func sameStorage*[T, U](a: Field[T]; b: Field[U]): bool =
-  a.owner.handle == b.owner.handle
+  a.owner.buffer == b.owner.buffer
 
-proc storageReady*[T](f: Field[T]): bool = bufferReady(f.owner.handle)
+proc storageReady*[T](f: Field[T]): bool = ready(f.owner.buffer)
 
 func leafBytes[T](value: T): int = sizeof(T)
 
@@ -213,7 +306,7 @@ proc fieldWithLayout*[T](
   )
 
   Field[T](
-    owner: StorageOwner(handle: bufferNew(l.localSites*sizeof(T))),
+    owner: StorageOwner(buffer: newBuffer(l.localSites*sizeof(T))),
     grid: l,
     tag: UnsetParity,
     order: layout
@@ -236,7 +329,7 @@ proc setParity*[T](f: var Field[T]; parity: int) =
     )
 
   if f.tag != parity:
-    bufferClear(f.owner.handle)
+    clear(f.owner.buffer)
     f.tag = parity
 
 proc newLike*[T](f: Field[T]; parity: int): Field[T] {.untyped.} =
@@ -244,9 +337,6 @@ proc newLike*[T](f: Field[T]; parity: int): Field[T] {.untyped.} =
   if parity != UnsetParity: result.setParity(parity)
 
 proc newLike*[T](f: Field[T]): Field[T] {.untyped.} = newLike(f, f.tag)
-
-proc newContext(target: Location): Context =
-  Context(handle: contextOpen(int(target)))
 
 type ExpressionLibrary* = object
 
@@ -288,8 +378,6 @@ template parallel*(body: untyped) {.untyped.} =
   block:
     let parallelRegion = ParallelRegion()
     lowerParallel(Context, SiteKind, body)
-
-func contextAddress(context: Context): pointer = context.handle
 
 # Without an accelerator, every parallel loop runs on the host.
 const cpuBuild = remixBackend == "cpu"
@@ -347,7 +435,7 @@ proc open[T, M](
   ctx: Context;
   f: Field[T];
   mode: typedesc[M];
-  code: int
+  how: Mode
 ): FieldView[T, M] {.untyped.} =
   require(
     f.grid.geometry.checker < 0 or f.tag != UnsetParity,
@@ -355,7 +443,7 @@ proc open[T, M](
   )
 
   FieldView[T, M](
-    lease: Lease(handle: viewOpen(f.owner.handle, ctx.handle, code)),
+    lease: lend(ctx, f.owner.buffer, how),
     order: f.order,
     identity: f.grid.geometry.identity,
     tag: f.tag,
@@ -363,22 +451,21 @@ proc open[T, M](
   )
 
 proc acquireRead[T](ctx: Context; f: Field[T]): FieldView[T, Read] {.untyped.} =
-  open(ctx, f, Read, 0)
+  open(ctx, f, Read, Reading)
 
 proc acquireWrite[T; M: Write|WriteDiscard](
   ctx: Context;
   f: var Field[T];
   mode: typedesc[M]
 ): FieldView[T, M] {.untyped.} =
-  const code = when M is Write: 1 else: 2
-  open(ctx, f, mode, code)
+  open(ctx, f, mode, when M is Write: Writing else: Overwriting)
 
 proc fusionWrite*[T](
   ctx: Context;
   f: var Field[T];
   preserve: bool
 ): FieldView[T, Write] {.untyped.} =
-  open(ctx, f, Write, if preserve: 1 else: 2)
+  open(ctx, f, Write, if preserve: Writing else: Overwriting)
 
 proc fusionAliasRead*[T](
   v: FieldView[T, Write]
@@ -395,11 +482,14 @@ proc nativeViewBuffer*[T, M](
   v: FieldView[T, M];
   key: NativeAccessKey
 ): pointer {.untyped.} =
+  # What a library operation writes, it writes whole.
   when defined(remixCheckDiscard):
-    when M is WriteDiscard or M is Write: nativeWrite(v.lease.handle)
-  viewData(v.lease.handle, false)
+    when M is WriteDiscard or M is Write: markCoverage(v.lease, true)
+  completedData(v.lease)
 
-proc isDeviceView*[T, M](v: FieldView[T, M]): bool = viewDevice(v.lease.handle)
+proc isDeviceView*[T, M](v: FieldView[T, M]): bool =
+  live(v.lease)
+  v.lease.onDevice
 
 proc captureAt[T, D](x: T; ctx: Context; d: D): T {.untyped.} = capture(x)
 
@@ -415,11 +505,11 @@ proc captureAt[T, M, K; L: static[int]](
   when K is PackedWord or K is PackedLane:
     require(v.order == AoSoA, "sites(Packed) requires a packed field")
   let shadow: pointer =
-    when defined(remixCheckDiscard): viewShadow(v.lease.handle)
+    when defined(remixCheckDiscard): coverageMap(v.lease)
     else: cast[pointer](0)
 
   KernelView[T, M](
-    data: captureData(v.lease.handle, ctx.handle, v.tag),
+    data: captureData(v.lease, ctx, v.tag),
     order: v.order,
     shadow: shadow
   )

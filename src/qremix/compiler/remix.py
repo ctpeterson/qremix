@@ -51,7 +51,7 @@ def parse():
     common=argparse.ArgumentParser(add_help=False)
     common.add_argument('program',type=Path,help='the main .nim file')
     g=common.add_argument_group('target')
-    g.add_argument('-b','--backend',choices=['cpu','hip','cuda','sycl'],default='cpu',
+    g.add_argument('-b','--backend',choices=['cpu','hip','cuda'],default='cpu',
                    help='where Accelerator code runs (default: cpu)')
     g.add_argument('-a','--arch',metavar='NAME',help='GPU architecture, such as gfx1201 or sm_80')
     g.add_argument('--cpu-arch',metavar='NAME',help='CPU architecture, such as native or x86-64-v3')

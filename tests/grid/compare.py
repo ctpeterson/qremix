@@ -36,7 +36,7 @@ here = Path(__file__).resolve().parent
 root = here.parents[1]
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--reference', type=Path, default=root.parent/'grid-nimony-experiment')
-p.add_argument('--backend', choices=['cpu','hip','cuda','sycl'], default='cpu')
+p.add_argument('--backend', choices=['cpu','hip','cuda'], default='cpu')
 p.add_argument('--case', choices=['solve','algebra','geometry','projected'], default='solve')
 p.add_argument('--ranks', type=int, choices=[1,2,4], default=2)
 p.add_argument('--out', type=Path, default=root/'build/grid-check')

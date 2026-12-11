@@ -24,35 +24,366 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Accounting for the device memory of fields, halos and kernels.
+## Memory of fields, halos and the tables of stencils, on the host and on the
+## device. Keeping both copies of a buffer coherent from the modes of its
+## views, caching freed allocations by size, and moving the buffers unused for
+## longest off a full device follow the memory manager of Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
-import qremix/backend/target
+import qremix/backend/device
+import qremix/comms/job
 
-type DeviceMemory* = object
-  ## Counts and bytes of memory on one rank's device. A build for the CPU
-  ## reports zeros.
-  used*: int ## bytes in use now
-  spare*: int ## bytes freed by the program and kept for its next allocation
-  peak*: int ## most bytes in use at once
-  limit*: int ## bytes to keep on the device, which REMIX_DEVICE_MEMORY sets
-  sent*: int ## bytes copied to the device
-  fetched*: int ## bytes copied from the device
-  requests*: int ## allocations made by the program
-  reused*: int ## allocations answered with spare memory
-  evictions*: int ## times a field, halo or table left a full device
+import std/envvars
 
-proc query(item: int): int {.importc: "remix_memory_info".}
+export Address
+
+type
+  DeviceMemory* = object
+    ## Counts and bytes of memory on one rank's device. A build for the CPU
+    ## reports zeros.
+    used*: int ## bytes in use now
+    spare*: int ## bytes freed by the program and kept for its next allocation
+    peak*: int ## most bytes in use at once
+    limit*: int ## bytes to keep on the device, which REMIX_DEVICE_MEMORY sets
+    sent*: int ## bytes copied to the device
+    fetched*: int ## bytes copied from the device
+    requests*: int ## allocations made by the program
+    reused*: int ## allocations answered with spare memory
+    evictions*: int ## times a field, halo or table left a full device
+
+  Started = object
+    event: Event
+    pending: bool
+
+  Work* = ref Started
+    ## What an execution context has started on the device
+
+  Mode* = enum
+    Reading, Writing, Overwriting
+
+  Copy = object
+    ## A copy is current if its version is the buffer's. Writing moves the
+    ## buffer and the copy written to a new version, which leaves the other
+    ## copy behind.
+    data: Address
+    version, views: int
+
+  Storage = object
+    identity, bytes, version: int
+    host, device: Copy
+    writing: bool
+    place: int  ## Among the buffers on the device
+    closed: int ## When the last view of the device's copy closed
+
+  Buffer* = ref Storage
+    ## Memory that follows its views between the host and the device
+
+  Scratch* = object
+    ## Memory for the length of a scope
+    data*: Address
+    bytes: int
+    onDevice: bool
+
+  Block = object
+    data: Address
+    bytes: int
+
+  Engine = ref object
+    stats: DeviceMemory
+    spare: seq[Block] ## Freed blocks of the device, the oldest first
+    resident: seq[ptr Storage] ## Buffers with a copy on the device
+    identities, closings: int
+
+let engine = Engine(stats: DeviceMemory(limit: -1))
+
+proc allocateAligned(
+  p: ptr Address;
+  alignment, bytes: csize_t
+): cint {.importc: "posix_memalign", header: "<stdlib.h>".}
+proc freeAligned(p: Address) {.importc: "free", header: "<stdlib.h>".}
+
+proc newIdentity*(): int =
+  inc engine.identities
+  engine.identities
+
+# Device memory is slow to allocate and to free, and whole-field operations
+# need temporaries of a few sizes over and over. Freed blocks are handed out
+# again to requests of the same size. The driver gets them back when it runs
+# out, or when they exceed what the program has used at once.
+
+proc releaseSpare(e: Engine): bool =
+  ## Return the oldest spare block to the driver.
+  if e.spare.len == 0: return false
+  driverFree(e.spare[0].data)
+  e.stats.spare -= e.spare[0].bytes
+  e.spare.delete 0
+  true
+
+proc takeSpare(e: Engine; bytes: int): Address =
+  for i in countdown(e.spare.len - 1, 0):
+    if e.spare[i].bytes == bytes:
+      result = e.spare[i].data
+      e.spare.delete i
+      e.stats.spare -= bytes
+      inc e.stats.reused
+      return
+  result = nil
+
+proc freeDevice(p: Address; bytes: int) =
+  ## No device work that uses the block may be outstanding.
+  if p == nil: return
+  let e = engine
+  e.stats.used -= bytes
+  e.stats.spare += bytes
+  e.spare.add Block(data: p, bytes: bytes)
+  while e.stats.spare > e.stats.peak: discard releaseSpare(e)
+
+proc fill(
+  p: Address;
+  value: cint;
+  bytes: csize_t
+): Address {.importc: "memset", header: "<string.h>".}
+
+proc fillBytes*(p: Address; value, bytes: int) =
+  ## Set bytes on the host.
+  if bytes > 0: discard fill(p, cint(value), csize_t(bytes))
+
+proc copyBytes*(to, source: Address; bytes: int) =
+  ## Copy to, from or within the device.
+  if bytes == 0: return
+  startCopy(to, source, bytes)
+  finish(mainStream())
+
+proc `=destroy`(w: Started) = release(w.event)
+proc `=wasMoved`(w: var Started) = w.event = Event()
+
+proc started*(w: Work) =
+  ## Remember the device work that was started last.
+  record(w.event)
+  w.pending = true
+
+proc wait*(w: Work) =
+  if w.pending: wait(w.event)
+  w.pending = false
+
+# Bytes to keep on the device. Open views can take more.
+
+proc parseBytes(text: string): int =
+  ## A number, maybe in units of K, M or G
+  var i = 0
+  result = 0
+  while i < text.len and text[i] in {'0'..'9'}:
+    if result > high(int) div 1024: fail("invalid REMIX_DEVICE_MEMORY")
+    result = 10*result + ord(text[i]) - ord('0')
+    inc i
+  var unit = 1
+  if i > 0 and i == text.len - 1:
+    case text[i]
+    of 'k', 'K': unit = 1 shl 10
+    of 'm', 'M': unit = 1 shl 20
+    of 'g', 'G': unit = 1 shl 30
+    else: i = 0
+    inc i
+  if i == 0 or i < text.len or result > high(int) div unit:
+    fail("invalid REMIX_DEVICE_MEMORY")
+  result *= unit
+
+proc limit(e: Engine): int =
+  if e.stats.limit < 0:
+    e.stats.limit =
+      if not onGpu: 0
+      elif existsEnv("REMIX_DEVICE_MEMORY"):
+        parseBytes(getEnv("REMIX_DEVICE_MEMORY"))
+      else:
+        # Leave a tenth of the device to its driver and to MPI.
+        driverMemory() div 10 * 9 div activeJob().deviceRanks
+  e.stats.limit
 
 proc deviceMemory*(): DeviceMemory =
   ## Report what this rank has on its device.
-  DeviceMemory(
-    used: query(0),
-    spare: query(1),
-    peak: query(2),
-    limit: query(3),
-    sent: query(4),
-    fetched: query(5),
-    requests: query(6),
-    reused: query(7),
-    evictions: query(8)
+  discard limit(engine)
+  engine.stats
+
+proc overLimit(e: Engine; more = 0): bool =
+  e.stats.used + e.stats.spare + more > limit(e)
+
+# Buffers
+
+func current(b: Storage; onDevice: bool): bool =
+  (if onDevice: b.device.version else: b.host.version) == b.version
+
+func empty(b: Storage): bool =
+  ## Nothing has been written, or the contents were given up.
+  not current(b, false) and not current(b, true)
+
+proc leaveDevice(e: Engine; b: ptr Storage) =
+  if b.device.data == nil: return
+  let last = e.resident[e.resident.len - 1]
+  e.resident[b.place] = last
+  last.place = b.place
+  e.resident.shrink(e.resident.len - 1)
+  freeDevice(b.device.data, b.bytes)
+  b.device = Copy(data: nil, version: -1)
+
+proc allocateHost(b: ptr Storage) =
+  if allocateAligned(addr b.host.data, 64, csize_t(b.bytes)) != 0:
+    fail("host allocation failed")
+
+proc update(e: Engine; b: ptr Storage; onDevice: bool; work: nil Work) =
+  ## Bring one copy up to date with the other.
+  if b.bytes > 0:
+    if onDevice:
+      startCopy(b.device.data, b.host.data, b.bytes)
+      e.stats.sent += b.bytes
+    else:
+      startCopy(b.host.data, b.device.data, b.bytes)
+      e.stats.fetched += b.bytes
+    # A copy to the device can complete with an execution context.
+    if work != nil: started(work)
+    else: finish(mainStream())
+  if onDevice: b.device.version = b.version
+  else: b.host.version = b.version
+
+proc evict(e: Engine): bool =
+  ## Take the device's copy from the buffer that has been without views for
+  ## longest. A view lasts as long as its execution context, and a context
+  ## waits for its kernels, so no device work uses the copy. Moving a buffer
+  ## leaves its version alone: its halos stay valid, and ranks need not move
+  ## the same ones.
+  var oldest = -1
+  for i in 0..<e.resident.len:
+    if e.resident[i].device.views == 0 and
+        (oldest < 0 or e.resident[i].closed < e.resident[oldest].closed):
+      oldest = i
+  if oldest < 0: return false
+  let b = e.resident[oldest]
+  if current(b[], true) and not current(b[], false):
+    if b.host.data == nil: allocateHost(b)
+    update(e, b, false, nil)
+  leaveDevice(e, b)
+  inc e.stats.evictions
+  true
+
+proc reclaim(e: Engine): bool = releaseSpare(e) or evict(e)
+
+proc allocateDevice(bytes: int): Address =
+  let e = engine
+  inc e.stats.requests
+  while true:
+    result = takeSpare(e, bytes)
+    if result != nil: break
+    if overLimit(e, bytes) and reclaim(e): continue
+    result = driverAllocate(bytes)
+    if result != nil: break
+    if not reclaim(e):
+      fail("out of device memory: open views and halos use all of it")
+  e.stats.used += bytes
+  e.stats.peak = max(e.stats.peak, e.stats.used)
+
+proc `=destroy`(b: Storage) =
+  leaveDevice(engine, addr b)
+  freeAligned(b.host.data)
+proc `=wasMoved`(b: var Storage) =
+  b.host.data = nil
+  b.device.data = nil
+proc `=copy`(dst: var Storage; src: Storage) {.error.}
+proc `=dup`(b: Storage): Storage {.error.}
+
+proc newBuffer*(bytes: int): Buffer =
+  if bytes < 0: fail("invalid buffer size")
+  Buffer(
+    identity: newIdentity(), bytes: bytes,
+    host: Copy(data: nil, version: -1), device: Copy(data: nil, version: -1)
   )
+
+func identity*(b: Buffer): int = b.identity
+func bytes*(b: Buffer): int = b.bytes
+func version*(b: Buffer): int = b.version
+func ready*(b: Buffer): bool = not empty(b[])
+func onDevice*(b: Buffer): bool = current(b[], true)
+
+proc clear*(b: Buffer) =
+  ## Give up the contents.
+  if b.host.views > 0 or b.device.views > 0:
+    fail("changing parity with a live field view")
+  inc b.version
+
+proc address(b: var Storage): ptr Storage = addr b
+
+proc open*(
+  b: Buffer;
+  onDevice: bool;
+  mode: Mode;
+  work: nil Work = nil
+): Address =
+  ## Where the contents are until the buffer is closed. With `work`, its
+  ## owner waits for them to arrive.
+  if b.writing or
+      (mode != Reading and (b.host.views > 0 or b.device.views > 0)):
+    fail("conflicting field views")
+  if mode != Overwriting and empty(b[]):
+    fail("reading uninitialized field storage")
+
+  let e = engine
+  if onDevice:
+    if b.device.data == nil and b.bytes > 0:
+      # Its own eviction must not be what makes room.
+      inc b.device.views
+      b.device.data = allocateDevice(b.bytes)
+      dec b.device.views
+      b.place = e.resident.len
+      e.resident.add address(b[])
+  elif b.host.data == nil and b.bytes > 0: allocateHost(address(b[]))
+
+  if mode != Overwriting and not current(b[], onDevice):
+    update(e, address(b[]), onDevice, if onDevice: work else: nil)
+  if mode != Reading:
+    inc b.version
+    b.writing = true
+  if onDevice:
+    if mode != Reading: b.device.version = b.version
+    inc b.device.views
+    b.device.data
+  else:
+    if mode != Reading: b.host.version = b.version
+    inc b.host.views
+    b.host.data
+
+proc close*(b: Buffer; onDevice: bool; mode: Mode) =
+  ## All work that uses the opened copy must be complete.
+  if mode != Reading: b.writing = false
+  if onDevice:
+    let e = engine
+    dec b.device.views
+    inc e.closings
+    b.closed = e.closings
+    if b.device.views == 0:
+      while overLimit(e) and reclaim(e): discard
+  else: dec b.host.views
+
+proc newTable*[T](numbers: openArray[T]): Buffer =
+  ## A buffer with these plain values
+  result = newBuffer(numbers.len*sizeof(T))
+  let data = cast[ptr UncheckedArray[T]](open(result, false, Overwriting))
+  for i in 0..<numbers.len: data[i] = numbers[i]
+  close(result, false, Overwriting)
+
+# Temporary memory
+
+proc `=destroy`(s: Scratch) =
+  if s.onDevice: freeDevice(s.data, s.bytes)
+  else: freeAligned(s.data)
+proc `=wasMoved`(s: var Scratch) = s.data = nil
+proc `=copy`(dst: var Scratch; src: Scratch) {.error.}
+proc `=dup`(s: Scratch): Scratch {.error.}
+
+proc newScratch*(bytes: int; onDevice: bool): Scratch =
+  ## No bytes have the address nil.
+  result = Scratch(data: nil, bytes: bytes, onDevice: onDevice)
+  if bytes > 0:
+    if onDevice: result.data = allocateDevice(bytes)
+    elif allocateAligned(addr result.data, 64, csize_t(bytes)) != 0:
+      fail("halo buffer allocation failed")
+
+func at*(s: Scratch; offset: int): Address =
+  cast[Address](cast[uint](s.data) + uint(offset))

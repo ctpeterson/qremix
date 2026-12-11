@@ -30,21 +30,66 @@ SOFTWARE.
 ## The operation comes from Grid (https://github.com/paboyle/Grid). See
 ## ATTRIBUTION.md.
 
+import qremix/backend/memory
+import qremix/comms/communicator
+import qremix/field/partialsums
 import qremix/field/private/nativeaccess
 import expressions
-import qremix/comms/communicator
 
-proc sumSlices(
-  data: pointer;
-  sites: int,
-  components: int,
-  lanes: int;
-  device: bool,
-  integral: bool;
-  planes: int;
-  planeMap: pointer,
-  output: pointer
-) {.importc: "remix_sum_slices".}
+type
+  Planes = ref object
+    lattice, axis, parity: int
+    packed: bool
+    largest: int
+    members: Buffer ## See sumSites.
+
+  PlaneCache = ref object
+    known: seq[Planes] ## The oldest first
+
+# Those of the Euclidean time direction, or of every direction once.
+const KeptPlanes = 4
+
+let recent = PlaneCache(known: @[])
+
+proc planesOf(
+  l: Lattice[RemixLanes];
+  axis, parity: int;
+  packed: bool
+): Planes =
+  let g = l.geometry
+  for known in uncheckedBorrow(recent.known):
+    if known.lattice == g.identity and known.axis == axis and
+        known.parity == parity and known.packed == packed: return known
+
+  # A checkerboard cut along its halved dimension can put different numbers
+  # of members in adjacent planes. Count the actual parity's physical sites.
+  let
+    sites = l.localSites
+    planes = g.full[axis]
+  var
+    plane = newSeq[int32](sites)
+    map = newSeq[int32](planes + 1 + sites)
+    largest = 0
+  for slot in 0..<sites:
+    plane[slot] = int32(l.globalCoords(slot, parity)[axis] - g.origin[axis])
+    inc map[plane[slot] + 1]
+  for p in 0..<planes:
+    largest = max(largest, int(map[p+1]))
+    map[p+1] += map[p]
+  var cursor = newSeq[int32](planes)
+  for p in 0..<planes: cursor[p] = map[p]
+  for slot in 0..<sites:
+    let p = plane[slot]
+    map[planes + 1 + cursor[p]] =
+      int32(if packed: l.packedSlot(slot) else: slot)
+    inc cursor[p]
+
+  result = Planes(
+    lattice: g.identity, axis: axis, parity: parity, packed: packed,
+    largest: largest, members: newTable(map)
+  )
+  if recent.known.len == KeptPlanes: recent.known.delete 0
+  recent.known.add result
 
 proc sliceWide[T](
   f: Field[T];
@@ -54,52 +99,24 @@ proc sliceWide[T](
   let
     lattice = f.lattice
     g = lattice.geometry
-    sites = lattice.localSites
-    planes = g.full[axis]
-    origin = g.origin[axis]
+    planes = planesOf(lattice, axis, f.parity, f.fieldLayout == AoSoA)
 
   type Leaf = scalarType(T)
   const
     integral = Leaf is SomeInteger
     components = sizeof(T) div sizeof(float64)
 
-  # A checkerboard cut along its halved dimension can put different numbers
-  # of members in adjacent planes. Count the actual parity's physical sites.
-  require(sites < high(int) - planes, "slice map length overflows int")
-  var
-    map = newSeq[int64](planes + 1 + sites)
-    cursor = newSeq[int](planes)
-
-  for slot in 0..<sites:
-    let plane = lattice.globalCoords(slot, f.parity)[axis] - origin
-    inc map[plane+1]
-  for p in 0..<planes:
-    map[p+1] += map[p]
-    cursor[p] = int(map[p])
-  for slot in 0..<sites:
-    let
-      plane = lattice.globalCoords(slot, f.parity)[axis] - origin
-      order =
-        if f.fieldLayout == Lexicographic: slot else: lattice.packedSlot(slot)
-
-    map[planes + 1 + cursor[plane]] = int64(order)
-    inc cursor[plane]
-
   result = newSeq[T](g.globalDims[axis])
   atLocation(target):
-    let v = f.view(Read)
-
-    sumSlices(
-      viewBuffer(v),
-      sites,
-      components,
-      f.storageLanes,
-      isDeviceView(v),
-      integral,
-      planes,
-      addr map[0],
-      addr result[origin]
+    let
+      v = f.view(Read)
+      onDevice = isDeviceView(v)
+    sumSites(
+      sitesOf(f, v), lattice.localSites, components, integral, onDevice,
+      addr result[g.origin[axis]], g.full[axis], planes.largest,
+      open(planes.members, onDevice, Reading)
     )
+    close(planes.members, onDevice, Reading)
   when integral: globalSumBuffer(addr result[0], result.len*components, Leaf)
   else: globalSumBuffer(addr result[0], result.len*components, float64)
 

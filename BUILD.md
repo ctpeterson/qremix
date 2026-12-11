@@ -38,13 +38,12 @@ A program runs on the CPU unless you select another backend:
 ```sh
 nimony c -d:release -d:remixBackend=hip -d:remixArch=gfx1201 -o:my_solver my_solver.nim
 nimony c -d:release -d:remixBackend=cuda -d:remixArch=sm_80 -o:my_solver my_solver.nim
-nimony c -d:release -d:remixBackend=sycl -o:my_solver my_solver.nim
 ```
 
 | Option | Purpose |
 | --- | --- |
-| `-d:remixBackend=cpu\|hip\|cuda\|sycl` | Select the backend. The default is `cpu`. |
-| `-d:remixArch=NAME` | Select the GPU architecture. HIP defaults to `native` and SYCL to `generic`. |
+| `-d:remixBackend=cpu\|hip\|cuda` | Select the backend. The default is `cpu`. |
+| `-d:remixArch=NAME` | Select the GPU architecture. HIP defaults to `native`. |
 | `-d:release` | Optimize. Programs in this repository get it from `nimony.args`. |
 | `--passC:-march=x86-64-v3` | Select the host architecture for CPU kernels. |
 | `--cc:mpicc` | Compile C with the MPI wrapper, for a program that calls MPI itself. |
@@ -53,13 +52,13 @@ nimony c -d:release -d:remixBackend=sycl -o:my_solver my_solver.nim
 | `-d:remixNoFusion` | Evaluate field arithmetic eagerly, for comparison. |
 | `-f` | Rebuild everything. |
 
-The environment variables `MPICXX`, `HIPCC`, `CUDACXX` and `ACPP` select the MPI wrapper, hipcc, nvcc and AdaptiveCpp.
+The environment variables `MPICC`, `HIPCC` and `CUDACXX` select the MPI wrapper, hipcc and nvcc.
 
 Alternating between backends in one directory is safe, but recompiles the program each time. To avoid that, give each its own `--nimcache:DIR` and its own `-o:FILE`. Nimony does not relink an executable that is newer than its inputs, so two caches must not share one.
 
 ## How it works
 
-`src/qremix/backend/target.nim` defines these options. It also names `src/qremix/compiler/remixlink.nim` in a `bundle` pragma, so Nimony runs that program as the link step. The link driver extracts the GPU kernels from the compiled modules, compiles them with the native runtime, and hands the objects to Nimony's own linker. Run `nimony c -f` after editing `deviceclosure.nim`, which Nimony does not track.
+`src/qremix/backend/target.nim` defines these options. It also names `src/qremix/compiler/remixlink.nim` in a `bundle` pragma, so Nimony runs that program as the link step. For a GPU, the link driver extracts the kernels from the compiled modules, has hipcc or nvcc compile them into one device image, and embeds that image in the program. Nimony's own linker does the rest. Run `nimony c -f` after editing `deviceclosure.nim`, which Nimony does not track.
 
 ## Working on QrEmiX
 

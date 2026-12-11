@@ -28,16 +28,21 @@ SOFTWARE.
 ## runs on. A program begins with remix.init() and ends with remix.finalize(),
 ## both on the MPI main thread.
 
+import qremix/backend/device
 import qremix/backend/memory
 import qremix/backend/target
+import qremix/backend/threads
+import qremix/comms/job
+
+export DeviceMemory
 
 import std/syncio
 
 type
   Facts = object
     worldRank, worldSize, nodeRank, nodeSize: int
-    threads, device, deviceRanks, localTransport: int
-    deviceName: string
+    threads, device, deviceRanks: int
+    deviceName, localTransport: string
     gpuAwareMpi, checksCollectives: bool
 
   Remix* = ref object
@@ -47,35 +52,40 @@ type
 # Nimony lets procedures use a global only if it cannot be assigned.
 let remix* = Remix()
 
-proc openRuntime() {.importc: "qcomm_init".}
-proc closeRuntime() {.importc: "qcomm_finalize".}
-proc commsInfo(item: int): int {.importc: "qcomm_info".}
-proc hostThreads(): int {.importc: "remix_thread_count".}
-proc deviceIndex(): int {.importc: "remix_accelerator_index".}
-proc deviceLabel(): cstring {.importc: "remix_accelerator_name".}
+proc sharedBy(j: Job): int =
+  ## Ranks with this one's device. They divide its memory.
+  if not onGpu: return 1
+  var mine = default(array[32, char])
+  let bus = deviceBus()
+  for i in 0..<min(bus.len, mine.len): mine[i] = bus[i]
+  result = 0
+  for theirs in gathered(j.node, mine):
+    if theirs == mine: inc result
 
 proc init*(r: Remix) =
   ## Start MPI, unless the application has, and open this rank's device.
-  openRuntime()
+  let j = activeJob()
+  j.deviceRanks = sharedBy(j)
   r.facts = Facts(
-    worldRank: commsInfo(0),
-    worldSize: commsInfo(1),
-    nodeRank: commsInfo(2),
-    nodeSize: commsInfo(3),
-    deviceRanks: commsInfo(4),
-    gpuAwareMpi: commsInfo(5) != 0,
-    localTransport: commsInfo(6),
-    checksCollectives: commsInfo(7) != 0,
+    worldRank: j.rank,
+    worldSize: j.size,
+    nodeRank: j.nodeRank,
+    nodeSize: j.nodeSize,
+    deviceRanks: j.deviceRanks,
+    gpuAwareMpi: j.gpuAware,
+    localTransport:
+      if j.peering: "auto" elif j.sharing: "shared" else: "mpi",
+    checksCollectives: j.checking,
     threads: hostThreads(),
     device: deviceIndex(),
-    deviceName: fromCString(deviceLabel())
+    deviceName: deviceName()
   )
   r.ready = true
 
 proc finalize*(r: Remix) =
   ## End communication. MPI ends with it unless the application started MPI.
   ## What remix knows about the process can still be read.
-  closeRuntime()
+  finishJob()
 
 proc known(r: Remix): Facts =
   if not r.ready: panic("remix is used before remix.init()\n")
@@ -98,7 +108,7 @@ proc threads*(r: Remix): int =
   r.known.threads
 
 proc backend*(r: Remix): string =
-  ## Where Accelerator code runs: cpu, hip, cuda or sycl.
+  ## Where Accelerator code runs: cpu, hip or cuda.
   remixBackend
 
 proc arch*(r: Remix): string =
@@ -123,10 +133,7 @@ proc deviceMemory*(r: Remix): DeviceMemory =
 
 proc localTransport*(r: Remix): string =
   ## The REMIX_LOCAL_TRANSPORT in effect: auto, shared or mpi.
-  case r.known.localTransport
-  of 0: "mpi"
-  of 1: "shared"
-  else: "auto"
+  r.known.localTransport
 
 proc gpuAwareMpi*(r: Remix): bool =
   ## Whether every rank hands device buffers to MPI directly.

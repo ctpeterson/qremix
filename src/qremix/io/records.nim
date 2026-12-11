@@ -33,6 +33,7 @@ import qremix/io/sharedfile
 import qremix/io/sitetypes
 
 import std/strutils
+import std/times
 
 type
   FileFormat* = enum
@@ -122,10 +123,17 @@ func number*(s: string; start, width: int; bigEndian: bool): uint64 =
     let place = if bigEndian: i else: width - 1 - i
     result = (result shl 8) or uint64(ord(s[start + place]))
 
-proc utcDate(): cstring {.importc: "qcomm_date".}
-
 proc date*(): string =
   ## Now, in the form Thu Dec 10 23:09:47 2026 UTC.
-  fromCString(utcDate())
+  const
+    days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
+              "Oct", "Nov", "Dec"]
+  let t = now()
+  template two(n: untyped): string =
+    (if n < 10: "0" else: "") & $n
+  days[ord(t.weekday)] & " " & months[ord(t.month) - 1] & " " &
+    two(int(t.monthday)) & " " & two(int(t.hour)) & ":" &
+    two(int(t.minute)) & ":" & two(int(t.second)) & " " & $t.year & " UTC"
 
 func hex*(x: uint32): string = toHex(x).toLowerAscii

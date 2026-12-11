@@ -24,63 +24,55 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Coordinate-preserving transfers between full and checkerboard fields.
-## The layout computes the site ordinals. The same local gather/scatter used by
-## the halo exchange transfers complete sites in the selected execution context.
+## Coordinate-preserving transfers between full and checkerboard fields. The
+## layout tells which sites match, and the copies of the halo exchange move
+## them in the selected execution context.
 ##
 ## pickCheckerboard and setCheckerboard come from Grid
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
-import qremix/field/private/nativeaccess
 import qremix/backend/execution
+import qremix/comms/packets
+import qremix/field/private/nativeaccess
 import expressions
 
-proc bufferAlloc(
-  bytes: int;
-  device: bool
-): pointer {.importc: "qcomm_buffer_alloc".}
+type
+  KnownRoute = object
+    source, target, parity: int
+    route: SiteRoute
 
-proc bufferFree(
-  p: pointer;
-  bytes: int;
-  device: bool
-) {.importc: "qcomm_buffer_free".}
+  RouteCache = ref object
+    known: seq[KnownRoute] ## The oldest first
 
-proc bufferCopy(
-  dst: pointer,
-  src: pointer;
-  bytes: int;
-  gpuDst: bool,
-  gpuSrc: bool
-) {.importc: "qcomm_copy".}
+# Solvers go back and forth between both parities and the full lattice.
+const KeptRoutes = 4
 
-proc mapSites(
-  field: pointer,
-  wire: pointer,
-  indices: pointer;
-  count: int,
-  bytes: int,
-  leaf: int,
-  lanes: int;
-  device: bool,
-  gather: bool
-) {.importc: "qcomm_map".}
+let recent = RouteCache(known: @[])
 
-proc localCopy(
-  src: pointer,
-  dst: pointer,
-  fromIndices: pointer,
-  toIndices: pointer;
-  count: int,
-  bytes: int,
-  leaf: int,
-  lanes: int;
-  device: bool
-) {.importc: "qcomm_local".}
+proc maskRoute(a, b: Lattice[RemixLanes]; parity: int): SiteRoute =
+  ## Copy the sites of one parity between a lattice and its checkerboard.
+  for known in uncheckedBorrow(recent.known):
+    if known.source == a.geometry.identity and
+        known.target == b.geometry.identity and known.parity == parity:
+      return known.route
 
-func storageSlot[T](f: Field[T]; slot: int): int =
-  if f.fieldLayout == Lexicographic: slot
-  else: packedSlot(f.lattice, slot)
+  let
+    picking = a.geometry.checker < 0
+    half = if picking: b else: a
+  var
+    source = newSlots(a)
+    target = newSlots(b)
+  for i in 0..<half.localSites:
+    let x = half.globalCoords(i, parity)
+    add(source, if picking: a.localSlot(x) else: i)
+    add(target, if picking: i else: b.localSlot(x))
+
+  result = newLocalRoute(source, target)
+  if recent.known.len == KeptRoutes: recent.known.delete 0
+  recent.known.add KnownRoute(
+    source: a.geometry.identity, target: b.geometry.identity, parity: parity,
+    route: result
+  )
 
 proc transfer[T](
   dst: var Field[T];
@@ -88,58 +80,16 @@ proc transfer[T](
   target: Location
 ) {.untyped.} =
   let
-    a = src.lattice
-    b = dst.lattice
-    picking = a.geometry.checker < 0 and b.geometry.checker >= 0
-    inserting = a.geometry.checker >= 0 and b.geometry.checker < 0
-    shortGrid = if inserting: a else: b
-    fromTag = if inserting: src.parity else: dst.parity
-    n = shortGrid.localSites
-  var
-    toMap = newSeq[int](n)
-    fromMap = newSeq[int](n)
-
-  for i in 0..<n:
-    if picking or inserting:
-      let x = shortGrid.globalCoords(i, fromTag)
-      fromMap[i] = storageSlot(src, if picking: a.localSlot(x) else: i)
-      toMap[i] = storageSlot(dst, if inserting: b.localSlot(x) else: i)
-    else:
-      fromMap[i] = storageSlot(src, i)
-      toMap[i] = storageSlot(dst, i)
-
+    inserting = src.lattice.geometry.checker >= 0
+    parity = if inserting: src.parity else: dst.parity
+    route = maskRoute(src.lattice, dst.lattice, parity)
   atLocation(target):
-    let source = src.view(Read)
+    let input = src.view(Read)
     var output = fusionWrite(executionContext, dst, inserting)
-
-    let gpu = isDeviceView(source)
-    var
-      r = cast[pointer](addr fromMap[0])
-      w = cast[pointer](addr toMap[0])
-
-    if gpu:
-      r = bufferAlloc(n*sizeof(int), true)
-      w = bufferAlloc(n*sizeof(int), true)
-      bufferCopy(r, addr fromMap[0], n*sizeof(int), true, false)
-      bufferCopy(w, addr toMap[0], n*sizeof(int), true, false)
-
-    let
-      input = viewBuffer(source)
-      dest = viewBuffer(output)
-      leaf = componentBytes(src)
-
-    if src.storageLanes == dst.storageLanes:
-      localCopy(input, dest, r, w, n, sizeof(T), leaf, src.storageLanes, gpu)
-    else:
-      # Translate between scalar and interlaced storage through a site buffer.
-      let wire = bufferAlloc(n*sizeof(T), gpu)
-      mapSites(input, wire, r, n, sizeof(T), leaf, src.storageLanes, gpu, true)
-      mapSites(dest, wire, w, n, sizeof(T), leaf, dst.storageLanes, gpu, false)
-      bufferFree(wire, n*sizeof(T), gpu)
-
-    if gpu:
-      bufferFree(r, n*sizeof(int), true)
-      bufferFree(w, n*sizeof(int), true)
+    apply(
+      route, sitesOf(src, input), sitesOf(dst, output), shapeOf(src),
+      isDeviceView(input)
+    )
 
 proc pickAt[T](
   p: int;

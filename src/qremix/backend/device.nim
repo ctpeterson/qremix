@@ -1,0 +1,278 @@
+#[
+file: src/qremix/backend/device.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## The driver of the accelerator. Those for HIP and CUDA have the same
+## procedures under different prefixes. A build for the CPU has no driver.
+##
+## Device memory that ranks of a node see through IPC follows Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
+
+import qremix/backend/target
+import qremix/comms/job
+
+import std/envvars
+import std/tables
+
+type
+  Address* = unchecked pointer
+    ## Where something is in memory, or nil
+
+  Stream* = object
+    ## A queue of work on the device
+    handle: Address
+
+  Event* = object
+    ## A place in a stream, to wait for
+    handle: Address
+
+  MemoryName* {.bycopy.} = object
+    ## Device memory's name in other processes. The driver takes it by value.
+    data: array[8, uint64]
+
+  Device = ref object
+    open: bool
+    index: int
+    name, bus: string
+    main, side: Stream
+    ready: Event
+    idle: seq[Event]
+    program: Address
+    kernels: Table[uint, Address] ## By the addresses of their names
+
+const onGpu* = remixBackend != "cpu"
+  ## Whether the program is built for an accelerator
+
+let thisDevice = Device(index: -1, kernels: initTable[uint, Address]())
+
+proc exitProcess(code: cint) {.importc: "_exit", noreturn.}
+
+proc fail*(problem: string) {.noreturn.} =
+  ## Report a problem with memory or with a kernel, and end the program.
+  writeErr "remix execution: " & problem & "\n"
+  exitProcess(20)
+
+proc missing() {.noreturn.} = fail("a CPU executable has no device")
+
+proc check(status: cint)
+
+template foreign(prefix, header: static[string]; body: untyped)
+    {.plugin: "../compiler/foreign".}
+
+template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
+  foreign runtime, "":
+    proc GetErrorString(status: cint): cstring
+    proc GetDeviceCount(n: ptr cint)
+    proc SetDevice(index: cint)
+    proc DeviceGetPCIBusId(text: Address; length, index: cint)
+    proc MemGetInfo(available, total: ptr int)
+    proc Malloc(p: ptr Address; bytes: int)
+    proc Free(p: Address)
+    proc MemcpyAsync(to, source: Address; bytes: int; kind: cint; s: Address)
+    proc MemsetAsync(p: Address; value: cint; bytes: int; s: Address)
+    proc StreamCreateWithFlags(s: ptr Address; flags: cuint)
+    proc StreamSynchronize(s: Address)
+    proc StreamWaitEvent(s, e: Address; flags: cuint)
+    proc EventCreateWithFlags(e: ptr Address; flags: cuint)
+    proc EventRecord(e, s: Address)
+    proc EventSynchronize(e: Address)
+    proc EventDestroy(e: Address)
+    proc IpcGetMemHandle(name: ptr MemoryName; p: Address)
+    proc IpcOpenMemHandle(p: ptr Address; name: MemoryName; flags: cuint)
+    proc IpcCloseMemHandle(p: Address)
+  foreign modules, "":
+    proc DeviceGetName(text: Address; length, index: cint)
+    proc ModuleLoadData(m: ptr Address; image: Address)
+    proc ModuleGetFunction(f: ptr Address; m: Address; name: cstring)
+  foreign launcher, "":
+    proc LaunchKernel(
+      f: Address; groups, groupsY, groupsZ, size, sizeY, sizeZ, shared: cuint;
+      s: Address; arguments: ptr Address; extra: Address
+    )
+
+when remixBackend == "hip": declareDriver("hip", "hip", "hipModule")
+elif remixBackend == "cuda": declareDriver("cuda", "cu", "cu")
+else: declareDriver("", "", "")
+
+const
+  OutOfMemory = cint(2)
+  AnyDirection = cint(4)
+  NonBlocking = cuint(1)
+  NoTiming = cuint(2)
+  EnablePeers = cuint(1)
+  GroupSize = 256
+
+# The link driver embeds the program's kernels under this name.
+when onGpu:
+  let kernelImage {.importc: "remix_kernels".}: uint8
+
+proc check(status: cint) =
+  if status != 0: fail(fromCString(GetErrorString(status)))
+
+# Opening
+
+proc newStream(): Stream =
+  result = Stream()
+  StreamCreateWithFlags(addr result.handle, NonBlocking)
+
+proc newEvent(d: Device): Event =
+  if d.idle.len > 0: return d.idle.pop()
+  result = Event()
+  EventCreateWithFlags(addr result.handle, NoTiming)
+
+proc chosenIndex(count: int): int =
+  if count < 1: fail("no accelerator devices are visible")
+  if not existsEnv("REMIX_DEVICE"): return activeJob().nodeRank mod count
+  let text = getEnv("REMIX_DEVICE")
+  result = if text.len > 0: 0 else: count
+  for c in text:
+    if c in {'0'..'9'} and result < count:
+      result = 10*result + ord(c) - ord('0')
+    else: result = count
+  if result >= count: fail("invalid REMIX_DEVICE")
+
+proc open(d: Device) =
+  var
+    count = cint(0)
+    text = default(array[256, char])
+  let size = cint(sizeof(text))
+  d.open = true
+  GetDeviceCount(addr count)
+  d.index = chosenIndex(int(count))
+  SetDevice(cint(d.index))
+  DeviceGetName(addr text, size, cint(d.index))
+  d.name = fromCString(cast[cstring](addr text))
+  DeviceGetPCIBusId(addr text, size, cint(d.index))
+  d.bus = fromCString(cast[cstring](addr text))
+  d.main = newStream()
+  d.side = newStream()
+  d.ready = newEvent(d)
+
+proc opened(): Device =
+  result = thisDevice
+  if onGpu and not result.open: open(result)
+
+proc deviceIndex*(): int =
+  ## This rank's device among those that it can see, or -1 without any
+  opened().index
+
+proc deviceName*(): string = opened().name
+
+proc deviceBus*(): string =
+  ## Ranks of a node with the same text share a device. The index does not
+  ## tell, as a launcher can show each rank a different device.
+  opened().bus
+
+# Memory
+
+proc driverMemory*(): int =
+  ## The size of the device
+  var available = 0
+  result = 0
+  discard opened()
+  MemGetInfo(addr available, addr result)
+
+proc driverAllocate*(bytes: int): Address =
+  ## Memory on the device, or nil when none is left
+  result = nil
+  discard opened()
+  let status = MallocStatus(addr result, bytes)
+  if status == OutOfMemory: return nil
+  check status
+
+proc driverFree*(p: Address) = Free(p)
+
+proc startCopy*(to, source: Address; bytes: int) =
+  ## Copy to, from or within the device, in the main stream.
+  MemcpyAsync(to, source, bytes, AnyDirection, opened().main.handle)
+
+proc startFill*(p: Address; value, bytes: int) =
+  MemsetAsync(p, cint(value), bytes, opened().main.handle)
+
+proc exportMemory*(p: Address; name: var MemoryName): bool =
+  ## Whether other processes can open this allocation
+  IpcGetMemHandleStatus(addr name, p) == 0
+
+proc importMemory*(name: MemoryName): Address =
+  ## Another process's memory, or nil when this device cannot reach it
+  result = nil
+  if IpcOpenMemHandleStatus(addr result, name, EnablePeers) != 0: result = nil
+
+proc releaseMemory*(p: Address) = IpcCloseMemHandle(p)
+
+# Streams
+
+proc mainStream*(): Stream = opened().main
+
+proc sideStream*(): Stream =
+  ## A stream for work that overlaps the main one. It starts after what is in
+  ## the main stream now.
+  let d = opened()
+  EventRecord(d.ready.handle, d.main.handle)
+  StreamWaitEvent(d.side.handle, d.ready.handle, 0)
+  d.side
+
+proc finish*(s: Stream) = StreamSynchronize(s.handle)
+
+proc record*(e: var Event) =
+  ## Let the event stand for all work in the main stream so far.
+  let d = opened()
+  if e.handle == nil: e = newEvent(d)
+  EventRecord(e.handle, d.main.handle)
+
+proc wait*(e: Event) = EventSynchronize(e.handle)
+
+proc release*(e: Event) =
+  ## Keep the event for another use.
+  if e.handle != nil: opened().idle.add e
+
+# Kernels
+
+proc kernel(d: Device; name: cstring): Address =
+  let key = cast[uint](name)
+  result = d.kernels.getOrDefault(key, nil)
+  if result == nil:
+    when onGpu:
+      if d.program == nil: ModuleLoadData(addr d.program, addr kernelImage)
+    var entry = "K_" & fromCString(name)
+    ModuleGetFunction(addr result, d.program, entry.toCString)
+    d.kernels[key] = result
+
+proc launchKernel*(
+  s: Stream;
+  name: cstring;
+  env: Address;
+  count: int
+) =
+  ## Start a kernel for every index below the count. It gets a copy of its
+  ## captures.
+  var
+    n = count
+    arguments = [env, cast[Address](addr n)]
+  LaunchKernel(
+    kernel(opened(), name),
+    cuint((n + GroupSize - 1) div GroupSize), 1, 1, cuint(GroupSize), 1, 1, 0,
+    s.handle, addr arguments[0], nil
+  )

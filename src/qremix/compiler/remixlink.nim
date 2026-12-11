@@ -29,8 +29,8 @@ SOFTWARE.
 ##
 ##   remixlink <manifest> <executable>
 ##
-## It extracts the device kernels, compiles them with the native runtime for
-## the chosen target, and passes everything to Nimony's own linker.
+## It compiles the program's device kernels with the compiler of the GPU, puts
+## the result into an object, and passes everything to Nimony's own linker.
 
 import deviceclosure
 import nifbuilder
@@ -41,7 +41,6 @@ import std/hashes
 import std/os
 import std/osproc
 import std/strutils
-import std/times
 
 const nimonyBin {.strdefine.} = ""
 
@@ -52,10 +51,8 @@ type
   Program = object
     apptype, linker, output: string
     objects: seq[LinkFile]
-    sources: seq[string] ## native sources and headers of the runtime
     flags: seq[string]
     backend, arch: string
-    checkDiscard: bool
 
 proc fail(message: string) {.noreturn.} = quit "remixlink: " & message
 
@@ -88,10 +85,7 @@ proc readFile(p: var Program; c: var Cursor; tags: TagPool; pool: Pool) =
       elif c.kind == TagLit and tags.tagName(c.cursorTagId) == "flags":
         file.flags = strings(c, pool)
       else: skip c
-  if kind == "obj":
-    if file.path.splitFile.ext in [".cpp", ".hpp", ".h", ".inc"]:
-      p.sources.add file.path
-    else: p.objects.add file
+  if kind == "obj": p.objects.add file
 
 proc readManifest(path: string): Program =
   result = Program(backend: "cpu")
@@ -115,7 +109,6 @@ proc readManifest(path: string): Program =
             result.backend = flag.split(':', 1)[1]
           elif flag.startsWith("--remixArch:"):
             result.arch = flag.split(':', 1)[1]
-          elif flag == "--remixCheckDiscard": result.checkDiscard = true
           else: result.flags.add flag
       else: skip c
 
@@ -142,105 +135,105 @@ proc link(p: Program; manifest: string) =
   b.close()
   run quoteShell(nimonyBin / "niflink"), manifest, p.output
 
-proc mpiFlags(kind: string): seq[string] =
-  ## Flags an MPI wrapper adds when it compiles or links C++.
-  # Warnings go to the standard error stream. They are not flags.
-  let
-    wrapper = getEnv("MPICXX", "mpicxx")
-    options = {poEvalCommand, poUsePath}
-    openmpi = execCmdEx(wrapper & " --showme:" & kind & " 2>/dev/null", options)
+proc entryPoints(kernels: seq[string]): string =
+  ## C++ that runs each kernel once for every thread of the device.
+  result = """
+#include <cfloat>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#ifdef __CUDACC__
+#define __builtin_trap __trap
+#else
+#include <hip/hip_runtime.h>
+#endif
 
-  if openmpi.exitCode == 0: return parseCmdLine(openmpi.output.strip)
+#undef _GNU_SOURCE
+namespace program {
+#ifdef __clang__
+#pragma clang force_cuda_host_device begin
+#endif
+#include "device.cpp"
+#ifdef __clang__
+#pragma clang force_cuda_host_device end
+#endif
+}
 
-  let mpich = execCmdEx(wrapper & " -show 2>/dev/null", options)
-  if mpich.exitCode != 0: fail "cannot run " & wrapper
-  parseCmdLine(mpich.output.strip)[1..^1]
-
-proc dispatcher(kernels: seq[string]; backend: string): string =
-  ## C++ that starts the kernel named at run time.
-  var o: seq[string] = @[]
-
+template<class Kernel> struct Captures;
+template<class T> struct Captures<void(*)(T*, int64_t)> { using type = T; };
+"""
   for name in kernels:
-    o.add "using Cap_$1=Capture<decltype(&$1)>::type;" % name
-    o.add "static_assert(std::is_trivially_copyable<Cap_$1>::value," % name
-    o.add "  \"kernel capture must be POD\");"
-    if backend in ["hip", "cuda"]:
-      o.add "__global__ void K_$1(Cap_$1 cap, int64_t n) {" % name
-      o.add " int64_t i=int64_t(blockIdx.x)*blockDim.x+threadIdx.x;"
-      o.add " if(i<n) $1(&cap,i); }" % name
-  o.add "static void dispatch(Context& c, const char* name, void* env,"
-  o.add "                     size_t bytes, int64_t n) {"
-  for name in kernels:
-    o.add "if(std::strcmp(name,\"$1\")==0) {" % name
-    o.add "if(bytes!=sizeof(Cap_$1))" % name
-    o.add "  fail(\"kernel capture ABI mismatch\");"
-    o.add "Cap_$1 cap; std::memcpy(&cap,env,bytes);" % name
-    if backend == "sycl":
-      o.add "c.event=runtime().queue.parallel_for(sycl::range<1>(n),"
-      o.add "  [=](sycl::id<1> j){ auto local=cap; $1(&local,int64_t(j[0]));" %
-        name
-      o.add "  });"
-    else:
-      o.add "K_$1<<<(n+255)/256,256,0,runtime().stream>>>(cap,n);" % name
-      o.add "check($1GetLastError());" % backend
-      o.add "check($1EventRecord(c.event,runtime().stream));" % backend
-    o.add "return; }"
-  o.add "fail(\"unknown accelerator kernel\"); }"
-  o.join("\n") & "\n"
+    result.add """
+
+extern "C" __global__ void K_$1(
+    Captures<decltype(&program::$1)>::type captures, int64_t count) {
+  const int64_t index = int64_t(blockIdx.x)*blockDim.x + threadIdx.x;
+  if (index < count) program::$1(&captures, index);
+}
+""" % name
 
 proc compiler(p: Program): string =
   case p.backend
-  of "cpu": getEnv("MPICXX", "mpicxx")
   of "hip": getEnv("HIPCC", "hipcc")
-  of "sycl": getEnv("ACPP", "acpp")
   of "cuda":
     let nvcc = findExe("nvcc")
     getEnv("CUDACXX", if nvcc.len > 0: nvcc else: "/usr/local/cuda/bin/nvcc")
   else: fail "unknown backend " & p.backend
 
-proc targetFlags(p: Program): seq[string] =
-  case p.backend
-  of "hip":
-    @["-fopenmp", "-Wno-macro-redefined",
-      "--offload-arch=" & (if p.arch.len > 0: p.arch else: "native")]
-  of "sycl":
-    @["-fopenmp", "-Wno-macro-redefined",
-      "--acpp-targets=" & (if p.arch.len > 0: p.arch else: "generic")]
-  of "cuda":
-    @["-Xcompiler=-fopenmp", "--expt-relaxed-constexpr",
-      "--diag-suppress=177"] &
-      (if p.arch.len > 0: @["-arch=" & p.arch] else: @[])
-  else: @["-fopenmp"]
+proc compilerFlags(p: Program): seq[string] =
+  result = @["-O3", "-std=c++17"]
+  if p.backend == "hip":
+    let arch = if p.arch.len > 0: p.arch else: "native"
+    result.add ["--genco", "--offload-arch=" & arch, "-x", "hip"]
+  else:
+    result.add ["-fatbin", "--expt-relaxed-constexpr", "--diag-suppress=177",
+                "-x", "cu"]
+    if p.arch.len > 0: result.add "-arch=" & p.arch
 
-proc newest(paths: seq[string]): Time =
-  result = getLastModificationTime(paths[0])
-  for path in paths: result = max(result, getLastModificationTime(path))
+proc driverFlags(p: Program): seq[string] =
+  ## Link the driver of the GPU.
+  let (root, folder, libraries) =
+    if p.backend == "hip":
+      let found = execCmdEx("hipconfig --rocmpath 2>/dev/null")
+      (getEnv("ROCM_PATH",
+              if found.exitCode == 0: found.output.strip else: "/opt/rocm"),
+       "lib", @["-lamdhip64"])
+    else:
+      (getEnv("CUDA_HOME", p.compiler.parentDir.parentDir), "lib64",
+       @["-lcudart", "-lcuda"])
+  let path = root / folder
+  if dirExists(path): @["-L" & path, "-Wl,-rpath," & path] & libraries
+  else: libraries
 
-proc compileNative(
-  p: var Program;
-  name, command: string;
-  flags: seq[string];
-  shared: string;
-  work: string
-) =
-  ## Compile one native source. The object of a source which does not depend on
-  ## the program is kept in `shared` for the next program.
-  var source = ""
-
-  for path in p.sources:
-    if path.extractFilename == name: source = path
-  if source.len == 0: fail "the manifest lacks " & name
-
+proc addKernels(p: var Program; kernels: seq[string]; work: string) =
+  ## Compile the kernels in device.cpp. Programs change more often than their
+  ## kernels do.
   let
-    args = flags & @["-c", source]
-    key = toHex(hash(command & "\0" & args.join("\0")))
-    reuse = shared.len > 0
-    obj = (if reuse: shared else: work) / name.changeFileExt(key & ".o")
+    source = work / "kernels.cpp"
+    text = entryPoints(kernels)
+    args = p.compilerFlags & @[source]
+    inputs = [p.compiler, args.join("\0"), text, readFile(work/"device.cpp")]
+    key = toHex(hash(inputs.join("\0")))
+    image = work / "kernels-" & key
+    assembly = work / "kernels.s"
+    obj = image & ".o"
 
-  if not reuse or not fileExists(obj) or
-      getLastModificationTime(obj) <= newest(p.sources):
-    run command, args & @["-o", obj]
+  if not fileExists(obj):
+    for old in walkFiles(work / "kernels-*"): removeFile old
+    writeFile source, text
+    run p.compiler, args & @["-o", image]
+    writeFile assembly, """
+  .section .rodata
+  .balign 4096
+  .globl remix_kernels
+remix_kernels:
+  .incbin "$1"
+  .section .note.GNU-stack,"",@progbits
+""" % image
+    run p.linker, "-c", assembly, "-o", obj
   p.objects.add LinkFile(path: obj)
+  p.flags.add p.driverFlags
 
 proc main() =
   if paramCount() != 2: fail "usage: remixlink <manifest> <executable>"
@@ -262,37 +255,13 @@ proc main() =
       main = manifest.replace(".linkmanifest.nif", ".c.nif")
       device = work / "device.c.nif"
       kernels = writeDeviceClosure(main, device, objects, p.backend == "cuda")
-      onHost = p.backend == "cpu"
-      shared = manifest.parentDir.parentDir / "remix"
-      mpicxx = getEnv("MPICXX", "mpicxx")
-      flags = @["-O3", "-std=c++17"]
 
-    createDir(shared)
-    if not onHost:
+    p.linker = getEnv("MPICC", "mpicc")
+    p.flags.add ["-lm", "-ldl"]
+    if p.backend != "cpu":
       run quoteShell(nimonyBin / "lengc"), "cpp", "--compileOnly",
         "--nimcache:" & work, device
-
-    # Host kernels are ordinary procedures of the program.
-    let generated = if onHost: shared else: work
-    let launchers = dispatcher(if onHost: @[] else: kernels, p.backend)
-    let path = generated / "launchers.inc"
-    if not fileExists(path) or readFile(path) != launchers:
-      writeFile(path, launchers)
-
-    var native = flags & targetFlags(p) & mpiFlags("compile") &
-      @["-DEX_" & p.backend.toUpperAscii, "-I" & generated]
-    for source in p.sources:
-      if source.extractFilename == "runtime.cpp":
-        native.add "-I" & source.parentDir
-    if p.checkDiscard: native.add "-DREMIX_CHECK_DISCARD"
-    if p.backend == "cuda": native.add ["-x", "cu"]
-
-    p.compileNative("comms_runtime.cpp", mpicxx, flags, shared, work)
-    p.compileNative(
-      "runtime.cpp", p.compiler, native, (if onHost: shared else: ""), work
-    )
-    p.linker = p.compiler
-    p.flags = targetFlags(p) & p.flags & mpiFlags("link")
+      p.addKernels(kernels, work)
   link(p, work / "link.nif")
 
 main()

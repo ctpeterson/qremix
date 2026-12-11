@@ -27,7 +27,17 @@ SOFTWARE.
 ## Internal entry point for completed native operations on a checked view.
 
 import qremix/backend/execution
+import qremix/backend/sitemoves
 import accesskey
+
+export sitemoves
 
 proc viewBuffer*[T, M](v: FieldView[T, M]): pointer {.untyped.} =
   nativeViewBuffer(v, NativeAccessKey())
+
+proc sitesOf*[T, M](f: Field[T]; v: FieldView[T, M]): SitePlaces {.untyped.} =
+  ## Where the sites of a field's view are
+  places(viewBuffer(v), f.fieldLayout == AoSoA)
+
+proc shapeOf*[T](f: Field[T]): SiteShape {.untyped.} =
+  SiteShape(bytes: sizeof(T), leaf: componentBytes(f))

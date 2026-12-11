@@ -443,9 +443,7 @@ proc lower(
   o.closeTree()
 
   f.libraryCall(o, "beginCapture", n)
-  f.libraryCall(o, "contextAddress", n)
   o.addSymUse context, n.info
-  o.closeTree()
   o.closeTree()
 
   o.beginVar "exCaptures"
@@ -561,14 +559,9 @@ proc lower(
   o.closeTree()
 
   f.libraryCall(o, "launch", n)
-  f.libraryCall(o, "contextAddress", n)
   o.addSymUse context, n.info
-  o.closeTree()
   o.addStrLit key
   o.beginCall "addr"
-  o.addIdent "exCaptures"
-  o.closeTree()
-  o.beginCall "sizeof"
   o.addIdent "exCaptures"
   o.closeTree()
   o.addIdent "exCount"

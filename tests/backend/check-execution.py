@@ -33,7 +33,7 @@ import tempfile
 
 fixtures=Path(__file__).resolve().parent/'fixtures'
 p=argparse.ArgumentParser(description=__doc__)
-p.add_argument('--backend',choices=['cpu','hip','cuda','sycl'],default='cpu')
+p.add_argument('--backend',choices=['cpu','hip','cuda'],default='cpu')
 args=p.parse_args()
 # Open MPI takes noticeable time to scan PCI devices for these short runs.
 env={**os.environ,'OMP_NUM_THREADS':'2'}

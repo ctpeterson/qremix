@@ -40,7 +40,7 @@ proc baseAt[T, M; L: static[int]](
       n.lane >= 0 and n.lane < L and n.slot >= 0 and n.slot < v.count,
     "invalid scalar-site token"
   )
-  viewData(v.lease.handle, true)
+  hostData(v.lease)
 
 proc baseAt[T, M; L: static[int]](
   v: FieldView[T, M];
@@ -51,7 +51,7 @@ proc baseAt[T, M; L: static[int]](
       v.order == AoSoA,
     "invalid packed-site token"
   )
-  viewData(v.lease.handle, true)
+  hostData(v.lease)
 
 func baseAt[T, M, I](v: KernelView[T, M]; n: I): pointer = v.data
 
@@ -73,11 +73,11 @@ proc address[T, M](v: FieldView[T, M]): HostAddress =
 func address[T, M](v: KernelView[T, M]): KernelAddress =
   KernelAddress(base: v.data, shadow: v.shadow)
 
-proc base(a: HostAddress): pointer = viewData(a.lease.handle, true)
+proc base(a: HostAddress): pointer = hostData(a.lease)
 
 func base(a: KernelAddress): pointer = a.base
 
-proc shadow(a: HostAddress): pointer = viewShadow(a.lease.handle)
+proc shadow(a: HostAddress): pointer = coverageMap(a.lease)
 
 func shadow(a: KernelAddress): pointer = a.shadow
 
@@ -206,12 +206,6 @@ proc putPacked[T, M, V, X; L: static[int]](
     for lane in 0..<L: putLane(p[n.outer], lane, item)
   else:
     p[n.outer] = item
-
-func componentIndex(
-  i: int,
-  high: int
-): int {.importc: "remix_nimIcheckB",
-         header: "${path}/../backend/remix_device_bounds.hpp".}
 
 proc element[T, A, U](
   v: SiteCell[T, A];

@@ -31,19 +31,10 @@ SOFTWARE.
 ## The names sum, norm2 and innerProduct follow Grid
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
+import qremix/comms/communicator
+import qremix/field/partialsums
 import qremix/field/private/nativeaccess
 import expressions
-import qremix/comms/communicator
-
-proc sumComponents(
-  data: pointer;
-  sites: int,
-  components: int,
-  lanes: int;
-  device: bool,
-  integral: bool;
-  output: pointer
-) {.importc: "remix_sum_components".}
 
 proc sumWide[T](f: Field[T]; target: Location): T {.untyped.} =
   type Leaf = scalarType(T)
@@ -54,15 +45,9 @@ proc sumWide[T](f: Field[T]; target: Location): T {.untyped.} =
   result = default(T)
   atLocation(target):
     let v = f.view(Read)
-
-    sumComponents(
-      viewBuffer(v),
-      f.lattice.localSites,
-      components,
-      f.storageLanes,
-      isDeviceView(v),
-      integral,
-      addr result
+    sumSites(
+      sitesOf(f, v), f.lattice.localSites, components, integral,
+      isDeviceView(v), addr result
     )
   when integral: globalSumBuffer(addr result, components, Leaf)
   else: globalSumBuffer(addr result, components, float64)

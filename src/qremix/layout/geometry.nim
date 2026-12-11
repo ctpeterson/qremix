@@ -32,6 +32,7 @@ SOFTWARE.
 ## site holds one site of every virtual node. Checkerboarding by a mask and a
 ## halved dimension is also Grid's. See ATTRIBUTION.md.
 
+import qremix/backend/bounds
 import qremix/comms/communicator
 
 import std/atomics
@@ -73,13 +74,6 @@ type
 
   LaneIndex*[L: static[int]] = object
     outer*, lane*, slot*, identity*: int
-
-# The host and outlined device versions both use the backend's index guard.
-func componentIndex(
-  i: int,
-  upper: int
-): int {.importc: "remix_nimIcheckB",
-         header: "${path}/../backend/remix_device_bounds.hpp".}
 
 var lastIdentity: int
 
@@ -387,6 +381,63 @@ func localSlot*[L: static[int]](l: Lattice[L]; coords: Coordinates): int =
     if d == g.checker: x = x div 2
     result += x*stride
     stride *= g.reduced[d]*g.simd[d]
+
+proc shiftedSites*(
+  l: Lattice[RemixLanes];
+  delta: Coordinates;
+  parity: int;
+  owners, slots: var seq[int32]
+) =
+  ## For every site of this rank, find the one that is displaced from it: the
+  ## rank that owns it, and its slot there.
+  let g = l.geometry
+
+  # Each coordinate contributes to both on its own.
+  var
+    owner = default(array[MaxDimensions, seq[int32]])
+    slot = default(array[MaxDimensions, seq[int32]])
+    weight = 1
+    stride = 1
+  for e in 1..g.rank:
+    let d = g.rank - e
+    for x in 0..<g.full[d]:
+      let y = periodicShift(g.origin[d] + x, delta[d], g.globalDims[d])
+      owner[d].add int32(y div g.full[d]*weight)
+    weight *= g.rankGrid[d]
+  for d in 0..<g.rank:
+    for x in 0..<g.full[d]:
+      let
+        y = periodicShift(g.origin[d] + x, delta[d], g.globalDims[d])
+        z = y mod g.full[d]
+      slot[d].add int32((if d == g.checker: z div 2 else: z)*stride)
+    stride *= g.reduced[d]*g.simd[d]
+
+  let n = l.localSites
+  owners = newSeq[int32](n)
+  slots = newSeq[int32](n)
+  var x = default(Coordinates) # of the slot
+  for i in 0..<n:
+    var
+      rank = 0'i32
+      there = 0'i32
+      odd = parity
+    if g.checker >= 0:
+      for d in 0..<g.rank:
+        let y = g.origin[d] + (if d == g.checker: 2*x[d] else: x[d])
+        odd = odd xor (g.mask[d] and y and 1)
+    for d in 0..<g.rank:
+      let y = if d == g.checker: 2*x[d] + odd else: x[d]
+      rank += owner[d][y]
+      there += slot[d][y]
+    owners[i] = rank
+    slots[i] = there
+
+    var d = 0
+    while d < g.rank:
+      inc x[d]
+      if x[d] < g.reduced[d]*g.simd[d]: break
+      x[d] = 0
+      inc d
 
 func globalCoords*[L: static[int]](
   l: Lattice[L];

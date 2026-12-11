@@ -97,7 +97,7 @@ proc useNimony() =
   if not fileExists(root / "bin" / "nimony"): quit "No Nimony in " & root
   putEnv("PATH", root / "bin" & ":" & getEnv("PATH"))
 
-task test, "Run the API tests (BACKEND=cpu|hip|cuda|sycl, RANKS=2)":
+task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
   exec "python3 tests/check-source.py"
   useNimony()
   putEnv("OMP_NUM_THREADS", getEnv("OMP_NUM_THREADS", "2"))

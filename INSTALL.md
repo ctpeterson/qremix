@@ -2,7 +2,7 @@
 
 # Installation
 
-QrEmiX needs Nim 2.2.12 or later, Git, an MPI C/C++ toolchain and a C++ compiler with OpenMP support. A GPU build also needs that GPU's compiler: hipcc, nvcc or AdaptiveCpp. The tests use Python 3.
+QrEmiX needs Nim 2.2.12 or later, Git, an MPI installation and a C compiler with OpenMP support. A GPU build also needs that GPU's compiler, hipcc or nvcc. The tests use Python 3.
 
 Build the Nimony compiler once, from the QrEmiX source directory:
 
@@ -27,6 +27,6 @@ sudo update-alternatives --set mpi /usr/bin/mpicc.mpich
 sudo update-alternatives --set mpirun /usr/bin/mpirun.openmpi
 ```
 
-If `mpicc` and `mpicxx` already select MPICH and `mpiexec.openmpi` is installed, you can select the launcher for QrEmiX alone with `export MPIEXEC=mpiexec.openmpi`. Use `mpiexec.openmpi` explicitly when launching binaries directly. Run `nimble transport` to verify that two and four ranks exchange data.
+If `mpicc` already selects MPICH and `mpiexec.openmpi` is installed, you can select the launcher for QrEmiX alone with `export MPIEXEC=mpiexec.openmpi`. Use `mpiexec.openmpi` explicitly when launching binaries directly. Run `nimble transport` to verify that two and four ranks exchange data.
 
 Next: [building programs](BUILD.md).

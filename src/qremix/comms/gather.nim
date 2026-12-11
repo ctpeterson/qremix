@@ -31,6 +31,8 @@ SOFTWARE.
 ## Each destination has at most one writer. Sources can be used repeatedly.
 
 import qremix/backend/execution
+import qremix/comms/job
+import qremix/comms/packets
 import qremix/field/private/nativeaccess
 import qremix/field/expressions
 
@@ -39,30 +41,10 @@ type
     local*: LaneIndex[RemixLanes]
     remote*: Coordinates
 
-  MapStorage = object
-    handle: pointer
+  CoordinatePlan* = ref object
+    route: SiteRoute
     source, destination: Lattice[RemixLanes]
     sourceParity, destinationParity: int
-
-  CoordinatePlan* = ref MapStorage
-
-proc makeMap(
-  localSize, remoteSize, rows: int;
-  local, owners, remote, packedLocal, packedRemote: ptr int;
-  signature: uint64;
-  scatter: int
-): pointer {.importc: "qcomm_make_map".}
-
-proc fullMap(p: pointer): bool {.importc: "qcomm_map_full".}
-proc freeMap(p: pointer) {.importc: "qcomm_free_plan".}
-
-proc applyMap(
-  handle, input, output: pointer;
-  width, leaf, srcLanes, dstLanes, srcOrder, dstOrder, gpu: int
-) {.importc: "qcomm_apply_map".}
-
-proc `=destroy`(m: MapStorage) = freeMap(m.handle)
-proc `=wasMoved`(m: var MapStorage) = m.handle = nil
 
 proc buildPlan(
   source, destination: Lattice[RemixLanes];
@@ -83,20 +65,20 @@ proc buildPlan(
     else:
       require(pair[1] == Even or pair[1] == Odd, "select checkerboard parity")
     for part in [pair[1], g.rank, g.checker]:
-      signature = (signature xor cast[uint64](part))*1099511628211'u64
+      signature = (signature xor agreed(part))*1099511628211'u64
     for d in 0..<g.rank:
       for part in [g.globalDims[d], g.rankGrid[d], g.simd[d], g.mask[d]]:
-        signature = (signature xor cast[uint64](part))*1099511628211'u64
+        signature = (signature xor agreed(part))*1099511628211'u64
 
-  # Reserve one element even for an empty local list. A rank without local
-  # requests can still send data requested by other participants.
+  agree(
+    activeJob(), if scatter: MakingScatter else: MakingGather,
+    agreed(local.localSites), agreed(remote.localSites), signature, true
+  )
+
   var
-    localSlots = newSeq[int](max(1, sites.len))
-    owners = newSeq[int](max(1, sites.len))
-    remoteSlots = newSeq[int](max(1, sites.len))
-    packedLocal = newSeq[int](local.localSites)
-    packedRemote = newSeq[int](remote.localSites)
-
+    localSlots: seq[int32] = @[]
+    owners: seq[int32] = @[]
+    remoteSlots: seq[int32] = @[]
   for i in 0..<sites.len:
     let entry = sites[i]
     require(entry.local.identity == local.geometry.identity,
@@ -106,19 +88,13 @@ proc buildPlan(
     if remote.geometry.checker >= 0:
       require(remote.siteParity(entry.remote) == remoteParity,
               "remote coordinate has the wrong checkerboard parity")
-    localSlots[i] = entry.local.slot
-    owners[i] = remote.ownerRank(entry.remote)
-    remoteSlots[i] = remote.localSlot(entry.remote)
-  for i in 0..<packedLocal.len: packedLocal[i] = local.packedSlot(i)
-  for i in 0..<packedRemote.len: packedRemote[i] = remote.packedSlot(i)
+    localSlots.add int32(entry.local.slot)
+    owners.add int32(remote.ownerRank(entry.remote))
+    remoteSlots.add int32(remote.localSlot(entry.remote))
 
-  let handle = makeMap(
-    local.localSites, remote.localSites, sites.len,
-    addr localSlots[0], addr owners[0], addr remoteSlots[0],
-    addr packedLocal[0], addr packedRemote[0], signature, ord(scatter)
-  )
   CoordinatePlan(
-    handle: handle, source: source, destination: destination,
+    route: newRoute(local, remote, localSlots, owners, remoteSlots, scatter),
+    source: source, destination: destination,
     sourceParity: sourceParity, destinationParity: destinationParity
   )
 
@@ -148,12 +124,10 @@ proc transferViews[T](
 ) {.untyped.} =
   atLocation(target):
     let input = src.view(Read)
-    var output = fusionWrite(executionContext, dst, not fullMap(plan.handle))
-    applyMap(
-      plan.handle, viewBuffer(input), viewBuffer(output),
-      sizeof(T), componentBytes(src), storageLanes(src), storageLanes(dst),
-      ord(src.fieldLayout == AoSoA), ord(dst.fieldLayout == AoSoA),
-      ord(isDeviceView(input))
+    var output = fusionWrite(executionContext, dst, not plan.route.whole)
+    apply(
+      plan.route, sitesOf(src, input), sitesOf(dst, output), shapeOf(src),
+      isDeviceView(input)
     )
 
 proc transferAt*[T](

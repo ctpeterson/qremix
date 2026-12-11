@@ -28,33 +28,19 @@ SOFTWARE.
 ##
 ##   nimony c -d:remixBackend=hip -d:remixArch=gfx1201 app.nim
 ##
-## Any module with a native counterpart imports this one, which makes Nimony
-## finish the program with the QrEmiX link driver.
+## Importing this module makes Nimony finish the program with the QrEmiX link
+## driver, which adds its device kernels.
 
 const
-  remixBackend* {.strdefine.} = "cpu" ## cpu, hip, cuda or sycl
+  remixBackend* {.strdefine.} = "cpu" ## cpu, hip or cuda
   remixArch* {.strdefine.} = "" ## GPU architecture, e.g. gfx1201 or sm_90
 
 when remixBackend != "cpu" and remixBackend != "hip" and
-    remixBackend != "cuda" and remixBackend != "sycl":
-  {.error: "remixBackend must be cpu, hip, cuda or sycl".}
+    remixBackend != "cuda":
+  {.error: "remixBackend must be cpu, hip or cuda".}
 
 {.bundle("nim c", "../compiler/remixlink.nim").}
 
 # The driver reads its own options from the link flags.
 {.passL: "--remixBackend:" & remixBackend.}
 when remixArch != "": {.passL: "--remixArch:" & remixArch.}
-when defined(remixCheckDiscard): {.passL: "--remixCheckDiscard".}
-
-# The driver compiles the native sources. Listing them with their headers
-# relinks a program after one of them changes.
-{.link: "runtime.cpp".}
-{.link: "memory.inc".}
-{.link: "remix_device_bounds.hpp".}
-{.link: "remix_math.h".}
-{.link: "../comms/comms_runtime.cpp".}
-{.link: "../comms/comms_kernels.inc".}
-{.link: "../field/reduction.inc".}
-{.link: "../io/sharedfile.inc".}
-{.link: "../io/sitecode.inc".}
-{.link: "../io/siteplan.hpp".}

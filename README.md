@@ -33,7 +33,7 @@ main()
 remix.finalize()
 ```
 
-The `remix` script builds and runs it. The same source builds for CPUs, and for GPUs with HIP, CUDA or SYCL. The first time, the script also builds the Nimony compiler.
+The `remix` script builds and runs it. The same source builds for CPUs, and for GPUs with HIP or CUDA. The first time, the script also builds the Nimony compiler.
 
 ```sh
 ./remix run first.nim -n 2                    # two MPI ranks on the CPU

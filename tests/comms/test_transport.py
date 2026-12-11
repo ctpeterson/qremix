@@ -32,7 +32,7 @@ import tempfile
 
 here = Path(__file__).resolve().parent
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--backend', choices=('cpu','hip','cuda','sycl'), default='cpu')
+parser.add_argument('--backend', choices=('cpu','hip','cuda'), default='cpu')
 parser.add_argument('--arch')
 parser.add_argument('--require-ipc', action='store_true', help='require every on-node GPU peer to support IPC')
 args = parser.parse_args()

@@ -34,6 +34,7 @@ import nifmodules
 
 import std/os
 import std/sets
+import std/tables
 import std/strutils
 import std/algorithm
 
@@ -42,16 +43,18 @@ type
     m: MainModule
     visiting, done: HashSet[SymId]
     declarations: seq[Cursor]
+    bounds: Table[string, SymId] ## The library's checks of indices
 
 const BoundRoutines = ["nimIcheckB", "nimIcheckAB", "nimUcheckB", "nimUcheckAB"]
 
 proc systemBounds(c: Closure; sym: SymId; d: Definition): string =
+  ## The name of Nimony's own check of an index, which prints a message
   let name = c.m.pool.symBasename(sym)
 
   if name in BoundRoutines and d.extern != StrId(0) and
       c.m.pool.strings[d.extern] == name and
-      c.m.pool.symModule(sym).startsWith("sys"):
-    return "remix_" & name
+      c.m.pool.symModule(sym).startsWith("sys"): name
+  else: ""
 
 proc visit(c: var Closure; sym: SymId)
 
@@ -102,32 +105,28 @@ proc visit(c: var Closure; sym: SymId) =
       name = c.m.pool.symBasename(sym)
       math = c.m.pool.symModule(sym).startsWith("dev") and
         (native, name) in [
-          ("remix_math_sqrt", "deviceSqrt"), ("remix_math_log", "deviceLog"),
-          ("remix_math_cos", "deviceCos"), ("remix_math_log1p", "deviceLog1p"),
-          ("remix_math_sin", "deviceSin"), ("remix_math_erfc", "deviceErfc"),
-          ("remix_math_exp", "deviceExp"),
-          ("remix_math_nextafter", "deviceNextAfter"),
-          ("remix_math_expm1", "deviceExpm1"),
-          ("remix_math_acos", "deviceAcos"),
-          ("remix_math_tanh", "deviceTanh"),
-          ("remix_math_atan", "deviceAtan"),
-          ("remix_math_atan2", "deviceAtan2"),
-          ("remix_math_trunc", "deviceTrunc"),
-          ("remix_math_copysign", "deviceCopySign"),
-          ("remix_math_ilogb", "deviceIlogb"),
-          ("remix_math_scalbn", "deviceScalbn")
+          ("sqrt", "deviceSqrt"), ("log", "deviceLog"), ("cos", "deviceCos"),
+          ("log1p", "deviceLog1p"), ("sin", "deviceSin"),
+          ("erfc", "deviceErfc"), ("exp", "deviceExp"),
+          ("nextafter", "deviceNextAfter"), ("expm1", "deviceExpm1"),
+          ("acos", "deviceAcos"), ("tanh", "deviceTanh"),
+          ("atan", "deviceAtan"), ("atan2", "deviceAtan2"),
+          ("trunc", "deviceTrunc"), ("copysign", "deviceCopySign"),
+          ("ilogb", "deviceIlogb"), ("ldexp", "deviceScalbn")
         ]
       fma = c.m.pool.symModule(sym).startsWith("ten") and
         ((native == "fmaf" and name == "nativeFma32") or
          (native == "fma" and name == "nativeFma64"))
-      bounds = native == "remix_nimIcheckB" and
-        c.m.pool.symBasename(sym) == "componentIndex"
-      shadow = native == "remix_shadow_access" and
-        c.m.pool.symBasename(sym) == "shadowAccess"
+      stop = native == "__builtin_trap" and name == "trap" and
+        c.m.pool.symModule(sym).startsWith("bou")
 
-    if not (copy or math or fma or bounds or shadow):
+    if not (copy or math or fma or stop):
       c.fail(sym, "external procedure needs a device implementation")
-  if c.systemBounds(sym, d).len > 0:
+  let check = c.systemBounds(sym, d)
+  if check.len > 0:
+    if check notin c.bounds: c.fail(sym, "missing check of indices")
+    let ours = c.m.getDeclOrNil(c.bounds[check])[]
+    c.scan(ours.pos)
     c.done.incl sym
     c.declarations.add d.pos
     return
@@ -140,22 +139,6 @@ proc visit(c: var Closure; sym: SymId) =
   c.visiting.excl sym
   c.done.incl sym
   c.declarations.add d.pos
-
-proc boundDecl(dest: var TokenBuf; p: ProcDecl; tags: TagPool; name: string) =
-  dest.openTag(tags.registerTag("proc"))
-  dest.addSubtree p.name
-  dest.addSubtree p.params
-  dest.addSubtree p.returnType
-  dest.openTag(tags.registerTag("pragmas"))
-  dest.openTag(tags.registerTag("importc"))
-  dest.addStrLit name
-  dest.closeTag()
-  dest.openTag(tags.registerTag("header"))
-  dest.addStrLit "remix_device_bounds.hpp"
-  dest.closeTag()
-  dest.closeTag()
-  dest.addDotToken()
-  dest.closeTag()
 
 proc cudaPragmas(dest: var TokenBuf; pragmas: Cursor; tags: TagPool) =
   dest.openTag(tags.registerTag("pragmas"))
@@ -194,6 +177,27 @@ proc cudaDecl(dest: var TokenBuf; d: Cursor; tags: TagPool) =
   dest.addSubtree p.returnType
   cudaPragmas(dest, p.pragmas, tags)
   dest.addSubtree p.body
+  dest.closeTag()
+
+proc boundDecl(
+  dest: var TokenBuf;
+  system, ours: ProcDecl;
+  tags: TagPool;
+  cuda: bool
+) =
+  ## Nimony's check of an index with the body of the library's
+  dest.openTag(tags.registerTag("proc"))
+  dest.addSubtree system.name
+  dest.addSubtree ours.params
+  dest.addSubtree ours.returnType
+  if cuda:
+    dest.openTag(tags.registerTag("pragmas"))
+    dest.openTag(tags.registerTag("attr"))
+    dest.addStrLit "device"
+    dest.closeTag()
+    dest.closeTag()
+  else: dest.addDotToken()
+  dest.addSubtree ours.body
   dest.closeTag()
 
 proc writeDeviceClosure*(
@@ -236,6 +240,8 @@ proc writeDeviceClosure*(
 
             if name.startsWith("remix_device_"):
               candidates.add (name, decl.name.symId)
+            elif name.startsWith("remix_nim"):
+              c.bounds[name.substr("remix_".len)] = decl.name.symId
             elif name.startsWith("remix_host_"):
               hostRoots.add decl.name.symId
         skip n
@@ -261,7 +267,9 @@ proc writeDeviceClosure*(
         info = c.m.getDeclOrNil(p.name.symId)[]
         bounds = c.systemBounds(p.name.symId, info)
 
-      if bounds.len > 0: boundDecl(outbuf, p, c.m.tags, bounds)
+      if bounds.len > 0:
+        var ours = c.m.getDeclOrNil(c.bounds[bounds])[].pos
+        boundDecl(outbuf, p, takeProcDecl(ours), c.m.tags, cuda)
       elif info.isImport or not cuda: outbuf.addSubtree d
       else: cudaDecl(outbuf, d, c.m.tags)
     elif d.stmtKind == ConstS and cuda:

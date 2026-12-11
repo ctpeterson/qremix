@@ -31,14 +31,15 @@ SOFTWARE.
 ## stencils, and projection before an exchange follows their compressors. See
 ## ATTRIBUTION.md.
 
-import qremix/field/private/nativeaccess
 import qremix/backend/execution
+import qremix/comms/job
+import qremix/comms/packets
+import qremix/field/private/nativeaccess
 
 type
-  RouteRecord = object
-    handle: pointer
+  Route = ref object
+    sites: SiteRoute
     destinationParity: int
-  Route = ref RouteRecord
 
 type
   NeighbourPlan* = ref object
@@ -50,72 +51,65 @@ type
     owner: NeighbourPlan
     index: int
 
-proc declarePlan(points, sourceParity: int) {.importc: "qcomm_declare".}
+  KnownRoute = object
+    lattice, sourceParity: int
+    delta: Coordinates
+    route: Route
 
-proc makeRoute(
-  n: int;
-  owners: ptr int,
-  sources: ptr int,
-  packed: ptr int;
-  signature: uint64
-): pointer {.importc: "qcomm_make_plan".}
+  RouteCache = ref object
+    known: seq[KnownRoute] ## The last one used last
 
-proc freeRoute(p: pointer) {.importc: "qcomm_free_plan".}
+# Cshift looks its routes up here. A lattice has no more than this many
+# neighbours in four dimensions.
+const KeptRoutes = 16
 
-proc applyRoute(
-  p: pointer,
-  src: pointer,
-  dst: pointer;
-  bytes: int,
-  leaf: int,
-  lanes: int,
-  packed: int,
-  gpu: int
-) {.importc: "qcomm_apply".}
+let recent = RouteCache(known: @[])
 
-proc `=destroy`(p: RouteRecord) = freeRoute(p.handle)
-
-proc `=wasMoved`(p: var RouteRecord) = p.handle = nil
-
-proc newPoint(
+proc routeTo(
   l: Lattice[RemixLanes];
-  delta: openArray[int];
+  displacement: openArray[int];
   sourceParity: int
 ): Route =
   let g = l.geometry
 
-  require(delta.len == g.rank, "displacement rank differs from lattice")
+  require(displacement.len == g.rank, "displacement rank differs from lattice")
 
-  var tag = sourceParity
-  if g.checker >= 0:
-    for d in 0..<g.rank:
-      if g.mask[d] != 0: tag = tag xor (delta[d] and 1)
+  var
+    delta = default(Coordinates)
+    tag = sourceParity
+  for d in 0..<g.rank:
+    delta[d] = displacement[d]
+    if g.checker >= 0 and g.mask[d] != 0: tag = tag xor (delta[d] and 1)
 
   # A collective plan must identify the same displacement on every rank.
   var signature = uint64(g.rank)
   for d in 0..<g.rank:
     for part in [g.globalDims[d], g.rankGrid[d], g.mask[d], delta[d]]:
-      signature = (signature xor cast[uint64](part))*1099511628211'u64
-  signature = signature xor cast[uint64](g.checker)
+      signature = (signature xor agreed(part))*1099511628211'u64
+  signature = signature xor agreed(g.checker)
+  agree(
+    activeJob(), MakingRoute, signature, agreed(sourceParity), always = true
+  )
 
-  let n = l.localSites
+  for i in 0..<recent.known.len:
+    let known = recent.known[i]
+    if known.lattice == g.identity and known.sourceParity == sourceParity and
+        known.delta == delta:
+      recent.known.delete i
+      recent.known.add known
+      return known.route
+
   var
-    owners = newSeq[int](n)
-    sources = newSeq[int](n)
-    packed = newSeq[int](n)
-
-  for i in 0..<n:
-    var x = l.globalCoords(i, tag)
-    for d in 0..<g.rank: x[d] = periodicShift(x[d], delta[d], g.globalDims[d])
-    owners[i] = l.ownerRank(x)
-    sources[i] = l.localSlot(x)
-    packed[i] = l.packedSlot(i)
-
-  Route(
-    handle: makeRoute(
-      n, addr owners[0], addr sources[0], addr packed[0], signature
-    ),
-    destinationParity: tag
+    owners: seq[int32] = @[]
+    places: seq[int32] = @[]
+  shiftedSites(l, delta, tag, owners, places)
+  result = Route(
+    sites: newRoute(l, l, @[], owners, places, false), destinationParity: tag
+  )
+  if recent.known.len == KeptRoutes: recent.known.delete 0
+  recent.known.add KnownRoute(
+    lattice: g.identity, sourceParity: sourceParity, delta: delta,
+    route: result
   )
 
 proc newNeighbourPlan*[V](
@@ -125,7 +119,10 @@ proc newNeighbourPlan*[V](
 ): NeighbourPlan {.untyped.} =
   ## Build a reusable route for each displacement on this lattice. A
   ## checkerboard plan also binds the parity of its source fields.
-  declarePlan(displacements.len, sourceParity)
+  agree(
+    activeJob(), DeclaringPlan, agreed(displacements.len),
+    agreed(sourceParity), always = true
+  )
   require(displacements.len > 0, "empty displacement set")
   if l.geometry.checker < 0:
     require(sourceParity == UnsetParity, "full lattice has no source parity")
@@ -136,7 +133,7 @@ proc newNeighbourPlan*[V](
     )
 
   result = NeighbourPlan(domain: l, sourceParity: sourceParity, routes: @[])
-  for v in displacements: result.routes.add(newPoint(l, v, sourceParity))
+  for v in displacements: result.routes.add(routeTo(l, v, sourceParity))
 
 func points*(p: NeighbourPlan): int = p.routes.len
 
@@ -149,6 +146,20 @@ func ordinal(p: NeighbourPoint): int = p.index
 proc destinationParity*(p: NeighbourPoint): int =
   require(p.owner != nil, "uninitialized neighbour point")
   p.owner.routes[p.index].destinationParity
+
+proc shiftedBy[T](
+  f: Field[T];
+  route: Route;
+  target: Location
+): Field[T] {.untyped.} =
+  result = newLike(f, route.destinationParity)
+  atLocation(target):
+    let src = f.view(Read)
+    var dst = result.view(WriteDiscard)
+    apply(
+      route.sites, sitesOf(f, src), sitesOf(result, dst), shapeOf(f),
+      isDeviceView(src)
+    )
 
 proc shifted[T](
   plan: NeighbourPlan;
@@ -165,34 +176,7 @@ proc shifted[T](
     "neighbour source domain mismatch"
   )
   require(f.parity == plan.sourceParity, "neighbour source parity mismatch")
-
-  let route = plan.routes[p.index]
-  result = newLike(f, route.destinationParity)
-
-  let
-    handle = route.handle
-    leaf = componentBytes(f)
-    lanes = storageLanes(f)
-    packed = ord(fieldLayout(f) == AoSoA)
-
-  if target == Host:
-    within Host:
-      let src = f.view(Read)
-      var dst = result.view(WriteDiscard)
-
-      applyRoute(
-        handle, viewBuffer(src), viewBuffer(dst),
-        sizeof(T), leaf, lanes, packed, 0
-      )
-  else:
-    within Accelerator:
-      let src = f.view(Read)
-      var dst = result.view(WriteDiscard)
-
-      applyRoute(
-        handle, viewBuffer(src), viewBuffer(dst),
-        sizeof(T), leaf, lanes, packed, ord(isDeviceView(src))
-      )
+  shiftedBy(f, plan.routes[p.index], target)
 
 template prepare*(plan, source, point: untyped): untyped {.untyped.} =
   ## The source read lease and the completed neighbour data have the enclosing
@@ -243,9 +227,7 @@ proc shiftDirection[T](
 
   var delta = newSeq[int](l.geometry.rank)
   delta[mu] = displacement
-
-  let plan = newNeighbourPlan(l, [delta], f.parity)
-  shifted(plan, f, plan.point(0), target)
+  shiftedBy(f, routeTo(l, delta, f.parity), target)
 
 template Cshift*(field, mu, displacement: untyped): untyped {.untyped.} =
   ## Return a completed periodic shift along the selected axis.

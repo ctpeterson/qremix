@@ -27,6 +27,7 @@ SOFTWARE.
 ## Compare whole-field expressions and their materialized values.
 
 import qremix
+import qremix/backend/memory
 
 import std/assertions
 
@@ -121,17 +122,16 @@ proc testUnary() =
       assert v[n] == Complex[D](k + 1.0 - (k*k + 19.0), -1.0)
 
 # Fields and execution contexts draw their identities from one counter.
-proc nextIdentity(): int {.importc: "remix_identity".}
 
 proc update(x: var Field[Real[D]]; y: Field[Real[D]]): int =
-  let first = nextIdentity()
+  let first = newIdentity()
   within Accelerator: x = 2.0*x + y
-  nextIdentity() - first
+  newIdentity() - first
 
 proc updateGeneric[T](x: var Field[T]; y: Field[T]): int {.untyped.} =
-  let first = nextIdentity()
+  let first = newIdentity()
   within Accelerator: x = 2.0*x + y
-  nextIdentity() - first
+  newIdentity() - first
 
 proc testGeneric() =
   ## A statement in a generic procedure fuses and makes no other fields.

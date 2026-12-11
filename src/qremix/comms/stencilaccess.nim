@@ -25,7 +25,7 @@ SOFTWARE.
 ]#
 
 ## Field-independent neighborhood geometry. Each Halo scope owns its field
-## bindings, and each submitted execution context pins the buffers it reads.
+## bindings, and each execution context holds the buffers that it reads.
 ##
 ## Packed offsets, local and halo reads, and lane permutations follow Grid's
 ## stencil views (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
@@ -34,15 +34,6 @@ const
   # Checkerboard stencils may select different destination parities per entry.
   MixedDestinations = -2
 
-  # Native route tables encode permutations and irregular words in these bits.
-  permutationFlag = 1 shl 61
-  mixedLimit = -(3 shl 61)
-
-type
-  ResourceOwner = object
-    handle: pointer
-  Resource = ref ResourceOwner
-
 type
   StencilGeometry* = ref object
     ## Periodic offsets and their compiled routes on one lattice.
@@ -50,21 +41,20 @@ type
     identity, srcParity, dstParity: int
     offsets: seq[Coordinates]
     parities: seq[int]
-    route: ResourceOwner
+    route: nil StencilRoute
 
 type
-  HaloBuffer = ref StorageOwner
   HaloBinding = object
     stencil: StencilGeometry
     field, revision, version: int
-    data: HaloBuffer
+    data: Buffer
   HaloScope* = ref object
     ## Owns the exchanged buffers of fields. See Halo.
     stencils: seq[StencilGeometry]
     bindings: seq[HaloBinding]
 
 type
-  StencilTable = ptr UncheckedArray[int]
+  StencilTable = unchecked ptr UncheckedArray[int]
   StencilCore* = object
     ## A read view tied to the context that opened the stencil.
     stencil, context, count: int
@@ -76,65 +66,9 @@ type
     point: StencilPoint
   StencilInput[T, K] {.view.} = object
     local, halo: pointer
-    table, mixed: StencilTable
-    parities: nil pointer
+    table, mixed, parities: StencilTable
     stride, entries, outputParity: int
     order: FieldLayout
-
-proc newIdentity(): int {.importc: "remix_identity".}
-proc contextId(c: pointer): int {.importc: "remix_context_id".}
-proc captureParity(ctx: pointer): int {.importc: "remix_capture_parity".}
-proc captureStorage(
-  lease, ctx: pointer
-): pointer {.importc: "remix_capture_storage".}
-proc fieldId(f: pointer): int {.importc: "remix_buffer_id".}
-proc revision(f: pointer): int {.importc: "remix_buffer_version".}
-proc deviceCurrent(f: pointer): bool {.importc: "remix_buffer_on_device".}
-proc bufferRead(
-  ctx, buffer: pointer
-): pointer {.importc: "remix_buffer_read".}
-proc resource(
-  data: pointer;
-  destroy: proc(p: pointer) {.cdecl.}
-): pointer {.importc: "remix_resource".}
-proc resourceData(resource: pointer): pointer {.importc: "remix_resource_data".}
-proc pin(c, resource: pointer): pointer {.importc: "remix_pin_resource".}
-proc drop(resource: pointer) {.importc: "remix_drop_resource".}
-
-proc stencilDeclare(points, parity: int) {.importc: "qcomm_declare".}
-proc stencilNew(
-  n, points, lanes: int;
-  owners, sources, packed, parities: ptr int;
-  signature: uint64
-): pointer {.importc: "qcomm_make_stencil".}
-proc stencilFree(p: pointer) {.cdecl, importc: "qcomm_free_stencil".}
-proc stencilParities(
-  p, ctx: pointer
-): pointer {.importc: "qcomm_stencil_parities".}
-proc stencilTable(
-  p: pointer;
-  packed: int;
-  ctx: pointer
-): StencilTable {.importc: "qcomm_stencil_table".}
-proc stencilWords(
-  p: pointer;
-  lanes: int;
-  ctx: pointer
-): StencilTable {.importc: "qcomm_stencil_words".}
-proc stencilMixed(
-  p: pointer;
-  lanes: int;
-  ctx: pointer
-): StencilTable {.importc: "qcomm_stencil_mixed".}
-proc stencilExchange(
-  p, src: pointer;
-  bytes, leaf, lanes, packed, gpu: int
-): pointer {.importc: "qcomm_stencil_exchange".}
-
-proc `=destroy`(r: ResourceOwner) = drop(r.handle)
-proc `=wasMoved`(r: var ResourceOwner) = r.handle = nil
-proc `=copy`(dst: var ResourceOwner; src: ResourceOwner) {.error.}
-proc `=dup`(src: ResourceOwner): ResourceOwner {.error.}
 
 var haloScopes {.threadvar.}: seq[HaloScope]
 
@@ -158,7 +92,7 @@ proc newStencilGeometry*(
 
   StencilGeometry(
     grid: l, identity: newIdentity(), srcParity: sourceParity,
-    route: ResourceOwner(handle: cast[pointer](0)), offsets: @[], parities: @[]
+    route: nil, offsets: @[], parities: @[]
   )
 
 proc newStencil*(l: Lattice[RemixLanes]): StencilGeometry =
@@ -180,8 +114,8 @@ proc addStencilEntry*(g: StencilGeometry; delta: openArray[int]): int =
     offset[d] = delta[d]
     if grid.checker >= 0: parity = parity xor (grid.mask[d] and delta[d] and 1)
 
-  if g.route.handle != nil:
-    g.route = ResourceOwner(handle: cast[pointer](0))
+  if g.route != nil:
+    g.route = nil
     g.identity = newIdentity()
 
   result = g.points
@@ -196,45 +130,35 @@ proc add*(g: StencilGeometry; delta: openArray[int]): int {.discardable.} =
 
 proc finishStencil*(g: StencilGeometry) =
   ## Collectively build the route table shared by all exchanges of this stencil.
-  if g.route.handle != nil: return
+  if g.route != nil: return
   let
-    l = g.grid
-    grid = l.geometry
-    n = l.localSites
+    grid = g.grid.geometry
+    points = g.points
+  agree(
+    activeJob(), DeclaringPlan, agreed(points), agreed(g.srcParity),
+    always = true
+  )
+  require(
+    points > 0 and points <= high(int) div g.grid.localSites,
+    "invalid stencil size"
+  )
 
-  stencilDeclare(g.points, g.srcParity)
-  require(g.points > 0 and g.points <= high(int) div n, "invalid stencil size")
-
-  var
-    owners = newSeq[int](n*g.points)
-    sources = newSeq[int](n*g.points)
-    packed = newSeq[int](n)
-    signature = uint64(grid.rank)
-
+  var signature = uint64(grid.rank)
   for d in 0..<grid.rank:
     for part in [grid.globalDims[d], grid.rankGrid[d], grid.mask[d]]:
-      signature = (signature xor cast[uint64](part))*1099511628211'u64
-  signature = signature xor cast[uint64](grid.checker)
-
-  for i in 0..<n: packed[i] = l.packedSlot(i)
-  for k in 0..<g.points:
-    let delta = g.offsets[k]
-    for d in 0..<grid.rank:
-      signature = (signature xor cast[uint64](delta[d]))*1099511628211'u64
-    for i in 0..<n:
-      var x = l.globalCoords(i, g.parities[k])
-      for d in 0..<grid.rank:
-        x[d] = periodicShift(x[d], delta[d], grid.globalDims[d])
-      owners[k*n+i] = l.ownerRank(x)
-      sources[k*n+i] = l.localSlot(x)
-
-  let raw = stencilNew(
-    n, g.points, RemixLanes, addr owners[0], addr sources[0],
-    addr packed[0], addr g.parities[0], signature
-  )
-  g.route = ResourceOwner(handle: resource(raw, stencilFree))
+      signature = (signature xor agreed(part))*1099511628211'u64
+    for k in 0..<points:
+      signature = (signature xor agreed(g.offsets[k][d]))*1099511628211'u64
+  signature = signature xor agreed(grid.checker)
+  g.route = newStencilRoute(g.grid, g.offsets, g.parities, signature)
 
 func geometry*(g: StencilGeometry): StencilGeometry = g
+
+proc compiled(g: StencilGeometry): StencilRoute =
+  let route = g.route
+  if route == nil:
+    panic("finish or exchange the stencil before opening its view\n")
+  route
 
 proc fetch[T](
   scope: HaloScope;
@@ -250,20 +174,20 @@ proc fetch[T](
 
   # Exchange where the source is current. Only the compact halo needs to
   # migrate if a later view opens at the other location.
-  let location = if deviceCurrent(f.owner.handle): Accelerator else: Host
+  let location = if onDevice(f.owner.buffer): Accelerator else: Host
   var ctx = newContext(location)
   let
     v = acquireRead(ctx, f)
-    raw = stencilExchange(
-      resourceData(g.route.handle), viewData(v.lease.handle, false),
-      sizeof(T), componentBytes(f), storageLanes(f), ord(f.order == AoSoA),
-      ord(isDeviceView(v))
+    packed = f.order == AoSoA
+    data = fetch(
+      compiled(g).packets, places(completedData(v.lease), packed),
+      SiteShape(bytes: sizeof(T), leaf: componentBytes(f)), packed,
+      isDeviceView(v)
     )
-  let binding = HaloBinding(
-    stencil: g, version: g.identity, field: fieldId(f.owner.handle),
-    revision: revision(f.owner.handle),
-    data: HaloBuffer(handle: raw)
-  )
+    binding = HaloBinding(
+      stencil: g, version: g.identity, field: identity(f.owner.buffer),
+      revision: version(f.owner.buffer), data: data
+    )
   for i in 0..<scope.bindings.len:
     if scope.bindings[i].stencil == g and
         scope.bindings[i].field == binding.field:
@@ -321,7 +245,7 @@ proc refresh*[T](f: Field[T]) {.untyped.} =
   ## All participating ranks call refresh after writing the source.
   require(haloScopes.len > 0, "refresh requires sequester Halo(stencil)")
   let
-    id = fieldId(f.owner.handle)
+    id = identity(f.owner.buffer)
     scope = haloScopes[haloScopes.len-1]
   var found = false
   for i in 0..<scope.bindings.len:
@@ -330,19 +254,18 @@ proc refresh*[T](f: Field[T]) {.untyped.} =
       found = true
   require(found, "refresh requires an exchanged field")
 
+proc tableOf(ctx: Context; b: Buffer): StencilTable =
+  cast[StencilTable](reading(ctx, b))
+
 proc openStencil(ctx: Context; g: StencilGeometry): StencilCore =
-  require(
-    g.route.handle != nil,
-    "finish or exchange the stencil before opening its view"
-  )
   # Packed views share the geometry on this device across fields, kernels
   # and Halo scopes. The scalar expansion is needed only for Dense loops.
-  let route = pin(ctx.handle, g.route.handle)
+  let route = compiled(g)
 
-  discard stencilWords(route, RemixLanes, ctx.handle)
-  discard stencilMixed(route, RemixLanes, ctx.handle)
+  discard tableOf(ctx, route.wordTable)
+  discard tableOf(ctx, route.mixedTable)
   StencilCore(
-    stencil: g.identity, context: contextId(ctx.handle), count: g.points
+    stencil: g.identity, context: active(ctx).identity, count: g.points
   )
 
 proc acquireRead(ctx: Context; g: StencilGeometry): StencilCore =
@@ -366,7 +289,7 @@ proc bindStencil[T, S, K; L: static[int]](
 ): StencilInput[T, K] {.untyped.} =
   let selected = s.core
   require(
-    selected.context == contextId(ctx.handle),
+    selected.context == active(ctx).identity,
     "stencil view belongs to a different execution context"
   )
   require(haloScopes.len > 0, "shifted reads require sequester Halo(stencil)")
@@ -375,10 +298,9 @@ proc bindStencil[T, S, K; L: static[int]](
     "field and loop lattice identities differ"
   )
   let
-    storage = captureStorage(v.lease.handle, ctx.handle)
-    id = fieldId(storage)
-
-  let scope = haloScopes[haloScopes.len-1]
+    storage = leased(v.lease, ctx)
+    id = identity(storage)
+    scope = haloScopes[haloScopes.len-1]
   for i in 0..<scope.bindings.len:
     let
       binding = scope.bindings[i]
@@ -387,42 +309,40 @@ proc bindStencil[T, S, K; L: static[int]](
     if binding.field != id or binding.version != selected.stencil or
         g.identity != selected.stencil: continue
     require(
-      binding.revision == revision(storage),
+      binding.revision == version(storage),
       "stale halo: call field.refresh()"
     )
 
     let
-      route = pin(ctx.handle, g.route.handle)
+      route = compiled(g)
       loopParity =
-        if g.dstParity == MixedDestinations: captureParity(ctx.handle)
+        if g.dstParity == MixedDestinations: active(ctx).parity
         else: g.dstParity
 
     result = StencilInput[T, K](
-      local: captureData(v.lease.handle, ctx.handle, loopParity),
-      halo: bufferRead(ctx.handle, binding.data.handle),
-      order: v.order, entries: g.points,
-      outputParity: loopParity, parities: nil,
-      table: cast[StencilTable](0), mixed: cast[StencilTable](0)
+      local: captureData(v.lease, ctx, loopParity),
+      halo: reading(ctx, binding.data),
+      order: v.order, entries: g.points, outputParity: loopParity,
+      parities: nil, table: nil, mixed: nil
     )
     if g.dstParity == MixedDestinations and loopParity != MixedDestinations:
-      result.parities = stencilParities(route, ctx.handle)
+      result.parities = tableOf(ctx, route.parityTable)
 
     when K is PackedWord or K is PackedLane:
       require(v.order == AoSoA, "sites(Packed) requires a packed field")
-      result.table = stencilWords(route, L, ctx.handle)
-      result.mixed = stencilMixed(route, L, ctx.handle)
+      result.table = tableOf(ctx, route.wordTable)
+      result.mixed = tableOf(ctx, route.mixedTable)
       result.stride = g.grid.geometry.outer
     else:
-      let packed = ord(v.order == AoSoA)
-      result.table = stencilTable(route, packed, ctx.handle)
+      result.table = tableOf(ctx, slotTable(route, v.order == AoSoA))
       result.stride = g.grid.localSites
     return
 
   panic("field has no exchange for this stencil in the active Halo scope")
 
 func permutedLane(word, lane, lanes: int): int =
-  let offset = (word and (permutationFlag-1)) mod lanes
-  if word < 2*permutationFlag: lane xor offset
+  let offset = (word and (ExclusiveLanes - 1)) mod lanes
+  if word < RotatedLanes: lane xor offset
   else: (lane + offset) mod lanes
 
 proc readPhysical[T, K; L: static[int]](
@@ -440,7 +360,7 @@ func stencilRow[T, K](
 ): int {.untyped.} =
   let k = componentIndex(entry.ordinal, v.entries-1)
   if v.parities != nil:
-    let tag = cast[ptr UncheckedArray[int]](v.parities)[k]
+    let tag = v.parities[k]
     discard componentIndex(ord(tag != v.outputParity), 0)
   k*v.stride
 
@@ -452,14 +372,14 @@ proc stencilRead[T, K; L: static[int]](
   let start = stencilRow(v, entry)
   when K is PackedLane:
     let code = v.table[start+n.outer]
-    if code < mixedLimit:
+    if code < MixedLanes:
       return readPhysical[T, K, L](v, v.mixed[(code-low(int))+n.lane])
     let word = if code >= 0: code else: not code
     let base = if code >= 0: v.local else: v.halo
     type P = packedType(T, L)
     let p = cast[ptr UncheckedArray[P]](base)
-    if word < permutationFlag: return laneValue(p[word], n.lane)
-    let source = (word and (permutationFlag-1)) div L
+    if word < ExclusiveLanes: return laneValue(p[word], n.lane)
+    let source = (word and (ExclusiveLanes - 1)) div L
     laneValue(p[source], permutedLane(word, n.lane, L))
   else:
     if v.order == Lexicographic:
@@ -477,7 +397,7 @@ proc stencilRead[T, K; L: static[int]](
   type P = packedType(T, L)
   let start = stencilRow(v, entry)
   let code = v.table[start+n.outer]
-  if code < mixedLimit:
+  if code < MixedLanes:
     result = default(P)
     for lane in 0..<L:
       let slot = v.mixed[(code-low(int))+lane]
@@ -486,8 +406,8 @@ proc stencilRead[T, K; L: static[int]](
     let word = if code >= 0: code else: not code
     let base = if code >= 0: v.local else: v.halo
     let p = cast[ptr UncheckedArray[P]](base)
-    if word < permutationFlag: return p[word]
-    let source = p[(word and (permutationFlag-1)) div L]
+    if word < ExclusiveLanes: return p[word]
+    let source = p[(word and (ExclusiveLanes - 1)) div L]
     result = default(P)
     for lane in 0..<L:
       putLane(result, lane, laneValue(source, permutedLane(word, lane, L)))

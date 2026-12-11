@@ -34,98 +34,81 @@ SOFTWARE.
 
 import qremix/backend/session
 import qremix/backend/target
+import qremix/comms/job
 
-export session
+export session, Transport
 
-type Transport* = enum
-  ## Routes counted by the halo exchange, in received bytes.
-  SharedMemory, DevicePeer, GlobalMpi
+proc barrier*() =
+  let j = activeJob()
+  agree(j, Synchronizing)
+  barrier(j.everyone)
 
-proc barrier*() {.importc: "qcomm_barrier".}
+proc worldRank*(): int = activeJob().rank
 
-proc inquiry(item: int): int {.importc: "qcomm_info".}
+proc worldSize*(): int = activeJob().size
 
-proc worldRank*(): int = inquiry(0)
+proc nodeRank*(): int = activeJob().nodeRank
 
-proc worldSize*(): int = inquiry(1)
+proc nodeSize*(): int = activeJob().nodeSize
 
-proc nodeRank*(): int = inquiry(2)
+proc nodeRankOf*(worldRank: int): int =
+  ## Return the peer's node-communicator rank, or -1 for an off-node peer.
+  let j = activeJob()
+  if worldRank < 0 or worldRank >= j.size: endJob("invalid peer rank")
+  j.onNode[worldRank]
 
-proc nodeSize*(): int = inquiry(3)
-
-## Return the peer's node-communicator rank, or -1 for an off-node peer.
-proc nodeRankOf*(worldRank: int): int {.importc: "qcomm_node_of".}
-
-proc receivedBytes(kind: int): int {.importc: "qcomm_bytes".}
-
-proc transportBytes*(route: Transport): int = receivedBytes(ord(route))
+proc transportBytes*(route: Transport): int = activeJob().received[route]
 
 proc transportBytes*(r: Remix; route: Transport): int = transportBytes(route)
 
-proc reduceSum(p: pointer; n, kind: int) {.importc: "qcomm_sum".}
+# Reductions
 
-template reductionType(T: typedesc): untyped {.untyped.} =
-  when T is float64: 0
-  elif T is float32: 1
-  elif T is int64 or (T is int and sizeof(int) == 8): 2
-  elif T is int32 or (T is int and sizeof(int) == 4): 3
-  elif T is uint64 or (T is uint and sizeof(uint) == 8): 4
-  elif T is uint32 or (T is uint and sizeof(uint) == 4): 5
-  else:
-    {.error: "collectives support 32/64-bit integers and reals".}
-    -1
+proc combine[T](data: ptr T; n: int; how: Reduction) {.untyped.} =
+  let j = activeJob()
+  agree(j, Reducing, agreed(n), agreed(sizeof(T)), agreed(ord(how)))
+  reduce(j.everyone, data, n, how)
 
 proc globalSum*[T](value: T): T {.untyped.} =
   ## Return the element sum across all ranks.
   result = value
-  reduceSum(addr result, 1, reductionType(T))
+  combine(addr result, 1, Sum)
 
 proc globalSumInPlace*[T](values: var openArray[T]) {.untyped.} =
   ## Sum corresponding entries across ranks and replace each local entry.
-  let p: pointer =
-    if values.len > 0: cast[pointer](addr values[0])
-    else: cast[pointer](0)
-
-  reduceSum(p, values.len, reductionType(T))
-
-proc broadcast*(value: var uint64; root: int = 0) {.importc: "qcomm_bcast_u64".}
+  if values.len > 0: combine(addr values[0], values.len, Sum)
 
 proc globalSumBuffer*[T](p: pointer; n: int; t: typedesc[T]) {.untyped.} =
   ## Sum n contiguous entries of type T in the supplied host buffer.
-  reduceSum(p, n, reductionType(T))
-
-proc reduce(p: pointer; count, kind, op: int) {.importc: "qcomm_reduction".}
+  combine(cast[ptr T](p), n, Sum)
 
 proc globalMin*[T: SomeNumber](value: T): T {.untyped.} =
   result = value
-  reduce(addr result, 1, reductionType(T), 1)
+  combine(addr result, 1, Least)
 
 proc globalMax*[T: SomeNumber](value: T): T {.untyped.} =
   result = value
-  reduce(addr result, 1, reductionType(T), 2)
+  combine(addr result, 1, Greatest)
 
 proc globalXor*[T: SomeInteger](value: T): T {.untyped.} =
   result = value
-  reduce(addr result, 1, reductionType(T), 3)
+  combine(addr result, 1, Xor)
 
-proc broadcastBytes(
-  p: pointer;
-  bytes, root: int
-) {.importc: "qcomm_bcast_bytes".}
+# Broadcasts
 
-proc broadcastNumber(
-  p: pointer;
-  kind, root: int
-) {.importc: "qcomm_bcast_number".}
+proc broadcastBytes(p: pointer; bytes, root: int) =
+  let j = activeJob()
+  agree(j, Broadcasting, agreed(root), agreed(bytes))
+  if root < 0 or root >= j.size: endJob("invalid broadcast root")
+  broadcast(j.everyone, p, bytes, root)
 
 proc broadcast*[T: SomeNumber](value: var T; root: int = 0) {.untyped.} =
-  broadcastNumber(addr value, reductionType(T), root)
+  broadcastBytes(addr value, sizeof(T), root)
 
 proc broadcast*(value: var string; root: int = 0) =
   ## Resize each receiver to the root's length, preserving embedded nulls.
-  var count = uint64(value.len)
+  var count = value.len
   broadcast(count, root)
-  if count > uint64(high(int)): panic("broadcast string too large")
-  if worldRank() != root: value = newString(int(count))
+  if worldRank() != root: value = newString(count)
   if count > 0:
-    broadcastBytes(cast[pointer](value.toCString), int(count), root)
+    broadcastBytes(beginStore(value, count), count, root)
+    endStore(value)

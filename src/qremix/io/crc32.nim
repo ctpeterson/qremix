@@ -34,25 +34,53 @@ const
   InitCrc32* = 0xffffffff'u32
   polynomial = 0xedb88320'u32
 
-func crcTable(): array[256, Crc32] =
-  result = default(array[256, Crc32])
+type CrcTables = array[16, array[256, Crc32]]
+
+func crcTables(): CrcTables =
+  ## The remainders of a byte which 0 to 15 zero bytes follow
+  result = default(CrcTables)
   for i in 0..<256:
     var r = uint32(i)
     for j in 0..<8:
       if (r and 1) != 0: r = (r shr 1) xor polynomial
       else: r = r shr 1
-    result[i] = r
+    result[0][i] = r
+  for j in 1..<16:
+    for i in 0..<256:
+      let r = result[j-1][i]
+      result[j][i] = (r shr 8) xor result[0][int(r and 255)]
 
-const table = crcTable()
+const tables = crcTables()
 
 func updateCrc32*(crc: Crc32; b: uint8): Crc32 =
-  (crc shr 8) xor table[(crc xor uint32(b)) and 255'u32]
+  (crc shr 8) xor tables[0][(crc xor uint32(b)) and 255'u32]
 
 func updateCrc32*(crc: Crc32; c: char): Crc32 = updateCrc32(crc, uint8(ord(c)))
 
 func updateCrc32*(crc: Crc32; bytes: openArray[uint8]): Crc32 =
   result = crc
   for b in bytes: result = updateCrc32(result, b)
+
+func updateCrc32*(crc: Crc32; data: pointer; count: int): Crc32 =
+  ## Sixteen bytes at a time
+  result = crc
+  let bytes = cast[ptr UncheckedArray[uint8]](data)
+  var i = 0
+  when not defined(bigEndian):
+    while i + 16 <= count:
+      var words = default(array[2, uint64])
+      copyMem(addr words, addr bytes[i], 16)
+      let
+        a = words[0] xor uint64(result)
+        b = words[1]
+      result = 0
+      for k in 0..<8:
+        result = result xor tables[15-k][(a shr (8*k)) and 255'u64] xor
+          tables[7-k][(b shr (8*k)) and 255'u64]
+      i += 16
+  while i < count:
+    result = updateCrc32(result, bytes[i])
+    inc i
 
 func finishCrc32*(crc: Crc32): Crc32 = not crc
 

@@ -15,9 +15,9 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX.
 | `pickCheckerboard` and `setCheckerboard` | `lattice/Lattice_transfer.h` | `field/transfers.nim` |
 | Nested vectors and matrices whose innermost elements are SIMD words | `tensors`, `simd` | `field/tensors.nim` |
 | Deriving a site's scalar and packed types from one another | `tensors/Tensor_traits.h` | `compiler/typefn.nim` |
-| Views that open a field for reading, writing or overwriting, and keep its host and device copies coherent | `lattice/Lattice_view.h`, `allocator` | `backend/execution.nim`, `backend/runtime.cpp`, `backend/memory.inc` |
-| Keeping freed device memory for later allocations of the same size, and moving the fields unused for longest off a full device | `allocator` | `backend/memory.inc` |
-| Site loops with one body for CPUs and GPUs (`accelerator_for`) | `threads/Accelerator.h` | `compiler/parallel.nim`, `compiler/outline.nim` |
+| Views that open a field for reading, writing or overwriting, and keep its host and device copies coherent | `lattice/Lattice_view.h`, `allocator` | `backend/execution.nim`, `backend/memory.nim` |
+| Keeping freed device memory for later allocations of the same size, and moving the fields unused for longest off a full device | `allocator` | `backend/memory.nim` |
+| Site loops with one body for CPUs and GPUs (`accelerator_for`) | `threads/Accelerator.h` | `compiler/parallel.nim`, `compiler/outline.nim`, `backend/threads.nim` |
 | Loops that handle whole SIMD words on a CPU and single lanes on a GPU (`coalescedRead`) | `tensors/Tensor_SIMT.h` | `compiler/parallel.nim`, `field/fieldaccess.nim` |
 | Whole-field expressions evaluated in one loop | `lattice/Lattice_ET.h` | `field/expressions.nim`, `compiler/pointwise.nim` |
 | `sum`, `norm2`, `innerProduct` and `sliceSum` | `lattice/Lattice_reduction.h` | `field/reductions.nim`, `field/slices.nim` |
@@ -25,10 +25,10 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX.
 | The configured MT19937, RANLUX48, SITMO and MILC v7 engines | `lattice/Lattice_rng.h`, `sitmo_rng/sitmo_prng_engine.hpp`, `milc_rng/MilcRng.h` | `rng/generators/mt19937.nim`, `rng/generators/ranlux48.nim`, `rng/generators/sitmo.nim`, `rng/generators/milc.nim` |
 | Storing an engine per lattice site and advancing it as tensor components are filled | `lattice/Lattice_rng.h` | `rng/randomfields.nim` |
 | Testing both a single engine and round-robin lattice streams with TestU01 | `tests/testu01/Test_smallcrush.cc` | `tests/rng/testu01/words.nim`, `tests/rng/testu01/battery.c` |
-| Device-resident per-outer-site stencil entries, local and halo offsets, and lane permutations | `stencil/Stencil.h`, `stencil/GeneralLocalStencil.h`, `tensors/Tensor_SIMT.h` | `comms/stencilaccess.nim`, `comms/comms_runtime.cpp` |
+| Device-resident per-outer-site stencil entries, local and halo offsets, and lane permutations | `stencil/Stencil.h`, `stencil/GeneralLocalStencil.h`, `tensors/Tensor_SIMT.h` | `comms/stencilaccess.nim`, `comms/routes.nim` |
 | Reading SciDAC, ILDG and NERSC files with the headers and checksums that Grid gives them | `parallelIO` | `io/formats/scidac.nim`, `io/formats/nersc.nim` |
 | Compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim` |
-| Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/comms_runtime.cpp`, `comms/comms_kernels.inc` |
+| Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/job.nim`, `comms/packets.nim`, `backend/device.nim` |
 
 Library paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one. Test paths start at each repository’s root.
 

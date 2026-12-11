@@ -53,12 +53,24 @@ var
   currentPath {.threadvar.}: string
   frozen {.threadvar.}: bool
 
-proc peakRss(): float64 {.importc: "remix_peak_rss_mib".}
+type Usage {.importc: "struct rusage", header: "<sys/resource.h>".} = object
+  ru_maxrss: clong
+
+let ownUsage {.importc: "RUSAGE_SELF", header: "<sys/resource.h>",
+               nodecl.}: cint
+
+proc getUsage(
+  who: cint;
+  usage: ptr Usage
+): cint {.importc: "getrusage", header: "<sys/resource.h>".}
 
 proc maxRssMiB*(): float64 {.raises.} =
   ## Peak resident memory for the calling process, in mebibytes.
-  result = peakRss()
-  if result < 0: raise IOError
+  var usage = default(Usage)
+  if getUsage(ownUsage, addr usage) != 0: raise IOError
+  # macOS counts bytes, and other systems kibibytes.
+  let unit = if defined(macosx): 1048576.0 else: 1024.0
+  float64(usage.ru_maxrss)/unit
 
 proc getTics*(): TicType = TicType(getMonoTime().ticks)
 func nsec*(t: TicType): int64 = int64(t)

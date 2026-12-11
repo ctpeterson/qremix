@@ -31,9 +31,19 @@ SOFTWARE.
 ## rank. An error on any rank is raised on every rank.
 
 import qremix/backend/execution
+import qremix/backend/memory
+import qremix/backend/threads
+import qremix/comms/communicator
+import qremix/comms/job
 import qremix/field/private/nativeaccess
+import qremix/io/descriptors
 import qremix/io/regions
+import qremix/io/siteimages
 import qremix/io/sitetypes
+
+import std/atomics
+
+export Checks, SiteSums
 
 type
   FileAccess* = enum
@@ -42,14 +52,10 @@ type
     UpdateFile ## Write parts of a file in place.
 
   SharedFile* = ref object
-    path: string
+    path, temporary: string
     access: FileAccess
-    handle: pointer
+    descriptor: int ## Negative while the file is closed
     length: int
-
-  Checks* = enum
-    ## Checksums to compute over the stored bytes.
-    NoChecks, SiteChecks, WordChecks, MilcChecks, StreamChecks
 
   Transfer* = object
     ## Where and how the values of some fields lie in a file.
@@ -59,60 +65,26 @@ type
     bigEndian*: bool
     checks*: Checks
 
-  SiteSums* = object
-    ## The checksums of a whole record. See io/siteplan.hpp.
-    siteA*, siteB*, milcA*, milcB*, stream*, words*: uint32
-
-  SiteStorage = object
-    data: pointer
-    lanes, bytes, leaf: int
-
-  SitePlan = object
-    fields: ptr SiteStorage
-    numbers: ptr NumberRun
-    dense, packed: ptr int
-    runs, siteBytes, swapped, checks, rank, parity: int
-    extent, local, start: Coordinates
-
-proc openHandle(
-  path: cstring;
-  mode: int
-): pointer {.importc: "qcomm_file_open".}
-
-proc closeHandle(
-  file: pointer;
-  publish: bool
-): bool {.importc: "qcomm_file_close".}
-
-proc handleSize(file: pointer): int {.importc: "qcomm_file_size".}
-
-proc handleBytes(
-  file: pointer;
-  offset: int;
-  data: pointer;
-  count: int;
-  writing: bool
-): bool {.importc: "qcomm_file_bytes".}
-
-proc handleSites(
-  file: pointer;
-  offset: int;
-  plan: ptr SitePlan;
-  writing: bool;
-  sums: ptr SiteSums
-): bool {.importc: "qcomm_file_sites".}
-
-proc problem(): cstring {.importc: "qcomm_file_problem".}
-
 proc check*(ok: bool; message: string) {.raises.} =
   ## Raise ValueError unless a file has the expected contents.
   if not ok:
     exc = newException(Exception, message)
     raise ValueError
 
-proc succeed(ok: bool; path: string) {.raises.} =
-  if not ok:
-    exc = newException(Exception, path & ": " & fromCString(problem()))
+proc agreed(problem: string): string =
+  ## The problem of the first rank that has one
+  let
+    j = activeJob()
+    mine = if problem.len == 0: j.size else: j.rank
+    first = reduced(j.everyone, mine, Least)
+  result = problem
+  if first < j.size: broadcast(result, first)
+
+proc succeed(problem, path: string) {.raises.} =
+  ## Raise a problem of any rank on every rank.
+  let shared = agreed(problem)
+  if shared.len > 0:
+    exc = newException(Exception, path & ": " & shared)
     raise IOError
 
 proc fail*(message: string) {.raises.} =
@@ -121,7 +93,7 @@ proc fail*(message: string) {.raises.} =
 
 func sharedFile*(path: string; access: FileAccess): SharedFile =
   ## Name a file to sequester.
-  SharedFile(path: path, access: access, handle: cast[pointer](0))
+  SharedFile(path: path, access: access, descriptor: -1)
 
 func path*(file: SharedFile): string = file.path
 
@@ -131,49 +103,114 @@ func size*(file: SharedFile): int =
   ## Bytes in the file when it was opened.
   file.length
 
-proc beginSequestration*(file: SharedFile): SharedFile {.raises.} =
-  require(file.handle == nil, "the file is already open")
-  for c in file.path: check(c != '\0', "null byte in a file name")
+func mixed(key: uint64; x: uint64): uint64 =
+  (key xor x)*1099511628211'u64
+
+proc open(file: SharedFile): string =
+  ## Collectively open a file, and return this rank's problem. The first rank
+  ## creates a new file before the others open it.
+  let
+    writing = file.access != ReadFile
+    first = worldRank() == 0
+  if first:
+    file.descriptor =
+      if file.access == CreateFile:
+        createTemporary(file.path, file.temporary)
+      else: openFile(file.path, writing, writing)
+    if file.descriptor < 0: result = lastProblem()
+    else: result = ""
+  else: result = ""
+  result = agreed(result)
+  if result.len > 0: return
+
   var name = file.path
-  file.handle = openHandle(name.toCString, ord(file.access))
-  succeed(file.handle != nil, name)
-  file.length = handleSize(file.handle)
+  if file.access == CreateFile:
+    broadcast(file.temporary, 0)
+    name = file.temporary
+  if not first: file.descriptor = openFile(name, writing, false)
+  result = agreed(if file.descriptor < 0: lastProblem() else: "")
+
+proc beginSequestration*(file: SharedFile): SharedFile {.raises.} =
+  require(file.descriptor < 0, "the file is already open")
+  check(file.path.len > 0, "empty file name")
+  var key = 14695981039346656037'u64
+  for c in file.path:
+    check(c != '\0', "null byte in a file name")
+    key = mixed(key, uint64(ord(c)))
+  agree(
+    activeJob(), OpeningFile, uint64(ord(file.access)), key, always = true
+  )
+
+  let problem = open(file)
+  if problem.len > 0:
+    if file.descriptor >= 0: discard closeFile(file.descriptor)
+    file.descriptor = -1
+    if file.temporary.len > 0 and worldRank() == 0:
+      removeFile(file.temporary)
+    file.temporary = ""
+  succeed(problem, file.path)
+
+  file.length = if worldRank() == 0: fileSize(file.descriptor) else: 0
+  broadcast(file.length, 0)
   file
 
-proc finish(file: SharedFile; publish: bool): bool =
-  let handle = file.handle
-  file.handle = cast[pointer](0)
-  closeHandle(handle, publish)
+proc finish(file: SharedFile; publish: bool): string =
+  ## Collectively close a file, and return the problem.
+  agree(activeJob(), ClosingFile, uint64(ord(publish)))
+  let closed = closeFile(file.descriptor)
+  result = agreed(if closed: "" else: lastProblem())
+  file.descriptor = -1
+  if file.temporary.len == 0: return
+
+  # A new file takes its name once it is complete.
+  var problem = ""
+  if worldRank() == 0:
+    let complete = publish and result.len == 0
+    if complete and not renameFile(file.temporary, file.path):
+      problem = lastProblem()
+    if not complete or problem.len > 0: removeFile(file.temporary)
+  file.temporary = ""
+  problem = agreed(problem)
+  if result.len == 0: result = problem
 
 proc completeSequestration*(file: SharedFile) {.raises.} =
   succeed(finish(file, true), file.path)
 
 proc endSequestration*(file: SharedFile) =
   # Leaving early abandons a new file.
-  if file.handle != nil: discard finish(file, false)
+  if file.descriptor >= 0: discard finish(file, false)
 
 proc get*(file: SharedFile; offset, count: int): string {.raises.} =
   ## Read bytes on every rank.
-  require(file.handle != nil, "reading a file needs sequester")
+  require(file.descriptor >= 0, "reading a file needs sequester")
   check(
     offset >= 0 and count >= 0 and count <= file.size - offset,
     "the file ends early"
   )
+  agree(activeJob(), MovingBytes, agreed(offset), agreed(count))
   result = newString(count)
   if count > 0:
     let data = beginStore(result, count)
-    if data == nil: raise OutOfMemError
-    let ok = handleBytes(file.handle, offset, data, count, false)
+    var problem = 0
+    if worldRank() == 0:
+      problem = moveBytes(file.descriptor, data, count, offset, false)
+    broadcast(activeJob().everyone, data, count, 0)
     endStore(result)
-    succeed(ok, file.path)
+    succeed(explain(problem), file.path)
 
 proc put*(file: SharedFile; offset: int; text: string) {.raises.} =
   ## Write the first rank's bytes.
-  require(file.handle != nil, "writing a file needs sequester")
-  var data = text
-  if data.len > 0:
-    let ok = handleBytes(file.handle, offset, data.toCString, data.len, true)
-    succeed(ok, file.path)
+  require(file.descriptor >= 0, "writing a file needs sequester")
+  agree(activeJob(), MovingBytes, agreed(offset), agreed(text.len), 1)
+  if text.len > 0:
+    var
+      data = text
+      problem = 0
+    if worldRank() == 0:
+      let p = beginStore(data, data.len)
+      problem = moveBytes(file.descriptor, p, data.len, offset, true)
+      endStore(data)
+    succeed(explain(problem), file.path)
 
 proc siteBytes*(t: Transfer): int = bytes(t.numbers)
 
@@ -186,42 +223,254 @@ proc bytes*(t: Transfer): int =
   )
   t.region.sites*size
 
+# One rank's part of a region, in rows along the first axis
+
+type
+  Box = object
+    start, local: Coordinates
+
+func rowsBefore(b: Box; r: FieldRegion; row: int): int =
+  ## How many of its rows come before this row of the file
+  var
+    below = 1
+    count = 1
+  for d in 1..<r.rank:
+    below *= r.extent[d]
+    count *= b.local[d]
+  if row >= below: return count
+  result = 0
+  for e in 1..<r.rank:
+    let d = r.rank - e
+    if count == 0: break
+    below = below div r.extent[d]
+    count = count div b.local[d]
+    let x = row div below mod r.extent[d] - b.start[d]
+    result += min(max(x, 0), b.local[d])*count
+    if x < 0 or x >= b.local[d]: break
+
+func place(b: Box; r: FieldRegion; row: int): int =
+  ## The row of the file that is this one of its rows
+  var
+    weight = 1
+    rest = row
+  result = 0
+  for d in 1..<r.rank:
+    result += (b.start[d] + rest mod b.local[d])*weight
+    rest = rest div b.local[d]
+    weight *= r.extent[d]
+
+func after(p: Address; bytes: int): pointer =
+  cast[pointer](cast[uint](p) + uint(bytes))
+
+proc trade(
+  file: int;
+  offset: int;
+  region: FieldRegion;
+  images: var SiteImages;
+  siteBytes: int;
+  writing: bool;
+  sums: var SiteSums
+): int =
+  ## The ranks' sites are interleaved in the file. Every rank is in charge of
+  ## a part of the file, and the others trade sites with it, some rows at a
+  ## time.
+  let
+    j = activeJob()
+    mine = Box(start: region.start, local: region.local)
+    boxes = gathered(j.everyone, mine)
+  var rows = 1
+  for d in 1..<region.rank: rows *= region.extent[d]
+  let
+    rowBytes = region.extent[0]*siteBytes
+    part = (rows + j.size - 1) div j.size
+    # Pieces of 4 MiB stay in the cache, and file systems still like them.
+    step = min(max((1 shl 22) div rowBytes, 1), part)
+    stretch = newScratch(step*rowBytes, false)
+
+  var
+    ours = newSeq[cint](j.size)
+    oursAt = newSeq[cint](j.size)
+    theirs = newSeq[cint](j.size)
+    theirsAt = newSeq[cint](j.size)
+    image = Scratch()
+    traded = Scratch()
+    imageBytes = 0
+    tradedBytes = 0
+    done = 0
+  result = 0
+  while done < part:
+    # The rows that a rank in charge of them moves in this turn
+    template firstOf(rank: int): int = min(rows, rank*part + done)
+    template pastOf(rank: int): int =
+      min(rows, rank*part + min(part, done + step))
+    let
+      begin = firstOf(j.rank)
+      past = max(begin, pastOf(j.rank))
+    var
+      here = 0
+      there = 0
+    for r in 0..<j.size:
+      oursAt[r] = cint(here)
+      theirsAt[r] = cint(there)
+      let
+        a = rowsBefore(mine, region, pastOf(r)) -
+          rowsBefore(mine, region, firstOf(r))
+        b = rowsBefore(boxes[r], region, past) -
+          rowsBefore(boxes[r], region, begin)
+      ours[r] = cint(a*mine.local[0])
+      theirs[r] = cint(b*boxes[r].local[0])
+      here += int(ours[r])
+      there += int(theirs[r])
+    if imageBytes < here*siteBytes:
+      imageBytes = here*siteBytes
+      image = newScratch(imageBytes, false)
+    if tradedBytes < there*siteBytes:
+      tradedBytes = there*siteBytes
+      traded = newScratch(tradedBytes, false)
+
+    template copyImages() =
+      for r in 0..<j.size:
+        if ours[r] > 0:
+          shareRows(
+            images, after(image.data, int(oursAt[r])*siteBytes),
+            rowsBefore(mine, region, firstOf(r)),
+            rowsBefore(mine, region, pastOf(r)), sums
+          )
+    template arrange() =
+      for r in 0..<j.size:
+        let
+          box = boxes[r]
+          width = box.local[0]*siteBytes
+          start = rowsBefore(box, region, begin)
+        var i = 0
+        while i*box.local[0] < int(theirs[r]):
+          let
+            a = after(traded.data, int(theirsAt[r])*siteBytes + i*width)
+            row = place(box, region, start + i) - begin
+            b = after(
+              stretch.data, row*rowBytes + box.start[0]*siteBytes
+            )
+          if writing: copyMem(b, a, width)
+          else: copyMem(a, b, width)
+          inc i
+    template moveStretch() =
+      if result == 0 and past > begin:
+        result = moveBytes(
+          file, after(stretch.data, 0), (past - begin)*rowBytes,
+          offset + begin*rowBytes, writing
+        )
+
+    if writing:
+      copyImages()
+      tradeBlocks(
+        j.everyone, after(image.data, 0), ours, oursAt,
+        after(traded.data, 0), theirs, theirsAt, siteBytes
+      )
+      arrange()
+      moveStretch()
+    else:
+      moveStretch()
+      arrange()
+      tradeBlocks(
+        j.everyone, after(traded.data, 0), theirs, theirsAt,
+        after(image.data, 0), ours, oursAt, siteBytes
+      )
+      copyImages()
+    done += step
+
+# This rank's sites are adjacent in the file. Every thread moves its own
+# pieces, small enough to stay in its cache.
+
+type StreamJob = object
+  images: ptr SiteImages
+  sums: ptr SiteSums
+  file, offset, step, problem: int
+  writing: bool
+
+proc streamPieces(job: ptr StreamJob; first, past: int) {.cdecl.} =
+  let
+    width = job.images.rowBytes
+    image = newScratch(job.step*width, false)
+  for piece in first..<past:
+    if atomicLoad(job.problem) != 0: return
+    let
+      a = piece*job.step
+      b = min(job.images.rows, a + job.step)
+    if job.writing:
+      copyRows(job.images, after(image.data, 0), a, b, job.sums)
+    let problem = moveBytes(
+      job.file, after(image.data, 0), (b - a)*width, job.offset + a*width,
+      job.writing, shared = false
+    )
+    if problem != 0: atomicStore(job.problem, problem)
+    elif not job.writing:
+      copyRows(job.images, after(image.data, 0), a, b, job.sums)
+
+proc stream(
+  file, offset: int;
+  images: var SiteImages;
+  writing: bool;
+  sums: var SiteSums
+): int =
+  var job = StreamJob(
+    images: addr images, sums: addr sums, file: file, offset: offset,
+    step: max(1, (1 shl 20) div max(1, images.rowBytes)), writing: writing
+  )
+  shareRange(
+    (images.rows + job.step - 1) div job.step, addr job,
+    cast[RangeBody](streamPieces)
+  )
+  job.problem
+
 proc move(
   file: SharedFile;
   t: Transfer;
   storage: seq[SiteStorage];
   writing: bool
 ): SiteSums {.raises.} =
-  var
-    storage = storage
-    numbers = t.numbers
-    dense = t.region.dense
-    packed = t.region.packed
-
-  # A rank may hold no sites of the region.
-  dense.add 0
-  packed.add 0
-
-  var plan = SitePlan(
-    fields: addr storage[0],
-    numbers: addr numbers[0],
-    dense: addr dense[0],
-    packed: addr packed[0],
-    runs: numbers.len,
-    siteBytes: t.siteBytes,
-    swapped: ord(t.bigEndian != defined(bigEndian)),
-    checks: if t.checks == NoChecks: 0 else: 1 shl (ord(t.checks) - 1),
-    rank: t.region.rank,
-    parity: t.region.parity,
-    extent: t.region.extent,
-    local: t.region.local,
-    start: t.region.start
-  )
-  require(file.handle != nil, "a transfer needs sequester")
+  ## Collectively move the sites of a region to or from their image.
+  require(file.descriptor >= 0, "a transfer needs sequester")
+  let
+    j = activeJob()
+    r = t.region
+    siteBytes = t.siteBytes
   discard t.bytes
+  var
+    key = mixed(mixed(uint64(r.rank), agreed(siteBytes)), agreed(t.offset))
+    volume = 1
+    count = 1
+    position = 0
+    contiguous = true
+    partial = false
+  for d in 0..<r.rank:
+    if partial and r.local[d] > 1: contiguous = false
+    partial = partial or r.local[d] < r.extent[d]
+    position += r.start[d]*volume
+    volume *= r.extent[d]
+    count *= r.local[d]
+    key = mixed(key, agreed(r.extent[d]))
+  agree(
+    j, MovingSites, key, uint64(ord(writing)), uint64(ord(t.checks)), true
+  )
+
+  var images = newSiteImages(
+    r, t.numbers, storage, t.bigEndian != defined(bigEndian), t.checks,
+    writing
+  )
+  let interleaved = not contiguous and count > 0
+  var problem = 0
   result = default(SiteSums)
-  let ok = handleSites(file.handle, t.offset, addr plan, writing, addr result)
-  succeed(ok, file.path)
+  if reduced(j.everyone, ord(interleaved), Greatest) == 1:
+    problem = trade(
+      file.descriptor, t.offset, r, images, siteBytes, writing, result
+    )
+  elif count > 0:
+    problem = stream(
+      file.descriptor, t.offset + position*siteBytes, images, writing, result
+    )
+  succeed(explain(problem), file.path)
+  reduce(j.everyone, addr result.siteA, 5, Xor)
+  reduce(j.everyone, addr result.words, 1, Sum)
 
 proc storage[T](f: Field[T]; data: pointer): SiteStorage {.untyped.} =
   SiteStorage(
