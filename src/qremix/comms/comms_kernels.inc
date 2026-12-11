@@ -50,18 +50,9 @@ extern "C" void* qcomm_buffer_alloc(size_t n, bool device) {
   if (!p) fail("halo buffer allocation failed");
   return p;
 }
-extern "C" void qcomm_buffer_free(void* p, bool device) {
-  if (!p) return;
-  if (!device) { std::free(p); return; }
-#if defined(EX_HIP)
-  check(hipFree(p));
-#elif defined(EX_CUDA)
-  check(cudaFree(p));
-#elif defined(EX_SYCL)
-  sycl::free(p, runtime().queue);
-#else
-  fail("device buffer on CPU backend");
-#endif
+extern "C" void qcomm_buffer_free(void* p, size_t n, bool device) {
+  if (device) freeDevice(p, n);
+  else std::free(p);
 }
 extern "C" void qcomm_copy(void* dst, const void* src, size_t n, bool gpuDst, bool gpuSrc) {
   if (!n) return;
@@ -89,7 +80,9 @@ struct RemixHaloMap {
   __host__ __device__
 #endif
   void operator()(size_t site) const {
-    const size_t slot = slots[site], lane = slot % lanes, outer = slot / lanes;
+    // Compact stencil packets already use destination halo slot order.
+    const size_t slot = slots ? slots[site] : site;
+    const size_t lane = slot % lanes, outer = slot / lanes;
     for (size_t c = 0; c < siteBytes; c += leaf) {
       const size_t encoded = (outer * siteBytes + c) * lanes + lane * leaf;
       for (size_t b = 0; b < leaf; ++b) {

@@ -28,6 +28,7 @@ SOFTWARE.
 ## Execution, communication, configuration and lattice setup.
 
 import qremix/backend/execution
+import qremix/backend/memory
 import qremix/comms/communicator
 import qremix/base/hyper
 import qremix/base/params
@@ -35,4 +36,4 @@ import qremix/base/profile
 import qremix/base/stdUtils
 import qremix/base/xml
 
-export execution, communicator, hyper, params, profile, stdUtils, xml
+export execution, memory, communicator, hyper, params, profile, stdUtils, xml

@@ -28,25 +28,23 @@ SOFTWARE.
 
 import qremix
 
-import std/syncio
-
 proc run() =
   let
     nx = if worldSize() == 4: 2 else: worldSize()
     full = newLattice([16, 16], mpi = [nx, worldSize() div nx], simd = [2, 2])
     half = full.newCheckerboardLattice(mask = [1, 0], checkerDim = 0)
   var
-    src = full.newField(float64)
-    shifted = full.newField(float64, layout = Lexicographic)
+    src = full.newField(Real[D])
+    shifted = full.newField(Real[D], layout = Lexicographic)
 
   within Accelerator:
     var w = src.view(WriteDiscard)
     parallel for n in full.sites(Dense):
-      w[n] = float64(globalLinear(full, n, UnsetParity))
+      w[n] = Real[D](full.globalLinear(n, UnsetParity))
 
-  shifted.fill(0.0)
+  shifted.fill(Real[D](0))
   for p in [Even, Odd]:
-    var a = half.newField(float64)
+    var a = half.newField(Real[D])
     pickCheckerboard(p, a, src)
 
     let
@@ -61,7 +59,7 @@ proc run() =
       let
         g = full.globalCoords(n, UnsetParity)
         h = siteAt(domain(half, ScalarSite), half.localSlot(g))
-        base = 7*globalLinear(full, n, UnsetParity)
+        base = 7*full.globalLinear(n, UnsetParity)
 
       samples[base] = float64(worldRank())
       samples[base+1] = float64(n.outer)
@@ -69,12 +67,11 @@ proc run() =
       samples[base+3] = float64(h.outer)
       samples[base+4] = float64(h.lane)
       samples[base+5] = float64(half.siteParity(g))
-      samples[base+6] = v[n]
+      samples[base+6] = v[n].toDouble
 
   globalSumInPlace(samples)
-  if worldRank() == 0:
-    for i in 0..<samples.len: echo "sample ", i, " ", samples[i]
+  for i in 0..<samples.len: print "sample ", i, " ", samples[i]
 
-remixInit()
+remix.init()
 run()
-remixFinalize()
+remix.finalize()

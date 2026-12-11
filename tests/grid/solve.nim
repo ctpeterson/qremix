@@ -28,8 +28,6 @@ SOFTWARE.
 
 import qremix
 
-import std/syncio
-
 type Site = Vector[Complex[D], 2]
 
 proc run() =
@@ -44,11 +42,11 @@ proc run() =
   within Accelerator:
     var v = exact.view(WriteDiscard)
     parallel for n in grid.sites(Dense):
-      let x = grid.globalCoords(n.slot, UnsetParity)
+      let x = grid.globalCoords(n, UnsetParity)
       var s = default(Site)
 
       for c in 0..<2:
-        s[c] = complex[D](
+        s[c] = Complex[D](
           float64((3*x[0]+x[0]*x[1]+2*x[1]+c) mod 19-9),
           float64((2*x[0]+x[1]*x[1]+3*c) mod 13-6)
         )
@@ -65,7 +63,7 @@ proc run() =
       z = solution.view(Read)
 
     for i in grid.sites(Dense):
-      let g = globalLinear(grid, i, UnsetParity)
+      let g = grid.globalLinear(i, UnsetParity)
       for c in 0..<2:
         samples[8*g+4*c] = b[i][c].re
         samples[8*g+4*c+1] = b[i][c].im
@@ -73,10 +71,9 @@ proc run() =
         samples[8*g+4*c+3] = z[i][c].im
 
   globalSumInPlace(samples)
-  if worldRank() == 0:
-    for i in 0..<samples.len: echo "sample ", i, " ", samples[i]
-    echo "iterations ", cg.iterations
+  for i in 0..<samples.len: print "sample ", i, " ", samples[i]
+  print "iterations ", cg.iterations
 
-remixInit()
+remix.init()
 run()
-remixFinalize()
+remix.finalize()

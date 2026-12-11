@@ -26,6 +26,8 @@ SOFTWARE.
 
 ## Floating-point primitives mapped to the host and device math libraries.
 
+{.passL: "-lm".}
+
 func deviceSqrt*(
   x: float64
 ): float64 {.importc: "remix_math_sqrt", header: "${path}/remix_math.h".}

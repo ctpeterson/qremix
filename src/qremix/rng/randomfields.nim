@@ -27,10 +27,16 @@ SOFTWARE.
 
 ## One random stream per global site. The stream advances in component order,
 ## independently of MPI decomposition and physical storage layout.
+## The fill operations follow QEX's rng/distributionUtils.nim.
+## The RNG field owns one engine state per site, as in GridParallelRNG.
+## See Grid (https://github.com/paboyle/Grid) and ATTRIBUTION.md.
 
-import qremix/comms/communicator
 import qremix/backend/execution
-import random
+import qremix/comms/communicator
+import qremix/rng/sitestreams
+import qremix/rng/sitevalues
+
+export sitevalues
 
 proc newStreams[R](
   grid: Lattice[RemixLanes];
@@ -48,7 +54,7 @@ proc newStreams[R](
     var streams = result.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      streams[n] = siteStream(R, shared, uint64(globalLinear(grid, n, parity)))
+      streams[n] = siteStream(R, shared, uint64(grid.globalLinear(n, parity)))
 
 template newRNGField*[R](
   grid: Lattice[RemixLanes];
@@ -58,55 +64,6 @@ template newRNGField*[R](
 ): untyped {.untyped.} =
   ## Collective. Rank zero supplies the seed. Select parity on a checkerboard.
   newStreams(grid, R, seed, parity, operationLocation())
-
-func drawInto[T: SomeFloat|Half; R](
-  x: var T;
-  r: var R;
-  normal: bool
-) {.untyped.} =
-  if normal: x = convertPrecision(T, r.gaussian())
-  else: x = convertPrecision(T, r.uniform())
-
-func drawInto[P: static[int]; R](
-  x: var Real[P];
-  r: var R;
-  normal: bool
-) {.untyped.} =
-  drawInto(x.value, r, normal)
-
-func drawInto[P: static[int]; R](
-  x: var Complex[P];
-  r: var R;
-  normal: bool
-) {.untyped.} =
-  drawInto(x.re, r, normal)
-  drawInto(x.im, r, normal)
-
-func drawInto[T, R; N: static[int]](
-  x: var Vector[T, N];
-  r: var R;
-  normal: bool
-) {.untyped.} =
-  for i in 0..<N: drawInto(x.data[i], r, normal)
-
-func drawInto[T, R; N: static[int]](
-  x: var Matrix[T, N];
-  r: var R;
-  normal: bool
-) {.untyped.} =
-  for i in 0..<N:
-    for j in 0..<N: drawInto(x.data[i][j], r, normal)
-
-func drawInto[T, R; N: static[int]](
-  x: var array[N, T];
-  r: var R;
-  normal: bool
-) {.untyped.} =
-  for i in 0..<N: drawInto(x[i], r, normal)
-
-func uniform*[T, R](x: var T; r: var R) {.untyped.} = drawInto(x, r, false)
-
-func gaussian*[T, R](x: var T; r: var R) {.untyped.} = drawInto(x, r, true)
 
 proc fill[T, R; normal: static[bool]](
   dst: var Field[T];
@@ -128,7 +85,8 @@ proc fill[T, R; normal: static[bool]](
         state = streams[n]
         value = default(T)
 
-      drawInto(value, state, normal)
+      when normal: gaussian(value, state)
+      else: uniform(value, state)
       values[n] = value
       streams[n] = state
 

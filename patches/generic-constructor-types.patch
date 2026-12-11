@@ -1,0 +1,56 @@
+--- a/src/nimony/sem.nim
++++ b/src/nimony/sem.nim
+@@ -1733,7 +1733,7 @@
+   swap c.phase, phase
+   let start = dest.len
+   var it = Item(n: n, typ: c.types.autoType)
+-  semExpr c, dest, it
++  semExpr c, dest, it, (if context == InInvokeHead: {PreferTypes} else: {})
+   n = it.n
+   if context == AllowValues:
+     let emitted = cursorAt(dest, start)
+@@ -5915,7 +5915,9 @@
+              # semBuiltinSubscript
+   var lhsBuf = createTokenBuf(4)
+   var lhs = Item(n: n, typ: c.types.autoType)
+-  semExpr c, lhsBuf, lhs, {KeepMagics}
++  # Bare T[P] can denote a type descriptor even if T also names a generic
++  # constructor. T[P](args) resolves its callable candidates in semCall.
++  semExpr c, lhsBuf, lhs, {KeepMagics, PreferTypes}
+   it.n = lhs.n
+   lhs.n = cursorAt(lhsBuf, 0)
+   if lhs.n.isTagLit and lhs.n.cursorTagId == nifpools.ErrT:
+@@ -6242,12 +6244,23 @@
+       takeTree dest, n
+     addSymChoiceSyms(c, dest, pool.strings.getOrIncl(name), marker, info)
+ 
+-proc semSymChoice(c: var SemContext; dest: var TokenBuf; it: var Item; flags: set[SemFlag] = {}) =
++proc semSymChoice(c: var SemContext; dest: var TokenBuf; it: var Item; flags: set[SemFlag]) =
++  let start = dest.len
++  let info = it.n.info
+   if it.n.exprKind == OchoiceX:
+     # could restrict to callees
+     expandSymChoice c, dest, it.n
+   else:
+     takeTree dest, it.n
++
++  # A generic body may have already bound the name to an overload set.
++  # Apply the same type preference as for a freshly looked-up identifier.
++  if PreferTypes in flags:
++    let candidate = uniqueTypeCandidate(c, dest, start)
++    if candidate != SymId(0):
++      dest.shrink start
++      dest.addSymUse candidate, info
++      semExprSym c, dest, it, fetchSym(c, candidate), start, flags
+ 
+ proc semExpr*(c: var SemContext; dest: var TokenBuf; it: var Item; flags: set[SemFlag] = {}) =
+   case it.n.kind
+@@ -6598,7 +6611,7 @@
+       # like system's `in` — `contains(y, x)` — can never see a `contains` the
+       # *caller* imported: `sub in str` failed while `contains(str, sub)` on the
+       # same line resolved. `cchoice` stays closed; that is what `bind` is for.
+-      semSymChoice c, dest, it
++      semSymChoice c, dest, it, flags
+     of HaddrX, HderefX:
+       takeInto dest, it.n:
+         # this is exactly what we need here as these operators have the same

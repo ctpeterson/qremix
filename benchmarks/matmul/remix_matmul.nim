@@ -28,7 +28,6 @@ SOFTWARE.
 
 import qremix
 
-import std/syncio
 import std/cmdline
 import std/posix/posix
 
@@ -70,8 +69,8 @@ proc bench(side: int) =
 
   for i in 0..<3:
     for j in 0..<3:
-      left[i, j] = complex[D](float64(1+2*i-j), float64(i+j))
-      right[i, j] = complex[D](float64(j+1), float64(1-i))
+      left[i, j] = Complex[D](1+2*i-j, i+j)
+      right[i, j] = Complex[D](j+1, 1-i)
 
   within Host:
     var
@@ -93,7 +92,7 @@ proc bench(side: int) =
   for batch in 0..<7:
     let begin = seconds()
     for i in 0..<reps: multiply(l, a, b, c)
-    echo "seconds ", (seconds()-begin)/float64(reps)
+    print "seconds ", (seconds()-begin)/float64(reps)
 
   let total = sum(c)
   for i in 0..<3:
@@ -106,11 +105,10 @@ proc bench(side: int) =
         re += (1+2*i-k)*(j+1)-(i+k)*(1-k)
         im += (1+2*i-k)*(1-k)+(i+k)*(j+1)
       require(
-        total[i, j] == complex[D](float64(re*l.globalSites),
-                                  float64(im*l.globalSites)),
+        total[i, j] == Complex[D](re*l.globalSites, im*l.globalSites),
         "QrEmiX matrix product checksum failed"
       )
 
-remixInit()
+remix.init()
 bench(if paramCount() > 0 and paramStr(1) == "8": 8 else: 4)
-remixFinalize()
+remix.finalize()

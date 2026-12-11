@@ -29,8 +29,6 @@ SOFTWARE.
 
 import qremix
 
-import std/syncio
-
 type
   M = Matrix[Complex[D], 2]
   V = Vector[Complex[D], 2]
@@ -51,18 +49,18 @@ proc run() =
       ve = v.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      let x = grid.globalCoords(n.slot, UnsetParity)
+      let x = grid.globalCoords(n, UnsetParity)
       var
         m = default(M)
         w = default(V)
 
       for r in 0..<2:
-        w[r] = complex[D](
+        w[r] = Complex[D](
           float64((2*x[0]+x[1]+r) mod 7-2),
           float64((x[0]+x[1]+3*r) mod 9-4)
         )
         for c in 0..<2:
-          m[r, c] = complex[D](
+          m[r, c] = Complex[D](
             float64((x[0]+2*x[1]+5*r+c) mod 13-6),
             float64((3*x[0]+x[1]+r+2*c) mod 11-5)
           )
@@ -98,7 +96,7 @@ proc run() =
       tr = traces.view(Read)
 
     for n in grid.sites(Dense):
-      let base = 14*globalLinear(grid, n, UnsetParity)
+      let base = 14*grid.globalLinear(n, UnsetParity)
 
       for r in 0..<2:
         for c in 0..<2:
@@ -120,9 +118,8 @@ proc run() =
           samples.add(plane[r, c].re)
           samples.add(plane[r, c].im)
 
-  if worldRank() == 0:
-    for i in 0..<samples.len: echo "sample ", i, " ", samples[i]
+  for i in 0..<samples.len: print "sample ", i, " ", samples[i]
 
-remixInit()
+remix.init()
 run()
-remixFinalize()
+remix.finalize()

@@ -33,11 +33,11 @@ export communicator
 
 proc commsInit*() =
   ## Open the QrEmiX communicator on the MPI main thread.
-  remixInit()
+  remix.init()
 
 proc commsFinalize*() =
   ## Close QrEmiX communication after the final collective.
-  remixFinalize()
+  remix.finalize()
 
 proc commsBarrier*() = barrier()
 

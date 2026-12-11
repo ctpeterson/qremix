@@ -26,21 +26,20 @@ SOFTWARE.
 
 ## The job communicator carries reductions and traffic between nodes. Its
 ## shared-memory subcommunicator contains only ranks on this physical node.
-## Initialize and finalize QrEmiX on the MPI main thread. Every rank must enter
-## collectives in the same order and use matching buffer sizes and types.
+## Every rank must enter collectives in the same order, on the MPI main thread,
+## and use matching buffer sizes and types.
 ##
 ## Sending traffic within a node through shared memory follows Grid
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
+import qremix/backend/session
 import qremix/backend/target
+
+export session
 
 type Transport* = enum
   ## Routes counted by the halo exchange, in received bytes.
   SharedMemory, DevicePeer, GlobalMpi
-
-proc remixInit*() {.importc: "qcomm_init".}
-
-proc remixFinalize*() {.importc: "qcomm_finalize".}
 
 proc barrier*() {.importc: "qcomm_barrier".}
 
@@ -60,6 +59,8 @@ proc nodeRankOf*(worldRank: int): int {.importc: "qcomm_node_of".}
 proc receivedBytes(kind: int): int {.importc: "qcomm_bytes".}
 
 proc transportBytes*(route: Transport): int = receivedBytes(ord(route))
+
+proc transportBytes*(r: Remix; route: Transport): int = transportBytes(route)
 
 proc reduceSum(p: pointer; n, kind: int) {.importc: "qcomm_sum".}
 

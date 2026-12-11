@@ -32,9 +32,6 @@ SOFTWARE.
 ## (https://github.com/paboyle/Grid), as do the lane permutations and the
 ## treatment of a scalar as a multiple of the identity. See ATTRIBUTION.md.
 
-when not defined(windows):
-  {.passL: "-lm".}
-
 import qremix/backend/devicemath
 import qremix/field/tensors/half
 import qremix/field/tensors/precision
@@ -90,15 +87,33 @@ type
   PackedComplex*[P, L: static[int]] = object
     re*, im*: Word[storageType(P), L]
 
+# The original float64 procedures also serve existing callers that take
+# a constructor as a procedure value.
 func real*[P: static[int]](x: float64): Real[P] {.untyped.} =
   when P == H: Real[P](value: toHalf(x))
   else: Real[P](value: storageType(P)(x))
+
+template Real*[P: static[int]](x: SomeNumber = 0): untyped {.untyped.} =
+  ## Construct a real scalar at precision P from a number or site coordinate.
+  real[P](float64(x))
+
+func Real*[P: static[int]](x: Real[P]): Real[P] = x
 
 func complex*[P: static[int]](
   re: float64;
   im: float64 = 0.0
 ): Complex[P] {.untyped.} =
-  Complex[P](re: real[P](re).value, im: real[P](im).value)
+  Complex[P](re: Real[P](re).value, im: Real[P](im).value)
+
+template Complex*[P: static[int]](
+  re: SomeNumber = 0;
+  im: SomeNumber = 0
+): untyped {.untyped.} =
+  ## Construct a complex scalar at precision P. The imaginary part defaults
+  ## to zero. Each component is rounded to the requested precision.
+  complex[P](float64(re), float64(im))
+
+func Complex*[P: static[int]](x: Complex[P]): Complex[P] = x
 
 func toDouble*[P: static[int]](x: Real[P]): float64 {.untyped.} =
   when P == H: float64(toSingle(x.value))
@@ -141,16 +156,16 @@ func `*`*[P: static[int]](a: Complex[P]; b: Real[P]): Complex[P] {.untyped.} =
 
 # A native real coefficient is rounded once to the site's declared precision.
 func `*`*[P: static[int]](a: float64; b: Real[P]): Real[P] {.untyped.} =
-  real[P](a)*b
+  Real[P](a)*b
 
 func `*`*[P: static[int]](a: Real[P]; b: float64): Real[P] {.untyped.} =
-  a*real[P](b)
+  a*Real[P](b)
 
 func `*`*[P: static[int]](a: float64; b: Complex[P]): Complex[P] {.untyped.} =
-  real[P](a)*b
+  Real[P](a)*b
 
 func `*`*[P: static[int]](a: Complex[P]; b: float64): Complex[P] {.untyped.} =
-  a*real[P](b)
+  a*Real[P](b)
 
 func `+`*[P: static[int]](a: Complex[P]; b: Real[P]): Complex[P] {.untyped.} =
   Complex[P](re: a.re + b.value, im: a.im)
@@ -641,11 +656,11 @@ template broadcast*[T](value: T; lanes: static[int]): untyped {.untyped.} =
 func widen*[T: SomeNumber](x: T): wideType(T) {.untyped.} = wideType(T)(x)
 
 func widen*[P: static[int]](x: Real[P]): Real[D] {.untyped.} =
-  real[D](toDouble(x))
+  Real[D](toDouble(x))
 
 func widen*[P: static[int]](x: Complex[P]): Complex[D] {.untyped.} =
-  when P == H: complex[D](float64(toSingle(x.re)), float64(toSingle(x.im)))
-  else: complex[D](float64(x.re), float64(x.im))
+  when P == H: Complex[D](float64(toSingle(x.re)), float64(toSingle(x.im)))
+  else: Complex[D](float64(x.re), float64(x.im))
 
 func widen*[T; N: static[int]](
   x: Vector[T, N]
@@ -691,7 +706,7 @@ func `*`*[P, L: static[int]](
   alpha: float64;
   a: PackedComplex[P, L]
 ): PackedComplex[P, L] {.untyped.} =
-  real[P](alpha)*a
+  Real[P](alpha)*a
 
 func `*`*[P, L: static[int]](
   a: PackedComplex[P, L];

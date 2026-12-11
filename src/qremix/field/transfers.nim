@@ -40,7 +40,11 @@ proc bufferAlloc(
   device: bool
 ): pointer {.importc: "qcomm_buffer_alloc".}
 
-proc bufferFree(p: pointer; device: bool) {.importc: "qcomm_buffer_free".}
+proc bufferFree(
+  p: pointer;
+  bytes: int;
+  device: bool
+) {.importc: "qcomm_buffer_free".}
 
 proc bufferCopy(
   dst: pointer,
@@ -131,11 +135,11 @@ proc transfer[T](
       let wire = bufferAlloc(n*sizeof(T), gpu)
       mapSites(input, wire, r, n, sizeof(T), leaf, src.storageLanes, gpu, true)
       mapSites(dest, wire, w, n, sizeof(T), leaf, dst.storageLanes, gpu, false)
-      bufferFree(wire, gpu)
+      bufferFree(wire, n*sizeof(T), gpu)
 
     if gpu:
-      bufferFree(r, true)
-      bufferFree(w, true)
+      bufferFree(r, n*sizeof(int), true)
+      bufferFree(w, n*sizeof(int), true)
 
 proc pickAt[T](
   p: int;

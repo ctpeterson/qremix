@@ -38,6 +38,7 @@ import std/strutils
 import std/hashes
 
 type Lowering = object
+  arrows: HashSet[SymId]
   variables, views, indices: HashSet[SymId]
   viewTypes, iterators, packedProducts: HashSet[SymId]
   library, moduleKey: string
@@ -72,6 +73,8 @@ proc collect(f: var Lowering; n: NifCursor) =
             (f.owned(head.symId, "[]") or f.owned(head.symId, "[]=") or
              f.owned(head.symId, "value")):
           f.indices.incl r.name.symId
+        if head.kind == Symbol and f.owned(head.symId, "->"):
+          f.arrows.incl r.name.symId
         if head.kind == Symbol and f.owned(head.symId, "siteIndices"):
           f.iterators.incl r.name.symId
 
@@ -85,10 +88,61 @@ proc collect(f: var Lowering; n: NifCursor) =
         if d.typ.kind == Symbol and d.typ.symId in f.viewTypes:
           f.views.incl d.name.symId
 
+type ShiftPair = tuple[field, stencil: SymId]
+
+proc selectorRoot(n: NifCursor): SymId =
+  result = default(SymId)
+  # s.east, s.family[i,j], and s[k] all have one explicit view receiver.
+  if n.kind == Symbol: return n.symId
+  if n.exprKind == DotX or (n.kind == TagLit and n.tagText == "expr"):
+    return selectorRoot(firstChild(n))
+  if n.kind == TagLit and n.tagText in ["baseobj", "conv", "hconv"]:
+    var value = firstChild(n)
+    while value.hasMore:
+      let root = selectorRoot(value)
+      if root != default(SymId): result = root
+      skip value
+    return
+  if n.exprKind in {CallX, HcallX, InfixX}:
+    var c = firstChild(n)
+    skip c
+    if c.hasMore: return selectorRoot(c)
+
+proc shifted(
+  f: Lowering;
+  n: NifCursor;
+  loop: SymId;
+  pair: var ShiftPair;
+  selector: var NifCursor
+): bool =
+  result = false
+  if n.exprKind notin {CallX, HcallX, InfixX}: return
+  var c = firstChild(n)
+  if c.kind != Symbol or c.symId notin f.indices or
+      c.symId.symBasename != "[]": return
+  skip c
+  if c.kind != Symbol or c.symId notin f.views: return
+  let field = c.symId
+  skip c
+  if c.exprKind notin {CallX, HcallX, InfixX}: return
+  var arrow = firstChild(c)
+  if arrow.kind != Symbol or arrow.symId notin f.arrows: return
+  skip arrow
+  if arrow.kind != Symbol or arrow.symId != loop: return
+  skip arrow
+  let root = selectorRoot(arrow)
+  if root notin f.variables: return
+  pair = (field, root)
+  selector = arrow
+  result = true
+
 proc validSites(f: Lowering; n: NifCursor; loop: SymId): bool =
   # A whole view may only occur as the receiver of library indexing at this
   # exact site. Helpers consume site values, never unchecked whole-field
   # handles.
+  var pair = default(ShiftPair)
+  var selector = NifCursor()
+  if f.shifted(n, loop, pair, selector): return f.validSites(selector, loop)
   if n.kind == Symbol: return n.symId notin f.views
   if n.kind != TagLit: return true
   if n.exprKind in {CallX, InfixX, HcallX}:
@@ -112,27 +166,64 @@ proc validSites(f: Lowering; n: NifCursor; loop: SymId): bool =
     skip c
   true
 
+proc storageIndexOnly(f: Lowering; n: NifCursor; loop: SymId): bool =
+  # Packed GPU lanes only need their word and lane for field indexing. Keep
+  # the full token when user code reads it or passes it to another routine.
+  if n.kind == Symbol: return n.symId != loop
+  if n.kind != TagLit: return true
+  var c = firstChild(n)
+  if n.exprKind in {CallX, HcallX, InfixX} and c.kind == Symbol and
+      c.symId in f.indices:
+    var arg = c
+    skip arg
+    if arg.kind == Symbol and arg.symId in f.views:
+      skip arg
+      if arg.kind == Symbol and arg.symId == loop:
+        skip arg
+        c = arg
+      else:
+        var pair = default(ShiftPair)
+        var selector = NifCursor()
+        if f.shifted(n, loop, pair, selector):
+          return f.storageIndexOnly(selector, loop)
+  while c.hasMore:
+    if not f.storageIndexOnly(c, loop): return false
+    skip c
+  true
+
 proc collectUses(
   f: Lowering;
   n: NifCursor;
   locals: HashSet[SymId];
-  caps: var seq[SymId]
+  caps: var seq[SymId];
+  loop: SymId;
+  pairs: var seq[ShiftPair]
 ) =
-  if n.kind == Symbol:
+  var pair = default(ShiftPair)
+  var selector = NifCursor()
+  if f.shifted(n, loop, pair, selector):
+    if pair notin pairs: pairs.add pair
+    f.collectUses(selector, locals, caps, loop, pairs)
+  elif n.kind == Symbol:
     if n.symId in f.variables and n.symId notin locals and n.symId notin caps:
       caps.add n.symId
   elif n.kind == TagLit:
     var c = firstChild(n)
     if n.exprKind == DotX:
       # Field names share the local symbol namespace.
-      f.collectUses(c, locals, caps)
+      f.collectUses(c, locals, caps, loop, pairs)
       return
     if n.exprKind == KvX or n.otherKind == KvU: skip c
     while c.hasMore:
-      f.collectUses(c, locals, caps)
+      f.collectUses(c, locals, caps, loop, pairs)
       skip c
 
-proc captures(f: Lowering; n: NifCursor; loop: SymId): seq[SymId] =
+proc captures(
+  f: Lowering;
+  n: NifCursor;
+  loop: SymId;
+  pairs: var seq[ShiftPair]
+): seq[SymId] =
   var locals = initHashSet[SymId]()
   locals.incl loop
   var c = firstChild(n)
@@ -140,7 +231,7 @@ proc captures(f: Lowering; n: NifCursor; loop: SymId): seq[SymId] =
     if c.kind == SymbolDef: locals.incl c.symId
     inc c
   result = @[]
-  f.collectUses(n, locals, result)
+  f.collectUses(n, locals, result, loop, pairs)
 
 proc beginVar(o: var NifBuilder; name: string) =
   o.openTree("var")
@@ -215,9 +306,22 @@ proc emitBody(
   o: var NifBuilder;
   n: NifCursor;
   caps: seq[SymId];
-  loop: SymId
+  loop: SymId;
+  pairs: seq[ShiftPair]
 ) =
-  if n.kind == Symbol and n.symId == loop:
+  var pair = default(ShiftPair)
+  var selector = NifCursor()
+  if f.shifted(n, loop, pair, selector):
+    o.openTree("call")
+    o.openTree("cchoice")
+    o.addSymUse "stencilRead.0." & f.library, n.info
+    o.addSymUse "stencilRead.1." & f.library, n.info
+    o.closeTree()
+    o.addIdent "exStencil" & $pairs.find(pair)
+    o.addIdent "exSite"
+    f.emitBody(o, selector, caps, loop, pairs)
+    o.closeTree()
+  elif n.kind == Symbol and n.symId == loop:
     o.addIdent "exSite"
   elif n.kind == Symbol and n.symId in caps:
     o.addIdent "exValue" & $caps.find(n.symId)
@@ -226,13 +330,13 @@ proc emitBody(
       var c = n
       o.copyInto(c):
         if n.exprKind == DotX:
-          f.emitBody(o, c, caps, loop)
+          f.emitBody(o, c, caps, loop, pairs)
           skip c
           while c.hasMore: o.takeTree c
         else:
           o.takeTree c
           while c.hasMore:
-            f.emitBody(o, c, caps, loop)
+            f.emitBody(o, c, caps, loop, pairs)
             skip c
       return
     # Calls are resolved again after FieldView captures become KernelView PODs.
@@ -246,14 +350,14 @@ proc emitBody(
         o.addIdent fn.symId.symBasename
         skip fn
         while fn.hasMore:
-          f.emitBody(o, fn, caps, loop)
+          f.emitBody(o, fn, caps, loop, pairs)
           skip fn
         o.closeTree()
         return
     var c = n
     o.copyInto(c):
       while c.hasMore:
-        f.emitBody(o, c, caps, loop)
+        f.emitBody(o, c, caps, loop, pairs)
         skip c
   else: o.addSubtree n
 
@@ -306,9 +410,10 @@ proc lower(
     )
     return true
 
+  var pairs: seq[ShiftPair] = @[]
   let
     loop = asLocal(firstChild(s.vars)).name.symId
-    caps = f.captures(s.body, loop)
+    caps = f.captures(s.body, loop, pairs)
   if not f.validSites(s.body, loop):
     o.addTree errorTree(
       "parallel views require direct indexing by the current site",
@@ -327,7 +432,10 @@ proc lower(
   o.beginVar "exDomain"
   o.addSubtree args[0]
   o.closeTree()
-  f.emitOrder(o, n, caps)
+  var orderCaps = caps
+  for pair in pairs:
+    if pair.field notin orderCaps: orderCaps.add pair.field
+  f.emitOrder(o, n, orderCaps)
   o.beginVar "exCount"
   f.libraryCall(o, "domainSize", n)
   o.addIdent "exDomain"
@@ -356,6 +464,16 @@ proc lower(
     o.addSymUse "captureAt.1." & f.library, n.info
     o.closeTree()
     o.addSymUse sym, n.info
+    o.addSymUse context, n.info
+    o.addIdent "exDomain"
+    o.closeTree()
+    o.closeTree()
+  for i, pair in pairs:
+    o.openTree("kv")
+    o.addIdent "s" & $i
+    f.libraryCall(o, "bindStencil", n)
+    o.addSymUse pair.field, n.info
+    o.addSymUse pair.stencil, n.info
     o.addSymUse context, n.info
     o.addIdent "exDomain"
     o.closeTree()
@@ -400,7 +518,10 @@ proc lower(
   o.openTree("let")
   o.addIdent "exSite"
   o.addEmptyNode3()
-  f.libraryCall(o, "domainSite", n)
+  if f.storageIndexOnly(s.body, loop):
+    f.libraryCall(o, "domainStorageSite", n)
+  else:
+    f.libraryCall(o, "domainSite", n)
   o.openTree("dot")
   o.openTree("deref")
   o.addIdent "exEnv"
@@ -423,7 +544,19 @@ proc lower(
     o.closeTree()
     o.closeTree()
 
-  f.emitBody(o, s.body, caps, loop)
+  for i in 0..<pairs.len:
+    o.openTree("let")
+    o.addIdent "exStencil" & $i
+    o.addEmptyNode3()
+    o.openTree("dot")
+    o.openTree("deref")
+    o.addIdent "exEnv"
+    o.closeTree()
+    o.addIdent "s" & $i
+    o.closeTree()
+    o.closeTree()
+
+  f.emitBody(o, s.body, caps, loop, pairs)
   o.closeTree()
   o.closeTree()
 

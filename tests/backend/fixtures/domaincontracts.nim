@@ -1,0 +1,113 @@
+#[
+file: tests/backend/fixtures/domaincontracts.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## Exercise validation at construction, field assignment and prepared read.
+
+import qremix
+
+import std/cmdline
+
+proc run(which: string) =
+  let
+    full = newLattice([16, 8])
+    half = full.newCheckerboardLattice()
+
+  case which
+  of "missingHalo", "staleHalo", "wrongStencil", "expiredStencil", "noHalo",
+     "editedStencil":
+    let g = full.newStencil()
+    discard g.add([1, 0])
+    finishStencil(g)
+    var src = full.newField(Real[D])
+    var dst = src.newLike()
+    src.fill(Real[D](1.0))
+    if which == "noHalo": g.exchange(src)
+    sequester Halo(g):
+      if which != "missingHalo": g.exchange(src)
+      let other = full.newStencil()
+      discard other.add([0, 1])
+      finishStencil(other)
+      var saved: StencilCore
+      within Host: saved = g.view(Read)
+      if which == "editedStencil":
+        discard g.add([-1, 0])
+        finishStencil(g)
+      if which == "staleHalo": src.fill(Real[D](2.0))
+      within Host:
+        let p = src.view(Read)
+        var d = dst.view(WriteDiscard)
+        let s = if which == "expiredStencil": saved
+                elif which == "wrongStencil": other.view(Read)
+                else: g.view(Read)
+        parallel for n in full.sites(Packed): d[n] = p[n -> s[0]]
+  of "period":
+    discard newLattice([0, 8])
+  of "mpisize":
+    discard newLattice([8, 8], mpi = [2, 1])
+  of "lanes":
+    discard newLattice([16, 8], simd = [1, 1])
+  of "mask":
+    discard full.newCheckerboardLattice(mask = [0, 1], checkerDim = 0)
+  of "oddaxis":
+    discard newLattice([16, 5]).newCheckerboardLattice()
+  of "mismatch", "parity", "source", "point", "held":
+    let another = newLattice([16, 8])
+    var src = full.newField(Real[D])
+
+    src.fill(Real[D](2.0))
+    var wrong = another.newField(Real[D])
+    let
+      plan = full.newNeighbourPlan([[1, 0]])
+      k = plan.point(0)
+
+    if which == "mismatch":
+      within Accelerator: wrong = src
+    elif which == "parity":
+      var
+        evenField = half.newField(Real[D])
+        oddField = half.newField(Real[D])
+
+      pickCheckerboard(Even, evenField, src)
+      pickCheckerboard(Odd, oddField, src)
+      within Host: evenField = oddField
+    elif which == "source":
+      wrong.fill(Real[D](1.0))
+      within Accelerator: discard plan.prepare(wrong, k)
+    elif which == "point":
+      let other = full.newNeighbourPlan([[0, 1]])
+
+      within Accelerator: discard other.prepare(src, k)
+    else:
+      within Host:
+        let next = plan.prepare(src, k)
+
+        discard src.view(Write)
+        for n in full.sites(Dense): discard next[n]
+  else: panic("unknown test")
+
+remix.init()
+run(paramStr(1))
+remix.finalize()

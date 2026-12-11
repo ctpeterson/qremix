@@ -4,7 +4,6 @@ file: src/qremix/io/fieldio.nim
 The MIT License (MIT)
 
 Copyright (c) 2026 Curtis Taylor Peterson
-Copyright (c) 2017 James C. Osborn
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -25,240 +24,275 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Collective dense field interchange. Channels are the leading dimension
-## and the last lattice axis varies fastest on disk. Each MPI rank materializes
-## only its local rectangular subarray, independent of field storage order.
+## Read and write fields of any type in any file format. A file is open
+## while it is sequestered. `sequester IO[Read](path)` finds out its format
+## by itself. With IO[Write], a new file appears, complete, at the end of the
+## scope. With IO[Update], parts of a file change in place.
 
-import arrayio
 import qremix/backend/execution
+import qremix/io/formats
+import qremix/io/records
+import qremix/io/regions
+import qremix/io/sharedfile
+import qremix/io/sitetypes
 
-import std/paths
+import std/strutils
 
-export arrayio
+type
+  Update* = object
+    ## Change parts of a file. See IO.
 
-proc openArrayFile(
-  path: cstring;
-  nd: int;
-  shape: ptr int,
-  local: ptr int,
-  origin: ptr int;
-  width: int,
-  channels: int,
-  writing: int;
-  issue: ptr cint
-): pointer {.importc: "qcomm_array_open".}
+  FieldFile* = ref object
+    ## A file to sequester. See IO.
+    shared: SharedFile
+    format: FileFormat
+    text: string
+    list: seq[FieldRecord] ## What a file to read holds
+    precision, past: int   ## How to write, and the end of what was written
 
-proc transferChannel(
-  file: pointer,
-  bytes: pointer;
-  samples: int
-) {.importc: "qcomm_array_channel".}
+var openFiles {.threadvar.}: seq[FieldFile]
 
-proc closeArrayFile(file: pointer) {.importc: "qcomm_array_close".}
+func path*(file: FieldFile): string = file.shared.path
 
-proc openFile(
+proc IO*[M: Read](
   path: string;
-  l: Lattice[RemixLanes];
-  kind: Dtype;
-  channels: int;
-  writing: bool
-): pointer {.raises.} =
-  var g = l.geometry
+  format: FileFormat = Automatic
+): FieldFile {.untyped.} =
+  ## Name a file to read. Only Binary files need their format.
+  FieldFile(shared: sharedFile(path, ReadFile), format: format, list: @[])
 
-  require(g.checker < 0, "dense array files require a full lattice")
-  require(path.len > 0 and channels > 0, "empty field path or channel set")
-  require(l.localSites <= high(int) div kind.width, "array channel too large")
-
-  var
-    name = path
-    issue = 0'i32
-
-  result = openArrayFile(
-    name.toCString, g.rank,
-    addr g.globalDims[0], addr g.full[0], addr g.origin[0],
-    kind.width, channels, ord(writing), addr issue
-  )
-  if issue == 1: raise ValueError
-  if issue == 2: raise IOError
-
-func localFileSlot(g: Geometry; allSlot: int): int =
-  # Convert a dimension-zero-fastest slot into C-order file coordinates.
-  var slot = allSlot
-
-  result = 0
-  for d in 0..<g.rank:
-    result = result*g.full[d] + slot mod g.full[d]
-    slot = slot div g.full[d]
-
-func sampleValue[T: SomeFloat](x: T): float64 = float64(x)
-
-func sampleValue[P: static[int]](x: Real[P]): float64 {.untyped.} = x.toDouble
-
-func fieldValue[T: SomeFloat](t: typedesc[T]; x: float64): T = T(x)
-
-func fieldValue[P: static[int]](
-  t: typedesc[Real[P]];
-  x: float64
-): Real[P] {.untyped.} =
-  real[P](x)
-
-proc writeChannel[T](file: pointer; f: Field[T]; kind: Dtype) {.untyped.} =
-  let
-    l = f.lattice
-    g = l.geometry
-  var payload = newSeq[uint8](l.localSites*kind.width)
-
-  within Host:
-    let v = f.view(Read)
-
-    for n in l.sites(Dense):
-      let idx = localFileSlot(g, n.slot)
-      encodeSample(payload, idx*kind.width, kind, sampleValue(v[n]))
-
-  transferChannel(file, addr payload[0], l.localSites)
-
-proc readChannel[T](file: pointer; f: var Field[T]; kind: Dtype) {.untyped.} =
-  let
-    l = f.lattice
-    g = l.geometry
-  var payload = newSeq[uint8](l.localSites*kind.width)
-
-  transferChannel(file, addr payload[0], l.localSites)
-
-  within Host:
-    var v = f.view(WriteDiscard)
-
-    for n in l.sites(Dense):
-      let
-        idx = localFileSlot(g, n.slot)
-        x = decodeSample(payload, idx*kind.width, kind)
-
-      v[n] = fieldValue(T, if kind == dtUint8 and x != 0.0: 1.0 else: x)
-
-proc checkFormat(ok: bool; msg: string) {.raises.} =
-  if not ok:
-    exc = newException(Exception, msg)
-    raise ValueError
-
-proc writeField*[T](
-  f: Field[T];
+proc IO*[M: Write](
   path: string;
-  dtype: Dtype
-) {.untyped, raises.} =
-  ## Write a real field collectively in global C order, at the given precision.
-  checkFormat(dtype != dtUint8, "real channels require a floating file dtype")
-  checkFormat(f.storageReady, "cannot save uninitialized field")
-
-  let file = openFile(path, f.lattice, dtype, 1, true)
-  writeChannel(file, f, dtype)
-  closeArrayFile(file)
-
-proc readField*[T](
-  f: var Field[T];
-  path: string;
-  dtype: Dtype
-) {.untyped, raises.} =
-  ## Load a real field collectively, converting from the file precision.
-  checkFormat(dtype != dtUint8, "real channels require a floating file dtype")
-
-  let file = openFile(path, f.lattice, dtype, 1, false)
-  readChannel(file, f, dtype)
-  closeArrayFile(file)
-
-proc writeField*[T](f: Field[T]; path: string) {.untyped, raises.} =
-  writeField(f, path, if sizeof(T) <= 4: dtFloat32 else: dtFloat64)
-
-proc readField*[T](f: var Field[T]; path: string) {.untyped, raises.} =
-  readField(f, path, if sizeof(T) <= 4: dtFloat32 else: dtFloat64)
-
-proc checkShape(
-  meta: ArrayMeta;
-  l: Lattice[RemixLanes];
-  channels: int;
-  mask: bool
-) {.raises.} =
-  let
-    g = l.geometry
-    prefix = if mask: 0 else: 1
-
-  checkFormat(
-    meta.shape.len == g.rank + prefix,
-    "array rank differs from field rank"
-  )
-  if not mask:
-    checkFormat(
-      meta.shape[0] == channels,
-      "array channel count differs from field count"
-    )
-  for d in 0..<g.rank:
-    checkFormat(
-      meta.shape[d+prefix] == g.globalDims[d],
-      "array axis differs from lattice extent"
-    )
-
-proc checkFields[T](
-  fs: openArray[Field[T]];
-  meta: ArrayMeta
-) {.untyped, raises.} =
-  checkFormat(
-    fs.len > 0 and meta.dtype != dtUint8,
-    "empty or non-floating field channel set"
+  format: FileFormat = Automatic;
+  precision: int = 0;
+  metadata: string = ""
+): FieldFile {.untyped.} =
+  ## Name a file to write. The precision S or D converts floating-point
+  ## values. The metadata describes the file, in a format with room for it.
+  var chosen = format
+  if format == Automatic:
+    chosen = if path.endsWith(".npy"): NumPy else: SciDAC
+  FieldFile(
+    shared: sharedFile(path, CreateFile), format: chosen, text: metadata,
+    list: @[], precision: precision
   )
 
-  let l = fs[0].lattice
-  checkShape(meta, l, fs.len, false)
-  for i in 1..<fs.len:
-    checkFormat(
-      fs[i].lattice.geometry.identity == l.geometry.identity,
-      "field channel domains differ"
-    )
+proc IO*[M: Update](path: string): FieldFile {.untyped.} =
+  ## Name a file to change in place. It need not exist yet.
+  FieldFile(shared: sharedFile(path, UpdateFile), format: Binary, list: @[])
 
-proc saveFields*[T](
-  fs: openArray[Field[T]];
-  dir: string;
-  spec: JsonNode
-) {.untyped, raises.} =
-  ## Write one channel per field to a single distributed array file.
-  let meta = arrayMeta(spec)
+proc recognize(file: SharedFile): FileFormat {.raises.} =
+  let start = file.get(0, min(16, file.size))
+  if start.len >= 4 and number(start, 0, 4, true) == LimeMagic: SciDAC
+  elif start.startsWith("BEGIN_HEADER"): NERSC
+  elif start.startsWith(NumpyMagic): NumPy
+  elif start.len >= 4 and (number(start, 0, 4, true) == MilcMagic or
+      number(start, 0, 4, false) == MilcMagic): MILC
+  elif file.openQcdDims.len > 0: OpenQCD
+  else:
+    fail(file.path & " is in no known format")
+    Binary
 
-  checkFields(fs, meta)
-  for i in 0..<fs.len:
-    checkFormat(fs[i].storageReady, "cannot save uninitialized field")
+proc readHeaders(f: FieldFile) {.raises.} =
+  let format = if f.format == Automatic: recognize(f.shared) else: f.format
+  f.text = ""
+  case format
+  of SciDAC, ILDG: f.list = scidacRecords(f.shared, f.text)
+  of NERSC: f.list = nerscRecords(f.shared)
+  of MILC: f.list = milcRecords(f.shared)
+  of OpenQCD: f.list = openQcdRecords(f.shared)
+  of NumPy: f.list = numpyRecords(f.shared)
+  of Binary, Automatic: f.list = @[FieldRecord(format: Binary)]
 
-  let file = openFile(
-    $(path(dir)/path(meta.file)), fs[0].lattice, meta.dtype, fs.len, true
-  )
-  for i in 0..<fs.len: writeChannel(file, fs[i], meta.dtype)
-  closeArrayFile(file)
+proc beginSequestration*(file: FieldFile): FieldFile {.raises.} =
+  discard beginSequestration(file.shared)
+  file.past = 0
+  if file.shared.access == ReadFile:
+    try: readHeaders(file)
+    except ErrorCode as code:
+      endSequestration(file.shared)
+      raise code
+  openFiles.add file
+  file
 
-proc loadFields*[T](
+proc completeSequestration*(file: FieldFile) {.raises.} =
+  completeSequestration(file.shared)
+
+proc endSequestration*(file: FieldFile) =
+  discard openFiles.pop()
+  endSequestration(file.shared)
+
+proc openFile(): FieldFile =
+  require(openFiles.len > 0, "reading and writing fields requires sequester IO")
+  openFiles[openFiles.len-1]
+
+func len*(file: FieldFile): int =
+  ## The number of records in a file to read.
+  file.list.len
+
+proc `[]`*(file: FieldFile; i: int): FieldRecord =
+  ## What the file says about a record.
+  require(i >= 0 and i < file.list.len, "no such record")
+  file.list[i]
+
+func metadata*(file: FieldFile): string =
+  ## The text about the whole file.
+  file.text
+
+proc readRecord[T](
+  file: FieldFile;
   fs: var openArray[Field[T]];
-  dir: string;
-  spec: JsonNode
+  i: int;
+  several: bool
 ) {.untyped, raises.} =
-  ## Load each channel of the distributed array into its corresponding field.
-  let meta = arrayMeta(spec)
+  requireFields(fs)
+  require(file.shared.access == ReadFile, "reading requires IO[Read](path)")
+  check(i >= 0 and i < file.list.len, file.path & " has no record " & $i)
+  let
+    record = file.list[i]
+    l = fs[0].lattice
+    site = siteType(fs[0])
+  case record.format
+  of SciDAC, ILDG, Automatic:
+    let t = scidacTransfer(record, l, site, fs.len)
+    record.verify(load(file.shared, t, fs))
+  of NERSC: readNersc(file.shared, record, fs)
+  of MILC:
+    record.verify(load(file.shared, milcTransfer(record, l, site, fs.len), fs))
+  of OpenQCD: readOpenQcd(file.shared, record, fs)
+  of NumPy: readNumpy(file.shared, record, fs, if several: fs.len else: 0)
+  of Binary:
+    let t = binaryTransfer(wholeLattice(l), site, fs.len)
+    check(
+      file.shared.size == t.bytes,
+      "the file's length differs from the fields'"
+    )
+    discard load(file.shared, t, fs)
 
-  checkFields(fs, meta)
-
-  let file = openFile(
-    $(path(dir)/path(meta.file)), fs[0].lattice, meta.dtype, fs.len, false
+proc writeRecord[T](
+  file: FieldFile;
+  fs: openArray[Field[T]];
+  metadata: string;
+  several: bool
+) {.untyped, raises.} =
+  requireFields(fs)
+  require(file.shared.access == CreateFile, "writing requires IO[Write](path)")
+  check(
+    file.past == 0 or file.format in {SciDAC, ILDG},
+    "only a SciDAC file holds several records"
   )
-  for i in 0..<fs.len: readChannel(file, fs[i], meta.dtype)
-  closeArrayFile(file)
+  let l = fs[0].lattice
+  case file.format
+  of SciDAC, ILDG, Automatic:
+    if file.past == 0:
+      let head = scidacHeader(l.fileDims, file.text)
+      file.shared.put(0, head)
+      file.past = head.len
+    file.past = writeScidac(
+      file.shared, file.past, fs, file.precision, metadata, file.format == ILDG
+    )
+  of NERSC: writeNersc(file.shared, fs, file.precision)
+  of MILC: writeMilc(file.shared, fs)
+  of OpenQCD: writeOpenQcd(file.shared, fs)
+  of NumPy:
+    writeNumpy(file.shared, fs, if several: fs.len else: 0, file.precision)
+  of Binary:
+    let t =
+      binaryTransfer(wholeLattice(l), siteType(fs[0]), fs.len, file.precision)
+    discard store(file.shared, t, fs)
+  file.past = max(file.past, 1)
 
-proc readMask*(
-  l: Lattice[RemixLanes];
-  dir: string;
-  spec: JsonNode
-): Field[Real[S]] {.raises.} =
-  ## Read a byte mask as a single-precision field of zeros and ones.
-  let meta = arrayMeta(spec)
+proc read*[T](
+  file: FieldFile;
+  f: var Field[T];
+  record: int = 0
+) {.untyped, raises.} =
+  ## Read one record. After a wrong checksum the field's values are unusable.
+  readRecord(file, asArray(f), record, false)
 
-  checkFormat(meta.dtype == dtUint8, "mask array must use uint8")
-  checkShape(meta, l, 1, true)
+proc read*[T](
+  file: FieldFile;
+  fs: var openArray[Field[T]];
+  record: int = 0
+) {.untyped, raises.} =
+  readRecord(file, fs, record, true)
 
-  result = l.newField(Real[S])
-  let file = openFile($(path(dir)/path(meta.file)), l, dtUint8, 1, false)
-  readChannel(file, result, dtUint8)
-  closeArrayFile(file)
+proc write*[T](
+  file: FieldFile;
+  f: Field[T];
+  metadata: string = ""
+) {.untyped, raises.} =
+  ## Add a record. The metadata describes it, in a format with room for that.
+  writeRecord(file, asArray(f), metadata, false)
+
+proc write*[T](
+  file: FieldFile;
+  fs: openArray[Field[T]];
+  metadata: string = ""
+) {.untyped, raises.} =
+  ## Add a record that holds several fields, such as a gauge field's links.
+  writeRecord(file, fs, metadata, true)
+
+proc read*[T](f: var Field[T]; record: int = 0) {.untyped, raises.} =
+  ## Read one record of the innermost file that is open.
+  read(openFile(), f, record)
+
+proc read*[T](
+  fs: var openArray[Field[T]];
+  record: int = 0
+) {.untyped, raises.} =
+  read(openFile(), fs, record)
+
+proc write*[T](f: Field[T]; metadata: string = "") {.untyped, raises.} =
+  ## Add a record to the innermost file that is open.
+  write(openFile(), f, metadata)
+
+proc write*[T](
+  fs: openArray[Field[T]];
+  metadata: string = ""
+) {.untyped, raises.} =
+  write(openFile(), fs, metadata)
+
+proc readRegion*[T](
+  f: var Field[T];
+  region: FieldRegion;
+  offset: int = 0;
+  checked: bool = false;
+  bigEndian: bool = false
+) {.untyped, raises.} =
+  ## Read these sites' values from the offset. Others keep theirs, or become
+  ## zero in a field that had none.
+  let t = regionTransfer(f, region, offset, checked, bigEndian)
+  loadRegion(openFile().shared, f, t)
+
+proc writeRegion*[T](
+  f: Field[T];
+  region: FieldRegion;
+  offset: int = 0;
+  checked: bool = false;
+  bigEndian: bool = false
+) {.untyped, raises.} =
+  ## Write these sites' values at the offset. A CRC-32 follows a checked
+  ## record.
+  let t = regionTransfer(f, region, offset, checked, bigEndian)
+  storeRegion(openFile().shared, f, t)
+
+proc timesliceBytes*[T](f: Field[T]): int {.untyped.} =
+  ## Length of a timeslice record.
+  regionTransfer(f, timeslice(f.lattice, 0), 0, true, false).bytes + 4
+
+proc readTimeslice*[T](
+  f: var Field[T];
+  t: int;
+  offset: int = 0;
+  bigEndian: bool = false
+) {.untyped, raises.} =
+  readRegion(f, timeslice(f.lattice, t), offset, true, bigEndian)
+
+proc writeTimeslice*[T](
+  f: Field[T];
+  t: int;
+  offset: int = 0;
+  bigEndian: bool = false
+) {.untyped, raises.} =
+  writeRegion(f, timeslice(f.lattice, t), offset, true, bigEndian)

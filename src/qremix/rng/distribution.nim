@@ -27,9 +27,8 @@ SOFTWARE.
 
 ## Integer, real and normal distributions for the QrEmiX random streams.
 
-import qremix/layout/geometry
+from qremix/layout/geometry import require
 import qremix/backend/devicemath
-import random
 
 type
   UniformInt* = object

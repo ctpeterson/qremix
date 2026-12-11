@@ -28,13 +28,12 @@ SOFTWARE.
 
 import qremix
 
-import std/syncio
 import std/cmdline
 
 proc seconds(): float64 {.importc: "omp_get_wtime", header: "omp.h".}
 
 proc axpy(l: Lattice[RemixLanes]; x, y: Field[Real[D]]; z: var Field[Real[D]]) =
-  let a = real[D](0.75)
+  let a = Real[D](0.75)
 
   within Host:
     let
@@ -57,8 +56,8 @@ proc bench(side: int) =
       yv = y.view(WriteDiscard)
 
     parallel for i in l.sites(Packed):
-      xv[i] = real[D](1.25)
-      yv[i] = real[D](0.5)
+      xv[i] = Real[D](1.25)
+      yv[i] = Real[D](0.5)
 
   axpy(l, x, y, z)
   var reps = 1
@@ -72,12 +71,12 @@ proc bench(side: int) =
     let begin = seconds()
     for i in 0..<reps: axpy(l, x, y, z)
     let elapsed = (seconds()-begin)/float64(reps)
-    echo "seconds ", elapsed
+    print "seconds ", elapsed
 
   let total = sum(z)
-  require(total.value == 1.4375*float64(l.globalSites),
+  require(total.toDouble == 1.4375*float64(l.globalSites),
           "QrEmiX AXPY checksum failed")
 
-remixInit()
+remix.init()
 bench(if paramCount() > 0 and paramStr(1) == "48": 48 else: 16)
-remixFinalize()
+remix.finalize()

@@ -31,6 +31,8 @@ import qremix/backend/execution
 
 type
   SpinorSite*[P, spins: static[int]] = Vector[Vector[Complex[P]], spins]
+  Lorentz*[T; N: static[int] = 4] = Vector[T, N]
+    ## One value for each direction, such as the links of a gauge field.
 
 proc DiracFermion*(l: Lattice[RemixLanes]): Field[SpinorSite[D, 4]] =
   l.newField(SpinorSite[D, 4])

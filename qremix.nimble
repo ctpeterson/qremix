@@ -98,13 +98,12 @@ proc useNimony() =
   putEnv("PATH", root / "bin" & ":" & getEnv("PATH"))
 
 task test, "Run the API tests (BACKEND=cpu|hip|cuda|sycl, RANKS=2)":
+  exec "python3 tests/check-source.py"
   useNimony()
   putEnv("OMP_NUM_THREADS", getEnv("OMP_NUM_THREADS", "2"))
   putEnv("HWLOC_COMPONENTS", getEnv("HWLOC_COMPONENTS", "-pci"))
 
-  let
-    dir = "tests/nimony"
-    bin = "build/tests" / backend
+  let bin = "build/tests" / backend
   var failures: seq[string] = @[]
 
   template check(label: string; body: untyped) =
@@ -114,26 +113,44 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda|sycl, RANKS=2)":
 
   mkDir bin
   var programs: seq[string] = @[]
-  for path in listFiles(dir):
-    let name = path.extractFilename
-    if name.startsWith("t") and name.endsWith(".nim"):
-      programs.add name.changeFileExt("")
+  for area in listDirs("tests"):
+    for source in listFiles(area):
+      let name = source.extractFilename
+      if name.startsWith("t") and name.endsWith(".nim"): programs.add source
   programs.sort()
 
-  for name in programs:
-    check name:
+  for source in programs:
+    let name = source.extractFilename.changeFileExt("")
+    check source:
       let exe = bin / name
 
-      compile(dir / name & ".nim", exe)
+      compile(source, exe)
       exec exe
       if name notin ["trandom", "ttensors"]: mpi exe
-      if name == "tneighbours":
+      if name in ["tneighbours", "tstencil"]:
         for route in ["shared", "mpi"]:
           mpi exe, "REMIX_LOCAL_TRANSPORT=" & route
+      if backend != "cpu":
+        # Nothing stays on the device between execution contexts.
+        exec "env REMIX_DEVICE_MEMORY=0 " & exe
+        if name notin ["trandom", "ttensors"]:
+          mpi exe, "REMIX_DEVICE_MEMORY=0"
+        if name == "tmemory": exec "env REMIX_DEVICE_MEMORY=64K " & exe
+        # The first rank exchanges from the host, others from the device.
+        if name in ["tmemory", "tneighbours", "tstencil"]:
+          let start =
+            "test \"${OMPI_COMM_WORLD_RANK:-$PMI_RANK}\" = 0 && " &
+            "export REMIX_DEVICE_MEMORY=0; exec " & exe
+          exec launcher & " -n " & ranks & " sh -c " & quoteShell(start)
+
+  check "file formats":
+    exec "env MPIEXEC=$1 python3 tests/io/check-files.py $2 --ranks $3" %
+      [launcher, bin / "tfieldio", ranks]
 
   # The same expressions through the ordinary eager operators.
   check "texpressions, eager":
-    compile(dir / "texpressions.nim", bin / "eager", "eager", "-d:remixNoFusion")
+    compile("tests/field/texpressions.nim", bin / "eager", "eager",
+            "-d:remixNoFusion")
     exec bin / "eager"
 
   for width in ["1", "8"]:
@@ -141,28 +158,32 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda|sycl, RANKS=2)":
 
     check "packing policy, " & width & " lanes":
       compile(
-        dir / "fixtures/packingpolicy.nim", bin / "packing" & width,
+        "tests/field/fixtures/packingpolicy.nim", bin / "packing" & width,
         "nc5-lanes" & width, lanes & " -d:nc=5"
       )
       mpi bin / "packing" & width
-    check "tdense, " & width & " lanes":
-      compile(
-        dir / "tdense.nim", bin / "dense" & width, "lanes" & width, lanes
-      )
-      mpi bin / "dense" & width
+    for source in ["tests/backend/tdense.nim", "tests/comms/tstencil.nim"]:
+      let name = source.extractFilename.changeFileExt("")
+      check name & ", " & width & " lanes":
+        compile(source, bin / name & width, "lanes" & width, lanes)
+        mpi bin / name & width
 
   check "diagnostics":
-    exec "python3 $1/check-execution.py --backend $2" % [dir, backend]
+    exec "python3 tests/backend/check-execution.py --backend " & backend
 
   if failures.len > 0: quit "Failed: " & failures.join("; ")
   echo "All tests passed (", backend, ")"
 
 task transport, "Check the routes of the halo exchange":
   useNimony()
-  exec "python3 tests/nimony/test_transport.py --backend " & backend
+  exec "python3 tests/comms/test_transport.py --backend " & backend
 
 task grid, "Compare results with a reference build of Grid":
   useNimony()
   for part in ["solve", "algebra", "geometry", "projected"]:
     exec "python3 tests/grid/compare.py --case $1 --backend $2 --ranks $3" %
       [part, backend, ranks]
+
+task crush, "Run TestU01 on scalar and site-interleaved generators":
+  useNimony()
+  exec "python3 tests/rng/testu01/run.py"

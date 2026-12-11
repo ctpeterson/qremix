@@ -1,0 +1,38 @@
+{
+  "scopeName": "qremix.injection",
+  "injectionSelector": "L:source.nim -comment -string",
+  "patterns": [
+    {
+      "comment": "A name that begins a line and takes a block, as in \"within Host:\"",
+      "match": "^\\s*(?!(?:addr|and|asm|as|bind|block|break|case|cast|concept|const|continue|converter|defer|discard|distinct|div|do|elif|else|end|enum|except|export|finally|for|from|func|if|import|include|interface|in|isnot|is|iterator|let|macro|method|mixin|mod|nil|notin|not|object|of|or|out|proc|ptr|raise|ref|return|shl|shr|static|template|try|tuple|type|using|var|when|while|xor|yield)\\b)([A-Za-z_]\\w*)(?=\\s+(?!(?:and|as|div|in|is|isnot|mod|notin|not|of|or|shl|shr|xor)\\b)(?=[\\w\"])(?:\"(?:[^\"\\\\]|\\\\.)*\"|([(\\[{](?:[^()\\[\\]{}\"]|\"(?:[^\"\\\\]|\\\\.)*\"|\\g<2>)*[)\\]}])|[^\"()\\[\\]{}:=#])*:(?:\\s|$))",
+      "captures": {
+        "1": {
+          "name": "keyword.control.qremix"
+        }
+      }
+    },
+    {
+      "comment": "A block without arguments looks like a field of an object, so it is named here",
+      "match": "^\\s*(letParam)(?=:\\s*(?:#.*)?$)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.qremix"
+        }
+      }
+    },
+    {
+      "comment": "A loop that a name modifies, whose header may span lines, as in \"parallel for\"",
+      "match": "^\\s*(?!(?:addr|and|asm|as|bind|block|break|case|cast|concept|const|continue|converter|defer|discard|distinct|div|do|elif|else|end|enum|except|export|finally|for|from|func|if|import|include|interface|in|isnot|is|iterator|let|macro|method|mixin|mod|nil|notin|not|object|of|or|out|proc|ptr|raise|ref|return|shl|shr|static|template|try|tuple|type|using|var|when|while|xor|yield)\\b)([A-Za-z_]\\w*)(?=\\s+for\\b)",
+      "captures": {
+        "1": {
+          "name": "keyword.control.qremix"
+        }
+      }
+    },
+    {
+      "comment": "QrEmiX's echo",
+      "match": "(?<![.\\w])print(?=\\s+[\\w\"\\'(\\[$@-]|\\()",
+      "name": "keyword.control.qremix"
+    }
+  ]
+}

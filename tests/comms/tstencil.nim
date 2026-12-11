@@ -1,0 +1,262 @@
+#[
+file: tests/comms/tstencil.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## Exercise reusable stencil halos and the lifetime of a sequestration.
+
+import qremix
+import fixtures/stencilproducer
+
+# Exercise the extension hooks independently of any halo implementation.
+type LifetimeProbe = object
+
+var probes {.threadvar.}: int
+
+proc beginSequestration(kind: typedesc[LifetimeProbe]): int =
+  inc probes
+  probes
+
+proc endSequestration(level: int) =
+  require(level == probes, "sequestration exit order")
+  dec probes
+
+proc leaveEarly(grid: Lattice[RemixLanes]) =
+  sequester LifetimeProbe, Halo(grid.newStencil()):
+    sequester LifetimeProbe:
+      require(probes == 2, "compound sequestration entry order")
+      return
+
+proc exchangedBytes(): int =
+  transportBytes(GlobalMpi) + transportBytes(SharedMemory) +
+    transportBytes(DevicePeer)
+
+proc run(grid: Lattice[RemixLanes]) =
+  let
+    width = grid.geometry.globalDims[0]
+    stencil = grid.newStencil()
+    east = stencil.add([1, 0])
+    west = stencil.add([-1, 0])
+  var
+    psi = grid.newField(Real[D])
+    chi = psi.newLike()
+    outp = psi.newLike()
+
+  discard stencil.add([1, 0])
+  within Host:
+    var
+      p = psi.view(WriteDiscard)
+      c = chi.view(WriteDiscard)
+    parallel for n in grid.sites(Dense):
+      p[n] = Real[D](grid.coordinate(n, 0, UnsetParity))
+      c[n] = Real[D](100)
+
+  let prior = exchangedBytes()
+  sequester Halo(stencil):
+    stencil.exchange(psi, chi)
+    let sent = exchangedBytes()
+    if worldSize() > 1:
+      # Two distinct faces per field, including when both have the same peer.
+      require(sent-prior == 2*2*8*sizeof(Real[D]),
+              "duplicate stencil entry sent duplicate data")
+
+    for epoch in 0..<2:
+      within Accelerator:
+        let
+          p = psi.view(Read)
+          c = chi.view(Read)
+          s = stencil.view(Read)
+        var d = outp.view(WriteDiscard)
+        parallel for n in grid.sites(Packed):
+          d[n] = p[n -> s[east]] - p[n -> s[west]] + c[n -> s[east]]
+
+      within Host:
+        let d = outp.view(Read)
+        for n in grid.sites(Dense):
+          let
+            x = grid.coordinate(n, 0, UnsetParity)
+            diff = (x+1) mod width - (x+width-1) mod width
+          require(d[n] == Real[D](diff + 100 + epoch),
+                  "packed stencil mismatch")
+
+      if epoch == 0:
+        require(sent == exchangedBytes(), "a kernel repeated the halo exchange")
+        within Accelerator:
+          var c = chi.view(Write)
+          parallel for n in grid.sites(Packed): c[n] = c[n] + Real[D](1)
+        chi.refresh()
+
+  # A surrounding execution context can finish after the Halo scope exits.
+  within Accelerator:
+    let p = psi.view(Read)
+    var d = outp.view(WriteDiscard)
+    sequester Halo(stencil):
+      stencil.exchange(psi)
+      let s = stencil.view(Read)
+      parallel for n in grid.sites(Packed): d[n] = p[n -> s[east]]
+  within Host:
+    let d = outp.view(Read)
+    for n in grid.sites(Dense):
+      let x = grid.coordinate(n, 0, UnsetParity)
+      require(d[n] == Real[D]((x+1) mod width),
+              "in-flight kernel lost its halo on scope exit")
+
+proc checkTensor(
+  grid: Lattice[RemixLanes];
+  sourceParity, destParity: int;
+  layout: FieldLayout
+) =
+  type Site = Vector[Real[D], 2]
+  var
+    src = grid.fieldWithLayout(Site, layout)
+    dst = grid.fieldWithLayout(Site, layout)
+  if sourceParity != UnsetParity:
+    src.setParity(sourceParity)
+    dst.setParity(destParity)
+
+  let st = grid.newStencil(sourceParity)
+  discard st.add([0, 0])
+  let
+    k = st.add([1, 2])
+    second = grid.newStencil(sourceParity)
+    back = second.add([-1, -2])
+    width = grid.geometry.globalDims[0]
+    height = grid.geometry.globalDims[1]
+  within Accelerator:
+    var v = src.view(WriteDiscard)
+    parallel for n in grid.sites(Dense):
+      let x = Real[D](grid.globalLinear(n, sourceParity))
+      v[n][0] = x
+      v[n][1] = 3.0*x + Real[D](2)
+  sequester Halo(st, second):
+    exchange(src)
+    template evaluate(location, order: untyped) {.untyped.} =
+      within location:
+        let
+          p = src.view(Read)
+          f = st.view(Read)
+          b = second.view(Read)
+        var d = dst.view(WriteDiscard)
+        parallel for n in grid.sites(order):
+          d[n] = p[n -> f[k]] - p[n -> b[back]]
+    template checkResult() {.untyped.} =
+      within Host:
+        let v = dst.view(Read)
+        for n in grid.sites(Dense):
+          let
+            pos = grid.globalCoords(n, destParity)
+            f = (pos[0]+1) mod width + width*((pos[1]+2) mod height)
+            b = (pos[0]+width-1) mod width +
+                width*((pos[1]+height-2) mod height)
+            diff = Real[D](f-b)
+          require(v[n][0] == diff and v[n][1] == 3.0*diff,
+                  "tensor stencil mismatch")
+    if layout == AoSoA: evaluate(Accelerator, Packed)
+    else: evaluate(Accelerator, Dense)
+    checkResult()
+    # Reopen the same two snapshots at the other memory location.
+    if layout == AoSoA: evaluate(Host, Packed)
+    else: evaluate(Host, Dense)
+    checkResult()
+    # A refresh reaches both stencils. The sum cancels in the result.
+    within Accelerator:
+      var v = src.view(Write)
+      parallel for n in grid.sites(Dense):
+        v[n][0] = v[n][0] + Real[D](1)
+    src.refresh()
+    if layout == AoSoA: evaluate(Accelerator, Packed)
+    else: evaluate(Accelerator, Dense)
+    checkResult()
+
+proc named(grid: Lattice[RemixLanes]) =
+  let
+    st = grid.newAxialStencil()
+    width = grid.geometry.globalDims[0]
+    height = grid.geometry.globalDims[1]
+  var
+    src = grid.newField(Real[D])
+    dst = src.newLike()
+    other = grid.newField(Real[S])
+    last = grid.newField(Real[D])
+
+  require(st.points == 9 and st.add([0, 0]) == 9,
+          "named stencil ordinal after append")
+  other.fill(Real[S](1))
+  last.fill(Real[D](7))
+  within Host:
+    var p = src.view(WriteDiscard)
+    parallel for n in grid.sites(Dense):
+      p[n] = Real[D](grid.globalLinear(n, UnsetParity))
+  sequester Halo(st):
+    exchange(src, other, last)
+    within Accelerator:
+      let
+        s = st.view(Read)
+        p = last.view(Read)
+      var d = dst.view(WriteDiscard)
+      parallel for n in grid.sites(Packed): d[n] = p[n -> s.origin]
+    within Host:
+      let d = dst.view(Read)
+      for n in grid.sites(Dense):
+        require(d[n] == Real[D](7), "third exchanged field mismatch")
+    for mu in 0..<dimensions:
+      within Accelerator:
+        let
+          s = st.view(Read)
+          p = src.view(Read)
+        var d = dst.view(WriteDiscard)
+        parallel for n in grid.sites(Packed):
+          let
+            near = p[n -> s.forward[mu]] - p[n -> s.backward[mu]]
+            far = p[n -> s.longHop[mu, 1]] - p[n -> s.longHop[mu, -1]]
+          d[n] = p[n -> s.origin] + near + far - p[n -> s[0]]
+      within Host:
+        let d = dst.view(Read)
+        for n in grid.sites(Dense):
+          let
+            x = grid.coordinate(n, mu, UnsetParity)
+            ext = if mu == 0: width else: height
+            stride = if mu == 0: 1 else: width
+            near = (x+1) mod ext - (x+ext-1) mod ext
+            far = (x+3) mod ext - (x+ext-3) mod ext
+            diff = near + far
+          require(d[n] == Real[D](stride*diff), "named stencil family mismatch")
+
+remix.init()
+let
+  ranks = worldSize()
+  lattice = newLattice([4*RemixLanes*ranks, 8],
+                       mpi = [ranks, 1], simd = [RemixLanes, 1])
+leaveEarly(lattice)
+require(probes == 0, "sequestration did not unwind on return")
+run(lattice)
+named(lattice)
+let cb = lattice.newCheckerboardLattice()
+checkTensor(lattice, UnsetParity, UnsetParity, AoSoA)
+if ranks > 1:
+  let localOrder = if worldRank() mod 2 == 0: Lexicographic else: AoSoA
+  checkTensor(lattice, UnsetParity, UnsetParity, localOrder)
+checkTensor(cb, Even, Odd, AoSoA)
+checkTensor(cb, Odd, Even, Lexicographic)
+remix.finalize()

@@ -31,11 +31,10 @@ SOFTWARE.
 import qremix/field/expressions
 import qremix/field/reductions
 import qremix/field/transfers
-import qremix/comms/neighbours
 
 type
   ShiftedLaplacian* = object
-    plan: NeighbourPlan
+    stencil: StencilGeometry
     identity: int
     diagonal: float64
 
@@ -56,18 +55,45 @@ proc newShiftedLaplacian*(
     "the shifted Laplacian requires a positive mass squared"
   )
 
-  var legs = newSeq[seq[int]](2*g.rank)
+  let stencil = l.newStencil()
   for d in 0..<g.rank:
-    legs[2*d] = newSeq[int](g.rank)
-    legs[2*d+1] = newSeq[int](g.rank)
-    legs[2*d][d] = 1
-    legs[2*d+1][d] = -1
+    var offset = newSeq[int](g.rank)
+    offset[d] = 1
+    discard stencil.add(offset)
+    offset[d] = -1
+    discard stencil.add(offset)
+  finishStencil(stencil)
 
   ShiftedLaplacian(
-    plan: newNeighbourPlan(l, legs),
+    stencil: stencil,
     identity: g.identity,
     diagonal: massSquared + 2.0*float64(g.rank)
   )
+
+proc applyDistinct[T](
+  op: ShiftedLaplacian;
+  dst: var Field[T];
+  src: Field[T];
+  target: Location
+) {.untyped.} =
+  let
+    grid = src.lattice
+    diagonal = when T is float32: float32(op.diagonal) else: op.diagonal
+    stencil = op.stencil
+    count = stencil.points
+    packed = src.fieldLayout == AoSoA and dst.fieldLayout == AoSoA
+
+  sequester Halo(stencil):
+    exchange(src)
+    atLocation(target):
+      let p = src.view(Read)
+      let s = stencil.view(Read)
+      var d = dst.view(WriteDiscard)
+      remixPointLoop(true, packed, grid, n):
+        var sum = diagonal*p[n]
+        for k in 0..<count:
+          sum = sum - p[n -> s[k]]
+        d[n] = sum
 
 proc apply*[T](
   op: ShiftedLaplacian;
@@ -83,21 +109,13 @@ proc apply*[T](
     "Laplacian fields must belong to the operator lattice"
   )
 
-  # Separate storage lets dst alias src across all stencil legs.
-  var outField = src.newLike()
-  let diagonal = op.diagonal
-
-  atLocation(target): outField = diagonal*src
-  for k in 0..<op.plan.points:
-    let point = op.plan.point(k)
-
-    atLocation(target):
-      let shifted = op.plan.prepare(src, point)
-      var v = outField.view(Write)
-
-      parallel for i in grid.sites(Dense): v[i] = value(v[i]) - shifted[i]
-
-  atLocation(target): copyField(dst, outField)
+  if sameStorage(dst, src):
+    # Each neighbor reads the input as it was before this application.
+    var temp = src.newLike()
+    op.applyDistinct(temp, src, target)
+    atLocation(target): copyField(dst, temp)
+  else:
+    op.applyDistinct(dst, src, target)
 
 proc applyAdjoint*[T](
   op: ShiftedLaplacian;
@@ -123,7 +141,7 @@ proc conjugateGradient*[Op, T](
   ## solution supplies the initial guess. A fresh field starts from zero.
   require(
     tolerance > 0.0 and tolerance < 1.0 and maxIterations >= 0,
-    "CG requires a relative tolerance in (0,1) and a nonnegative iteration limit"
+    "CG requires relative tolerance in (0,1) and a nonnegative iteration limit"
   )
   require(
     x.lattice.geometry.identity == b.lattice.geometry.identity and

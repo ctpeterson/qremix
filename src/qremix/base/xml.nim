@@ -28,6 +28,7 @@ SOFTWARE.
 ## Read typed settings from element text or attributes. Paths start below the
 ## document element, and the first matching child is selected at each step.
 
+import qremix/backend/session
 import qremix/base/parametertext
 
 import std/parsexml
@@ -160,6 +161,6 @@ template letXml*(filename, body: untyped) {.untyped.} =
   ## Bind names in the block, including nested sections and attr(name, default).
   xmlBindings(XmlInput, filename, body)
 
-proc echoXml*() =
-  echo "XML parameters:"
-  for a in observed: echo "  ", a.name, ": ", a.value
+proc printXml*() =
+  print "XML parameters:"
+  for a in observed: print "  ", a.name, ": ", a.value

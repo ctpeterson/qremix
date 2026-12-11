@@ -15,21 +15,58 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX.
 | `pickCheckerboard` and `setCheckerboard` | `lattice/Lattice_transfer.h` | `field/transfers.nim` |
 | Nested vectors and matrices whose innermost elements are SIMD words | `tensors`, `simd` | `field/tensors.nim` |
 | Deriving a site's scalar and packed types from one another | `tensors/Tensor_traits.h` | `compiler/typefn.nim` |
-| Views that open a field for reading, writing or overwriting, and keep its host and device copies coherent | `lattice/Lattice_view.h`, `allocator` | `backend/execution.nim`, `backend/runtime.cpp` |
+| Views that open a field for reading, writing or overwriting, and keep its host and device copies coherent | `lattice/Lattice_view.h`, `allocator` | `backend/execution.nim`, `backend/runtime.cpp`, `backend/memory.inc` |
+| Keeping freed device memory for later allocations of the same size, and moving the fields unused for longest off a full device | `allocator` | `backend/memory.inc` |
 | Site loops with one body for CPUs and GPUs (`accelerator_for`) | `threads/Accelerator.h` | `compiler/parallel.nim`, `compiler/outline.nim` |
 | Loops that handle whole SIMD words on a CPU and single lanes on a GPU (`coalescedRead`) | `tensors/Tensor_SIMT.h` | `compiler/parallel.nim`, `field/fieldaccess.nim` |
 | Whole-field expressions evaluated in one loop | `lattice/Lattice_ET.h` | `field/expressions.nim`, `compiler/pointwise.nim` |
 | `sum`, `norm2`, `innerProduct` and `sliceSum` | `lattice/Lattice_reduction.h` | `field/reductions.nim`, `field/slices.nim` |
 | `Cshift` | `cshift` | `comms/neighbours.nim` |
-| Reusable stencils, and compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim` |
+| The configured MT19937, RANLUX48, SITMO and MILC v7 engines | `lattice/Lattice_rng.h`, `sitmo_rng/sitmo_prng_engine.hpp`, `milc_rng/MilcRng.h` | `rng/generators/mt19937.nim`, `rng/generators/ranlux48.nim`, `rng/generators/sitmo.nim`, `rng/generators/milc.nim` |
+| Storing an engine per lattice site and advancing it as tensor components are filled | `lattice/Lattice_rng.h` | `rng/randomfields.nim` |
+| Testing both a single engine and round-robin lattice streams with TestU01 | `tests/testu01/Test_smallcrush.cc` | `tests/rng/testu01/words.nim`, `tests/rng/testu01/battery.c` |
+| Device-resident per-outer-site stencil entries, local and halo offsets, and lane permutations | `stencil/Stencil.h`, `stencil/GeneralLocalStencil.h`, `tensors/Tensor_SIMT.h` | `comms/stencilaccess.nim`, `comms/comms_runtime.cpp` |
+| Reading SciDAC, ILDG and NERSC files with the headers and checksums that Grid gives them | `parallelIO` | `io/formats/scidac.nim`, `io/formats/nersc.nim` |
+| Compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim` |
 | Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/comms_runtime.cpp`, `comms/comms_kernels.inc` |
 
-Paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one.
+Library paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one. Test paths start at each repository’s root.
 
 Grid is described in P. Boyle, A. Yamaguchi, G. Cossu and A. Portelli, "Grid: A next generation data parallel C++ QCD library", PoS LATTICE2015 (2016) 023, [arXiv:1512.03487](https://arxiv.org/abs/1512.03487).
 
-The QrEmiX library does not include Grid or link to it. The comparison programs in `tests/grid` and `benchmarks` do, so executables built from them are also subject to Grid's license, the GNU General Public License, version 2.
+The QrEmiX library does not include Grid or link to it. The comparison programs in `tests/grid`, `tests/rng/reference/grid_engines.cpp` and `benchmarks` do, so executables built from them are also subject to Grid's license, the GNU General Public License, version 2.
 
 ## QEX
 
 [QEX](https://github.com/jcosborn/qex) (Quantum EXpressions) is a Nim library by James C. Osborn and other contributors. Files that contain code from QEX carry its copyright notice. Both libraries use the MIT License, reproduced in [LICENSE](LICENSE).
+
+The following files carry the QEX notice. When moving or porting QEX code,
+update its entry here along with the file header.
+
+| Directory | Files with the QEX notice |
+| --- | --- |
+| `src` | `qremix.nim` |
+| `src/qremix` | `base.nim`, `field.nim`, `io.nim`, `layout.nim`, `rng.nim`, `simd.nim` |
+| `src/qremix/base` | `hyper.nim`, `parametertext.nim`, `params.nim`, `profile.nim`, `stdUtils.nim`, `xml.nim` |
+| `src/qremix/base/deps` | `parambindings.nim` |
+| `src/qremix/comms` | `comms.nim`, `gather.nim`, `halo.nim`, `node.nim` |
+| `src/qremix/field` | `reductions.nim`, `sitefields.nim`, `tensors.nim` |
+| `src/qremix/field/tensors` | `elementary.nim` |
+| `src/qremix/io` | `crc32.nim` |
+| `src/qremix/io/formats` | `arrays.nim`, `modfile.nim` |
+| `src/qremix/layout` | `transfers.nim` |
+| `src/qremix/rng` | `distribution.nim`, `randomfields.nim`, `sitestreams.nim`, `sitevalues.nim` |
+| `src/qremix/rng/generators` | `adapters.nim`, `counterstream.nim`, `milc.nim`, `mrg32k3a.nim`, `philox4x64.nim`, `threefry4x64.nim` |
+| `tests/base` | `tparams.nim` |
+| `tests/io` | `tarrayvalidation.nim` |
+| `tests/rng` | `tlegacyrng.nim`, `trandom.nim` |
+| `tests/rng/reference` | `philox4x64_ref.cpp`, `threefry4x64_ref.cpp` |
+
+## Random number generators and statistical tests
+
+- The QEX streams and counted/concatenated generator adapters follow James C. Osborn and the QEX contributors. Philox and Threefry are the Random123 algorithms of John K. Salmon, Mark A. Moraes, Ron O. Dror and David E. Shaw. The counter stream retains QEX's seed mapping and draw order. Pierre L’Ecuyer introduced MRG32k3a in *Good Parameter Sets for Combined Multiple Recursive Random Number Generators*, Operations Research 47 (1999), 159–164. [QEX RNG sources](https://github.com/jcosborn/qex/tree/3a8932762f621bfab722fb51b8c48586a1fca56f/src/rng) · [Random123](https://www.thesalmons.org/john/random123/)
+- The Philox and Threefry C++ reference programs compile against D. E. Shaw Research’s Random123 headers. [Random123 notice and terms](licenses/Random123.txt) · [Upstream license](https://github.com/DEShawResearch/random123/blob/v1.14.0/LICENSE)
+- MILC's generator is due to the MILC Developers and Contributors. The v7 stream follows the original MILC recurrence and is checked against Curtis Taylor Peterson's Grid-HISQ adapter. The source carries both the MILC and QEX notices. [MILC notice and terms](licenses/MILC.txt) · [Grid-HISQ reference](https://github.com/ctpeterson/Grid-HISQ/blob/02d708318158853a53f55814d3a62879d59bf0cf/Grid/milc_rng/MilcRng.h)
+- The SITMO PRNG v5 is by M.A. (Thijs) van den Berg. QrEmiX uses its key packing, word order and Grid's high-counter site selection with the existing Threefry permutation. [SITMO notice and terms](licenses/SITMO.txt) · [Grid's SITMO engine](https://github.com/ctpeterson/Grid-HISQ/blob/02d708318158853a53f55814d3a62879d59bf0cf/Grid/sitmo_rng/sitmo_prng_engine.hpp)
+- MT19937 is due to Makoto Matsumoto and Takuji Nishimura. RANLUX is due to Martin Lüscher and uses subtract-with-borrow arithmetic. The Nimony implementations follow the C++ standard's engine and discard-block definitions. The regression vectors use the C++ standard library and the two Grid-HISQ reference headers. [C++ engine parameters](https://eel.is/c++draft/rand.predef) · [C++ seed sequence](https://eel.is/c++draft/rand.util.seedseq)
+- TestU01 is the statistical test library by Pierre L'Ecuyer and Richard Simard. The external test harness follows the standalone and round-robin site modes of Peter Boyle's Grid driver. The test batteries are supplied by a separately installed TestU01. [TestU01](https://github.com/umontreal-simul/TestU01-2009) · [Grid test driver](https://github.com/ctpeterson/Grid-HISQ/blob/02d708318158853a53f55814d3a62879d59bf0cf/tests/testu01/Test_smallcrush.cc)

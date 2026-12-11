@@ -86,10 +86,10 @@ template sum*[T](f: Field[T]): untyped {.untyped.} =
   sumAt(f, operationLocation())
 
 func siteDot[A: SomeNumber](a, b: A): Complex[D] {.untyped.} =
-  complex[D](float64(a)*float64(b))
+  Complex[D](float64(a)*float64(b))
 
 func siteDot[P: static[int]](a, b: Real[P]): Complex[D] {.untyped.} =
-  complex[D](toDouble(a)*toDouble(b))
+  Complex[D](toDouble(a)*toDouble(b))
 
 func siteDot[P: static[int]](a, b: Complex[P]): Complex[D] {.untyped.} =
   let
@@ -109,7 +109,7 @@ func siteDot[T; N: static[int]](a, b: Matrix[T, N]): Complex[D] {.untyped.} =
 
 proc normAt[T](f: Field[T]; target: Location): float64 {.untyped.} =
   let grid = f.lattice
-  var squares = grid.newField(float64)
+  var squares = grid.newField(Real[D])
 
   squares.setParity(f.parity)
   atLocation(target):
@@ -119,8 +119,8 @@ proc normAt[T](f: Field[T]; target: Location): float64 {.untyped.} =
     parallel for i in grid.sites(Dense):
       let x = a[i]
 
-      v[i] = siteDot(x, x).re
-  sumWide(squares, target)
+      v[i] = Real[D](siteDot(x, x).re)
+  sumWide(squares, target).toDouble
 
 template norm2*[T](f: Field[T]): untyped {.untyped.} =
   normAt(f, operationLocation())

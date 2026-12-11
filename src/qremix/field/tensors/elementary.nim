@@ -38,7 +38,7 @@ func rounded[T: SomeFloat|Half](t: typedesc[T]; x: float64): T {.untyped.} =
 func rounded[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped.} = real[P](x)
+): Real[P] {.untyped.} = Real[P](x)
 
 template unaryWord(fn, x: untyped) {.untyped.} =
   result = default(typeof(x))
@@ -160,21 +160,21 @@ func sqrt*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
     y = working(z.im)
     scale = max(abs(x), abs(y))
 
-  if abs(y) == Inf: return complex[P](Inf, y)
+  if abs(y) == Inf: return Complex[P](Inf, y)
   if x == Inf:
-    return complex[P](Inf, if y == y: deviceCopySign(0.0, y) else: NaN)
+    return Complex[P](Inf, if y == y: deviceCopySign(0.0, y) else: NaN)
   if x == -Inf:
-    return complex[P](if y == y: 0.0 else: NaN, deviceCopySign(Inf, y))
-  if x != x or y != y: return complex[P](NaN, NaN)
-  if scale == 0.0: return complex[P](0.0, y)
+    return Complex[P](if y == y: 0.0 else: NaN, deviceCopySign(Inf, y))
+  if x != x or y != y: return Complex[P](NaN, NaN)
+  if scale == 0.0: return Complex[P](0.0, y)
 
   let
     u = x/scale
     v = y/scale
     t = deviceSqrt(0.5*(deviceSqrt(u*u + v*v) + abs(u)))*deviceSqrt(scale)
 
-  if x >= 0.0: complex[P](t, y/(2.0*t))
-  else: complex[P](abs(y)/(2.0*t), deviceCopySign(t, y))
+  if x >= 0.0: Complex[P](t, y/(2.0*t))
+  else: Complex[P](abs(y)/(2.0*t), deviceCopySign(t, y))
 
 func scaledQuotient(
   a, b, c, d: float64;
@@ -215,31 +215,31 @@ func `/`*[P: static[int]](a, b: Complex[P]): Complex[P] {.untyped.} =
 
   if nb == 0.0:
     let infinity = deviceCopySign(Inf, br)
-    return complex[P](infinity*ar, infinity*ai)
+    return Complex[P](infinity*ar, infinity*ai)
 
   if na == Inf and nb < Inf:
     let
       x = deviceCopySign(float64(abs(ar) == Inf), ar)
       y = deviceCopySign(float64(abs(ai) == Inf), ai)
-    return complex[P](Inf*(x*br+y*bi), Inf*(y*br-x*bi))
+    return Complex[P](Inf*(x*br+y*bi), Inf*(y*br-x*bi))
   if nb == Inf and na < Inf:
     let
       x = deviceCopySign(float64(abs(br) == Inf), br)
       y = deviceCopySign(float64(abs(bi) == Inf), bi)
-    return complex[P](0.0*(ar*x+ai*y), 0.0*(ai*x-ar*y))
+    return Complex[P](0.0*(ar*x+ai*y), 0.0*(ai*x-ar*y))
 
-  if not (na < Inf and nb < Inf): return complex[P](NaN, NaN)
+  if not (na < Inf and nb < Inf): return Complex[P](NaN, NaN)
   let
     eb = deviceIlogb(nb)
     u = deviceScalbn(br, -eb)
     v = deviceScalbn(bi, -eb)
     norm = u*u + v*v
 
-  complex[P](scaledQuotient(ar, br, ai, bi, norm, 2*eb),
+  Complex[P](scaledQuotient(ar, br, ai, bi, norm, 2*eb),
              scaledQuotient(ai, br, -ar, bi, norm, 2*eb))
 
 func inv*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
-  complex[P](1.0)/z
+  Complex[P](1.0)/z
 
 func sqrt*[P, L: static[int]](
   z: PackedComplex[P, L]

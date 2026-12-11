@@ -162,21 +162,28 @@ proc dispatcher(kernels: seq[string]; backend: string): string =
 
   for name in kernels:
     o.add "using Cap_$1=Capture<decltype(&$1)>::type;" % name
-    o.add "static_assert(std::is_trivially_copyable<Cap_$1>::value,\"kernel capture must be POD\");" % name
+    o.add "static_assert(std::is_trivially_copyable<Cap_$1>::value," % name
+    o.add "  \"kernel capture must be POD\");"
     if backend in ["hip", "cuda"]:
       o.add "__global__ void K_$1(Cap_$1 cap, int64_t n) {" % name
       o.add " int64_t i=int64_t(blockIdx.x)*blockDim.x+threadIdx.x;"
       o.add " if(i<n) $1(&cap,i); }" % name
-  o.add "static void dispatch(Context& c,const char* name,void* env,size_t bytes,int64_t n) {"
+  o.add "static void dispatch(Context& c, const char* name, void* env,"
+  o.add "                     size_t bytes, int64_t n) {"
   for name in kernels:
     o.add "if(std::strcmp(name,\"$1\")==0) {" % name
-    o.add "if(bytes!=sizeof(Cap_$1)) fail(\"kernel capture ABI mismatch\");" % name
+    o.add "if(bytes!=sizeof(Cap_$1))" % name
+    o.add "  fail(\"kernel capture ABI mismatch\");"
     o.add "Cap_$1 cap; std::memcpy(&cap,env,bytes);" % name
     if backend == "sycl":
-      o.add "c.event=runtime().queue.parallel_for(sycl::range<1>(n),[=](sycl::id<1> j){ auto local=cap; $1(&local,int64_t(j[0])); });" % name
+      o.add "c.event=runtime().queue.parallel_for(sycl::range<1>(n),"
+      o.add "  [=](sycl::id<1> j){ auto local=cap; $1(&local,int64_t(j[0]));" %
+        name
+      o.add "  });"
     else:
       o.add "K_$1<<<(n+255)/256,256,0,runtime().stream>>>(cap,n);" % name
-      o.add "check($1GetLastError()); check($1EventRecord(c.event,runtime().stream));" % backend
+      o.add "check($1GetLastError());" % backend
+      o.add "check($1EventRecord(c.event,runtime().stream));" % backend
     o.add "return; }"
   o.add "fail(\"unknown accelerator kernel\"); }"
   o.join("\n") & "\n"
@@ -200,7 +207,8 @@ proc targetFlags(p: Program): seq[string] =
     @["-fopenmp", "-Wno-macro-redefined",
       "--acpp-targets=" & (if p.arch.len > 0: p.arch else: "generic")]
   of "cuda":
-    @["-Xcompiler=-fopenmp", "--expt-relaxed-constexpr", "--diag-suppress=177"] &
+    @["-Xcompiler=-fopenmp", "--expt-relaxed-constexpr",
+      "--diag-suppress=177"] &
       (if p.arch.len > 0: @["-arch=" & p.arch] else: @[])
   else: @["-fopenmp"]
 

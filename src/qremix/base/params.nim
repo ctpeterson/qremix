@@ -224,12 +224,12 @@ proc paramHelp*(key = ""): string =
   initialize()
   processParameters.paramHelp(key)
 
-proc echoParamsX*(warnUnknown = false): string =
+proc paramReport*(warnUnknown = false): string =
   initialize()
   processParameters.paramReport(warnUnknown)
 
-proc echoParams*(warnUnknown = false) =
-  if worldRank() == 0: echo echoParamsX(warnUnknown)
+proc printParams*(warnUnknown = false) =
+  print paramReport(warnUnknown)
 
 proc writeParamFile*(filename: string) {.raises.} =
   initialize()
@@ -281,8 +281,8 @@ proc installStandardParams*() =
 
 proc processHelpParam*() =
   if helpRequested:
-    if worldRank() == 0: echo paramHelp()
-    remixFinalize()
+    print paramHelp()
+    remix.finalize()
     quit(0)
 
 proc processSaveParams*() =

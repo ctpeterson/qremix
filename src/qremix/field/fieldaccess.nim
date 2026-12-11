@@ -210,7 +210,8 @@ proc putPacked[T, M, V, X; L: static[int]](
 func componentIndex(
   i: int,
   high: int
-): int {.importc: "remix_nimIcheckB", header: "${path}/../backend/remix_device_bounds.hpp".}
+): int {.importc: "remix_nimIcheckB",
+         header: "${path}/../backend/remix_device_bounds.hpp".}
 
 proc element[T, A, U](
   v: SiteCell[T, A];

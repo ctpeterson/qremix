@@ -62,7 +62,7 @@ proc makeRoute(
 
 proc freeRoute(p: pointer) {.importc: "qcomm_free_plan".}
 
-proc exchange(
+proc applyRoute(
   p: pointer,
   src: pointer,
   dst: pointer;
@@ -76,15 +76,6 @@ proc exchange(
 proc `=destroy`(p: RouteRecord) = freeRoute(p.handle)
 
 proc `=wasMoved`(p: var RouteRecord) = p.handle = nil
-
-func wrap(x, delta, extent: int): int =
-  ## Safe for large positive or negative displacements, including low(int).
-  let step = delta mod extent
-
-  if step < 0:
-    if x < -step: extent - (-step - x) else: x + step
-  elif x >= extent - step: x - (extent - step)
-  else: x + step
 
 proc newPoint(
   l: Lattice[RemixLanes];
@@ -115,7 +106,7 @@ proc newPoint(
 
   for i in 0..<n:
     var x = l.globalCoords(i, tag)
-    for d in 0..<g.rank: x[d] = wrap(x[d], delta[d], g.globalDims[d])
+    for d in 0..<g.rank: x[d] = periodicShift(x[d], delta[d], g.globalDims[d])
     owners[i] = l.ownerRank(x)
     sources[i] = l.localSlot(x)
     packed[i] = l.packedSlot(i)
@@ -189,7 +180,7 @@ proc shifted[T](
       let src = f.view(Read)
       var dst = result.view(WriteDiscard)
 
-      exchange(
+      applyRoute(
         handle, viewBuffer(src), viewBuffer(dst),
         sizeof(T), leaf, lanes, packed, 0
       )
@@ -198,7 +189,7 @@ proc shifted[T](
       let src = f.view(Read)
       var dst = result.view(WriteDiscard)
 
-      exchange(
+      applyRoute(
         handle, viewBuffer(src), viewBuffer(dst),
         sizeof(T), leaf, lanes, packed, ord(isDeviceView(src))
       )

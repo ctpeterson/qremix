@@ -73,4 +73,4 @@ nimble grid
 
 Set `BACKEND` and `RANKS` to change the target and the number of ranks, as in `BACKEND=hip RANKS=4 nimble test`. `MPIEXEC` selects the MPI launcher. GPU tests run real kernels and need a suitable device.
 
-Two checks take further options when run directly. `python3 tests/nimony/test_transport.py --backend hip --require-ipc` also requires a successful GPU IPC transfer, and `python3 tests/grid/compare.py --reference DIR` uses a Grid build from another directory. Both need `nimony` on `PATH`.
+Two checks take further options when run directly. `python3 tests/comms/test_transport.py --backend hip --require-ipc` also requires a successful GPU IPC transfer, and `python3 tests/grid/compare.py --reference DIR` uses a Grid build from another directory. Both need `nimony` on `PATH`.

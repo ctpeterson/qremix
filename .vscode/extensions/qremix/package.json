@@ -1,0 +1,29 @@
+{
+  "name": "qremix",
+  "displayName": "QrEmiX",
+  "description": "Highlights QrEmiX idioms such as within, parallel and sequester as keywords of Nim.",
+  "version": "0.2.0",
+  "publisher": "qremix",
+  "license": "MIT",
+  "engines": { "vscode": "^1.89.0" },
+  "categories": ["Programming Languages"],
+  "contributes": {
+    "grammars": [
+      {
+        "scopeName": "qremix.injection",
+        "path": "./syntaxes/qremix.json",
+        "injectTo": ["source.nim"]
+      }
+    ],
+    "configurationDefaults": {
+      "editor.tokenColorCustomizations": {
+        "textMateRules": [
+          {
+            "scope": "keyword.control.qremix",
+            "settings": { "foreground": "#4EC9B0" }
+          }
+        ]
+      }
+    }
+  }
+}

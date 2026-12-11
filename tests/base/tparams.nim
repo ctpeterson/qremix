@@ -125,14 +125,13 @@ proc checkProcessParameters*() =
     changed = true
   check(changed == (options.steps != 1), "member change callback")
   processHelpParam()
-  if worldRank() == 0:
-    echo "i=", i, " f=", f, " repeats=", repeats, " jobsteps=", options.steps
+  print "i=", i, " f=", f, " repeats=", repeats, " jobsteps=", options.steps
   processSaveParams()
 
 when isMainModule:
-  remixInit()
+  remix.init()
   try:
     checkParameters()
     checkProcessParameters()
   except: panic("parameter round trip failed")
-  remixFinalize()
+  remix.finalize()

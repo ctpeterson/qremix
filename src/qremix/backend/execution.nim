@@ -31,6 +31,10 @@ SOFTWARE.
 ## read, write or overwrite, as in Grid (https://github.com/paboyle/Grid). See
 ## ATTRIBUTION.md.
 
+import qremix/backend/sequestration
+import qremix/backend/session
+export sequestration, session
+
 import qremix/backend/target
 import qremix/field/private/accesskey
 import qremix/field/private/packedcontract
@@ -104,10 +108,10 @@ template launch(scope, name, env, bytes, n, body: untyped) {.untyped.} =
 proc contextOpen(location: int): pointer {.importc: "remix_context_open".}
 proc contextClose(scope: pointer) {.importc: "remix_context_close".}
 
-proc fieldNew(bytes: int): pointer {.importc: "remix_field_new".}
-proc fieldFree(f: pointer) {.importc: "remix_field_free".}
-proc fieldReady(f: pointer): bool {.importc: "remix_field_ready".}
-proc fieldRetag(f: pointer) {.importc: "remix_field_retag".}
+proc bufferNew(bytes: int): pointer {.importc: "remix_buffer_new".}
+proc bufferFree(b: pointer) {.importc: "remix_buffer_free".}
+proc bufferReady(b: pointer): bool {.importc: "remix_buffer_ready".}
+proc bufferClear(b: pointer) {.importc: "remix_buffer_clear".}
 
 proc viewOpen(
   f: pointer,
@@ -115,7 +119,10 @@ proc viewOpen(
   mode: int
 ): pointer {.importc: "remix_view_open".}
 proc viewRelease(v: pointer) {.importc: "remix_view_release".}
-proc viewData(v: pointer; hostOnly: bool): pointer {.importc: "remix_view_data".}
+proc viewData(
+  v: pointer;
+  hostOnly: bool
+): pointer {.importc: "remix_view_data".}
 proc viewShadow(handle: pointer): pointer {.importc: "remix_view_shadow".}
 
 proc nativeWrite(handle: pointer) {.importc: "remix_native_write".}
@@ -146,7 +153,7 @@ proc `=wasMoved`(c: var Context) = c.handle = nil
 proc `=copy`(a: var Context; b: Context) {.error.}
 proc `=dup`(a: Context): Context {.error.}
 
-proc `=destroy`(o: StorageOwner) = fieldFree(o.handle)
+proc `=destroy`(o: StorageOwner) = bufferFree(o.handle)
 proc `=wasMoved`(o: var StorageOwner) = o.handle = nil
 proc `=copy`(a: var StorageOwner; b: StorageOwner) {.error.}
 proc `=dup`(a: StorageOwner): StorageOwner {.error.}
@@ -174,7 +181,7 @@ func storageLanes*[T](f: Field[T]): int =
 func sameStorage*[T, U](a: Field[T]; b: Field[U]): bool =
   a.owner.handle == b.owner.handle
 
-proc storageReady*[T](f: Field[T]): bool = fieldReady(f.owner.handle)
+proc storageReady*[T](f: Field[T]): bool = bufferReady(f.owner.handle)
 
 func leafBytes[T](value: T): int = sizeof(T)
 
@@ -206,7 +213,7 @@ proc fieldWithLayout*[T](
   )
 
   Field[T](
-    owner: StorageOwner(handle: fieldNew(l.localSites*sizeof(T))),
+    owner: StorageOwner(handle: bufferNew(l.localSites*sizeof(T))),
     grid: l,
     tag: UnsetParity,
     order: layout
@@ -229,7 +236,7 @@ proc setParity*[T](f: var Field[T]; parity: int) =
     )
 
   if f.tag != parity:
-    fieldRetag(f.owner.handle)
+    bufferClear(f.owner.handle)
     f.tag = parity
 
 proc newLike*[T](f: Field[T]; parity: int): Field[T] {.untyped.} =
@@ -298,6 +305,29 @@ template domainSize(d: untyped): untyped {.untyped.} = loopCount(d)
 
 template domainSite(d, i: untyped): untyped {.untyped.} = siteAt(d, i)
 
+func storageSite[L: static[int]](
+  d: Domain[PackedLane, L];
+  i: int
+): LaneIndex[L] =
+  LaneIndex[L](
+    outer: i div L, lane: i mod L, identity: d.lattice.geometry.identity
+  )
+
+func storageSite[L: static[int]](
+  d: Domain[PackedWord, L];
+  i: int
+): PackedIndex[L] =
+  siteAt(d, i)
+
+func storageSite[L: static[int]](
+  d: Domain[ScalarSite, L];
+  i: int
+): LaneIndex[L] =
+  siteAt(d, i)
+
+template domainStorageSite(d, i: untyped): untyped {.untyped.} =
+  storageSite(d, i)
+
 iterator siteIndices[L: static[int]](d: Domain[PackedWord, L]): PackedIndex[L] =
   for i in 0..<loopCount(d): yield siteAt(d, i)
 
@@ -342,10 +372,6 @@ proc acquireWrite[T; M: Write|WriteDiscard](
 ): FieldView[T, M] {.untyped.} =
   const code = when M is Write: 1 else: 2
   open(ctx, f, mode, code)
-
-template view*(f, mode: untyped): untyped {.untyped.} =
-  when mode is Read: acquireRead(executionContext, f)
-  else: acquireWrite(executionContext, f, mode)
 
 proc fusionWrite*[T](
   ctx: Context;
@@ -401,4 +427,11 @@ proc captureAt[T, M, K; L: static[int]](
 # These field operations share the private view representation. The compiler
 # plugins also resolve their generated calls in this module.
 include qremix/field/fieldaccess
+include qremix/comms/stencilaccess
+include qremix/comms/stencildecls
+
+template view*(f, mode: untyped): untyped {.untyped.} =
+  when mode is Read: acquireRead(executionContext, f)
+  else: acquireWrite(executionContext, f, mode)
+
 include qremix/field/fieldexpressions

@@ -96,7 +96,6 @@ static void sum(const void* values, int64_t sites, int64_t components,
     check(REMIX_GPU(GetLastError)());
     check(REMIX_GPU(MemcpyAsync)(partial.data(),tmp,bytes,REMIX_GPU(MemcpyDeviceToHost),runtime().stream));
     check(REMIX_GPU(StreamSynchronize)(runtime().stream));
-    check(REMIX_GPU(Free)(tmp));
 #elif defined(EX_SYCL)
     auto& queue = runtime().queue;
     queue.submit([&](sycl::handler& h) {
@@ -113,10 +112,10 @@ static void sum(const void* values, int64_t sites, int64_t components,
       });
     });
     queue.memcpy(partial.data(),tmp,bytes).wait_and_throw();
-    sycl::free(tmp,queue);
 #else
     fail("device reduction on CPU backend");
 #endif
+    freeDevice(tmp,bytes);
   }
   for (int64_t c=0; c<planes*components; ++c) {
     T total{};
@@ -143,15 +142,15 @@ extern "C" void remix_sum_slices(const void* values, int64_t sites, int64_t comp
   try {
     int64_t largest = 0;
     for (int64_t p=0; p<planes; ++p) largest = std::max(largest,map[p+1]-map[p]);
+    const size_t bytes = (size_t(planes)+1+size_t(sites))*sizeof(int64_t);
     int64_t* uploaded = nullptr;
     if (device) {
-      const size_t bytes = (size_t(planes)+1+size_t(sites))*sizeof(int64_t);
       uploaded = static_cast<int64_t*>(allocateDevice(bytes));
       qcomm_copy(uploaded,map,bytes,true,false);
     }
     const int64_t* indices = device ? uploaded : map;
     if (integral) remix_reduction::sum<uint64_t>(values,sites,components,lanes,device,output,planes,largest,indices);
     else remix_reduction::sum<double>(values,sites,components,lanes,device,output,planes,largest,indices);
-    if (uploaded) qcomm_buffer_free(uploaded,true);
+    freeDevice(uploaded,bytes);
   } catch (const std::exception& e) { fail(e.what()); }
 }

@@ -32,13 +32,22 @@ import plugins
 
 import std/strutils
 
+proc operatorName(n: NifCursor): string =
+  # A generic body has already bound its operators to sets of overloads.
+  var op = n
+  if op.exprKind in {OchoiceX, CchoiceX}: op = firstChild(op)
+  case op.kind
+  of Ident: op.identText
+  of Symbol: op.symId.symBasename
+  else: ""
+
 proc candidate(n: NifCursor): bool =
   if n.exprKind notin {InfixX, PrefixX, CallX}: return false
   var op = firstChild(n)
   if op.exprKind == DotX:
     op = firstChild(op)
     skip op
-  op.kind == Ident and op.identText in ["+", "-", "*", "adj", "conj", "trace"]
+  operatorName(op) in ["+", "-", "*", "adj", "conj", "trace"]
 
 proc simpleTarget(n: NifCursor): bool =
   if n.kind in {Ident, Symbol}: return true

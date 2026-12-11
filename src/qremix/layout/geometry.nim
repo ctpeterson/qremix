@@ -78,7 +78,8 @@ type
 func componentIndex(
   i: int,
   upper: int
-): int {.importc: "remix_nimIcheckB", header: "${path}/../backend/remix_device_bounds.hpp".}
+): int {.importc: "remix_nimIcheckB",
+         header: "${path}/../backend/remix_device_bounds.hpp".}
 
 var lastIdentity: int
 
@@ -356,6 +357,15 @@ func siteParity*[L: static[int]](l: Lattice[L]; coords: Coordinates): int =
   for d in 0..<l.descriptor.rank:
     let active = allAxes or l.descriptor.mask[d]
     result = result xor (active and coords[d] and 1)
+
+func periodicShift*(x, delta, extent: int): int =
+  ## Safe for large positive or negative displacements, including low(int).
+  let step = delta mod extent
+
+  if step < 0:
+    if x < -step: extent - (-step - x) else: x + step
+  elif x >= extent - step: x - (extent - step)
+  else: x + step
 
 func ownerRank*[L: static[int]](l: Lattice[L]; coords: Coordinates): int =
   let g = l.geometry

@@ -27,8 +27,9 @@ SOFTWARE.
 
 ## Random number streams for lattice calculations.
 
-import qremix/rng/random
+import qremix/rng/generators
+import qremix/rng/sitestreams
 import qremix/rng/distribution
 import qremix/rng/randomfields
 
-export random, distribution, randomfields
+export generators, sitestreams, distribution, randomfields

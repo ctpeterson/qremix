@@ -28,9 +28,11 @@ SOFTWARE.
 // copies, completion and launch live here. Site arithmetic comes from Nimony.
 //
 // Keeping host and device copies of a field coherent from the modes of its
-// views follows Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
+// views follows Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md and
+// memory.inc.
 #include <atomic>
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cfloat>
@@ -41,6 +43,7 @@ SOFTWARE.
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <list>
 #include <mutex>
 #include <string>
 #include <sys/resource.h>
@@ -88,41 +91,62 @@ static int deviceIndex(int count) {
 }
 #endif
 struct Runtime {
+  int device=-1;
+  std::string name;
 #if defined(EX_HIP) || defined(EX_CUDA)
   REMIX_GPU(Stream_t) stream;
   Runtime() {
     int count=0;
     check(REMIX_GPU(GetDeviceCount)(&count));
-    check(REMIX_GPU(SetDevice)(deviceIndex(count)));
+    device=deviceIndex(count);
+    check(REMIX_GPU(SetDevice)(device));
+#if defined(EX_HIP)
+    hipDeviceProp_t properties;
+#else
+    cudaDeviceProp properties;
+#endif
+    check(REMIX_GPU(GetDeviceProperties)(&properties,device));
+    name=properties.name;
     check(REMIX_GPU(StreamCreateWithFlags)(&stream,REMIX_GPU(StreamNonBlocking)));
   }
   ~Runtime() { check(REMIX_GPU(StreamDestroy)(stream)); }
 #elif defined(EX_SYCL)
   sycl::queue queue;
-  Runtime(): queue([] {
+  Runtime(): queue([this] {
     auto devices=sycl::device::get_devices(sycl::info::device_type::gpu);
-    return devices.at(deviceIndex(int(devices.size())));
-  }(),sycl::property::queue::in_order{}) {}
+    device=deviceIndex(int(devices.size()));
+    return devices.at(device);
+  }(),sycl::property::queue::in_order{}) {
+    name=queue.get_device().get_info<sycl::info::device::name>();
+  }
 #endif
 };
 static Runtime& runtime() { static Runtime state; return state; }
 
-struct Storage {
-  void *host=nullptr, *device=nullptr;
-  size_t bytes;
-  int refs=1, readers=0;
-  bool writer=false, initialized=false, hostValid=false, deviceValid=false;
-};
+static std::atomic<int64_t> nextIdentity{1};
+struct Buffer;
 struct Context;
 struct Lease {
-  Storage* storage;
+  Buffer* buffer;
   Context* scope;
-  int mode;
+  bool writes;
   void* pointer;
-  unsigned char* shadow=nullptr; // Checked build, one initialized flag per storage byte.
+  unsigned char* shadow=nullptr; // Checked build, one initialized flag per buffer byte.
   int refs=2; // One reference belongs to the scope, one to the Nimony handle.
 };
+// Tables and exchanged buffers can outlive their lexical owners until the
+// last execution context using them finishes its outstanding device work.
+struct Resource {
+  void* data;
+  void (*destroy)(void*);
+  int refs=1;
+};
+static void drop(Resource* r) {
+  if (r && --r->refs==0) { r->destroy(r->data); delete r; }
+}
 struct Context {
+  const int64_t identity=nextIdentity++;
+  std::vector<Resource*> resources;
   bool device, pending=false;
   int parity=-2;
   std::vector<Lease*> leases;
@@ -141,7 +165,8 @@ struct Context {
 };
 // Host submission and acquire/release are serialized. Kernels use POD captures
 // and do not lock inside their site loop.
-static std::mutex stateLock;
+static std::recursive_mutex stateLock;
+using Lock = std::lock_guard<std::recursive_mutex>;
 
 static void wait(Context& c) {
   if (!c.pending) return;
@@ -152,32 +177,10 @@ static void wait(Context& c) {
 #endif
   c.pending=false;
 }
-static void* allocateDevice(size_t bytes) {
-  void* p=nullptr;
-#if defined(EX_HIP) || defined(EX_CUDA)
-  check(REMIX_GPU(Malloc)(&p,bytes));
-#elif defined(EX_SYCL)
-  p=sycl::malloc_device(bytes,runtime().queue);
-#endif
-  if (!p) fail("device allocation failed");
-  return p;
-}
-static void copy(Context& c,void* to,const void* from,size_t bytes,bool toDevice) {
-#if defined(EX_HIP) || defined(EX_CUDA)
-  check(REMIX_GPU(MemcpyAsync)(to,from,bytes,toDevice?REMIX_GPU(MemcpyHostToDevice):REMIX_GPU(MemcpyDeviceToHost),runtime().stream));
-  if (!toDevice) { check(REMIX_GPU(StreamSynchronize)(runtime().stream)); return; }
-  check(REMIX_GPU(EventRecord)(c.event,runtime().stream));
-#elif defined(EX_SYCL)
-  c.event=runtime().queue.memcpy(to,from,bytes);
-#else
-  fail("device copy in CPU executable");
-#endif
-  c.pending=true;
-  if (!toDevice) wait(c);
-}
+#include "memory.inc"
 #ifdef REMIX_CHECK_DISCARD
 static void fillShadow(Lease& v, int value) {
-  auto size=v.storage->bytes;
+  auto size=v.buffer->bytes;
   if (!v.scope->device) { std::memset(v.shadow,value,size); return; }
 #if defined(EX_HIP) || defined(EX_CUDA)
   check(REMIX_GPU(MemsetAsync)(v.shadow,value,size,runtime().stream));
@@ -189,35 +192,19 @@ static void fillShadow(Lease& v, int value) {
 }
 static void checkDiscard(Lease& v) {
   if (!v.shadow) return;
-  const size_t size=v.storage->bytes;
+  const size_t size=v.buffer->bytes;
   std::vector<unsigned char> mirror;
   const unsigned char* flags=v.shadow;
   if (v.scope->device) {
     mirror.resize(size);
-    copy(*v.scope,mirror.data(),flags,size,false);
+    copyBytes(mirror.data(),flags,size,false);
     flags=mirror.data();
   }
   if (std::memchr(flags,0,size)) fail("WriteDiscard closed with uninitialized components");
-  if (!v.scope->device) std::free(v.shadow);
-#if defined(EX_HIP) || defined(EX_CUDA)
-  else check(REMIX_GPU(Free)(v.shadow));
-#elif defined(EX_SYCL)
-  else sycl::free(v.shadow,runtime().queue);
-#endif
+  if (v.scope->device) freeDevice(v.shadow,size);
+  else std::free(v.shadow);
 }
 #endif
-static void release(Storage* s) {
-  if (--s->refs) return;
-  if (s->device) {
-#if defined(EX_HIP) || defined(EX_CUDA)
-    check(REMIX_GPU(Free)(s->device));
-#elif defined(EX_SYCL)
-    sycl::free(s->device,runtime().queue);
-#endif
-  }
-  std::free(s->host);
-  delete s;
-}
 static void release(Lease* v) {
   if (!--v->refs) delete v;
 }
@@ -250,82 +237,79 @@ extern "C" void remix_execution_init() {
   try { (void)runtime(); }
   catch (const std::exception& e) { fail(e.what()); }
 }
+extern "C" int64_t remix_thread_count() { return omp_get_max_threads(); }
+extern "C" int64_t remix_accelerator_index() { return runtime().device; }
+extern "C" const char* remix_accelerator_name() { return runtime().name.c_str(); }
 extern "C" void* remix_context_open(int64_t location) {
   try { if (location) (void)runtime(); return new Context(location!=0); }
   catch(const std::exception& e) { fail(e.what()); }
 }
 extern "C" void remix_context_close(void* ptr) {
   if (!ptr) return;
-  std::lock_guard<std::mutex> lock(stateLock);
+  Lock lock(stateLock);
   auto* c=static_cast<Context*>(ptr);
   wait(*c);
   for (auto* v:c->leases) {
-    auto* s=v->storage;
 #ifdef REMIX_CHECK_DISCARD
     checkDiscard(*v);
 #endif
-    if (v->mode==0) --s->readers;
-    else { s->writer=false; s->initialized=true; }
-    v->storage=nullptr; v->scope=nullptr; v->pointer=nullptr;
-    release(s);
+    closeBuffer(*v->buffer,c->device,v->writes?Mode::Write:Mode::Read);
+    release(v->buffer);
+    v->buffer=nullptr; v->scope=nullptr; v->pointer=nullptr;
     release(v);
   }
+  for (auto* r:c->resources) drop(r);
   delete c;
 }
-extern "C" void* remix_field_new(int64_t bytes) {
-  if (bytes<=0) fail("invalid field size");
-  auto* s=new Storage;
-  s->bytes=size_t(bytes);
-  if (posix_memalign(&s->host,64,s->bytes)) fail("host allocation failed");
-  return s;
+extern "C" int64_t remix_identity() { return nextIdentity++; }
+extern "C" int64_t remix_context_id(void* ptr) { return static_cast<Context*>(ptr)->identity; }
+extern "C" void* remix_resource(void* data,void (*destroy)(void*)) { return new Resource{data,destroy}; }
+extern "C" void remix_drop_resource(void* ptr) {
+  Lock lock(stateLock);
+  drop(static_cast<Resource*>(ptr));
 }
-extern "C" void remix_field_free(void* field) {
-  if (!field) return;
-  std::lock_guard<std::mutex> lock(stateLock);
-  release(static_cast<Storage*>(field));
+extern "C" void* remix_resource_data(void* ptr) { return static_cast<Resource*>(ptr)->data; }
+extern "C" void* remix_pin_resource(void* ctx,void* ptr) {
+  Lock lock(stateLock);
+  auto* r=static_cast<Resource*>(ptr);
+  auto& held=static_cast<Context*>(ctx)->resources;
+  if (std::find(held.begin(),held.end(),r)==held.end()) { ++r->refs; held.push_back(r); }
+  return r->data;
 }
-extern "C" bool remix_field_ready(void* field) {
-  std::lock_guard<std::mutex> lock(stateLock);
-  return field && static_cast<Storage*>(field)->initialized;
-}
-extern "C" void remix_field_retag(void* field) {
-  std::lock_guard<std::mutex> lock(stateLock);
-  auto* s=static_cast<Storage*>(field);
-  if (!s || s->readers || s->writer) fail("changing parity with a live field view");
-  s->initialized=false; s->hostValid=s->deviceValid=false;
+static Lease* lease(Buffer& b,Context& c,Mode mode) {
+  auto* v=new Lease{&b,&c,mode!=Mode::Read,openBuffer(b,c.device,mode,&c)};
+  ++b.refs;
+  c.leases.push_back(v);
+  return v;
 }
 extern "C" void* remix_view_open(void* field,void* context,int64_t mode) {
-  std::lock_guard<std::mutex> lock(stateLock);
-  auto* s=static_cast<Storage*>(field);
+  Lock lock(stateLock);
+  auto* b=static_cast<Buffer*>(field);
   auto* c=static_cast<Context*>(context);
-  if (!s || !c || mode<0 || mode>2) fail("invalid view");
-  if (s->writer || (mode!=0 && s->readers)) fail("conflicting field views");
-  if (mode!=2 && !s->initialized) fail("reading uninitialized field storage");
-  if (c->device && !s->device) s->device=allocateDevice(s->bytes);
-  if (mode!=2) {
-    if (c->device && !s->deviceValid) {
-      copy(*c,s->device,s->host,s->bytes,true); s->deviceValid=true;
-    } else if (!c->device && !s->hostValid) {
-      copy(*c,s->host,s->device,s->bytes,false); s->hostValid=true;
-    }
-  }
-  if (mode==0) ++s->readers;
-  else { s->writer=true; s->hostValid=!c->device; s->deviceValid=c->device; }
-  auto* v=new Lease{s,c,int(mode),c->device?s->device:s->host};
+  if (!b || !c || mode<0 || mode>2) fail("invalid view");
+  auto* v=lease(*b,*c,Mode(mode));
 #ifdef REMIX_CHECK_DISCARD
-  if (mode==2) {
-    v->shadow=static_cast<unsigned char*>(c->device?allocateDevice(s->bytes):std::malloc(s->bytes));
+  if (Mode(mode)==Mode::WriteDiscard) {
+    v->shadow=static_cast<unsigned char*>(c->device?allocateDevice(b->bytes):std::malloc(b->bytes));
     if (!v->shadow) fail("WriteDiscard coverage map allocation failed");
     fillShadow(*v,0);
   }
 #endif
-  ++s->refs;
-  c->leases.push_back(v);
   return v;
+}
+// Read a buffer where the context runs, until the context closes.
+extern "C" void* remix_buffer_read(void* context,void* buffer) {
+  if (!buffer) return nullptr;
+  Lock lock(stateLock);
+  auto& c=*static_cast<Context*>(context);
+  for (auto* v:c.leases) if (v->buffer==buffer && !v->writes) return v->pointer;
+  auto* v=lease(*static_cast<Buffer*>(buffer),c,Mode::Read);
+  v->refs=1; // It has no Nimony handle.
+  return v->pointer;
 }
 extern "C" void remix_view_release(void* ptr) {
   if (!ptr) return;
-  std::lock_guard<std::mutex> lock(stateLock);
+  Lock lock(stateLock);
   release(static_cast<Lease*>(ptr));
 }
 static Lease& liveLease(void* ptr) {
@@ -350,9 +334,17 @@ extern "C" void remix_native_write(void* ptr) {
 }
 extern "C" bool remix_view_device(void* ptr) { return liveLease(ptr).scope->device; }
 extern "C" void remix_begin_capture(void* p) { static_cast<Context*>(p)->parity=-2; }
-extern "C" void* remix_capture_data(void* lease,void* scope,int64_t parity) {
+static Lease& capturedLease(void* lease,void* scope) {
   auto& v=liveLease(lease);
   if (v.scope!=scope) fail("captured view belongs to a different execution context");
+  return v;
+}
+extern "C" void* remix_capture_storage(void* lease,void* scope) {
+  return capturedLease(lease,scope).buffer;
+}
+extern "C" int64_t remix_capture_parity(void* scope) { return static_cast<Context*>(scope)->parity; }
+extern "C" void* remix_capture_data(void* lease,void* scope,int64_t parity) {
+  auto& v=capturedLease(lease,scope);
   if (v.scope->parity!=-2 && v.scope->parity!=parity) fail("captured fields have different parity");
   v.scope->parity=int(parity);
   return v.pointer;
@@ -378,3 +370,4 @@ extern "C" void remix_launch(void* p,const char* name,void* env,int64_t bytes,in
 }
 #include "../comms/comms_kernels.inc"
 #include "../field/reduction.inc"
+#include "../io/sitecode.inc"

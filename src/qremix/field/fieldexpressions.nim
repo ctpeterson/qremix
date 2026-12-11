@@ -133,7 +133,10 @@ template remixPackedOperand*(x: untyped): untyped {.untyped.} =
   when isLatticeField(x): x.fieldLayout == AoSoA
   else: true
 
-template remixPackedMath*(x: untyped; factor: static[bool]): untyped {.untyped.} =
+template remixPackedMath*(
+  x: untyped;
+  factor: static[bool]
+): untyped {.untyped.} =
   when isLatticeField(x): true
   else: factor and (typeof(x) is float64)
 

@@ -27,8 +27,9 @@ SOFTWARE.
 // MPI-3 shared domains are discovered from the communicator, independently of
 // rank ordering. Each exchange is synchronous and called by the MPI main thread.
 //
-// Sending traffic within a node through shared memory or device IPC follows
-// Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
+// The intra-node transport follows Grid's shared memory and device IPC. The
+// packed stencil entries follow its local/halo offsets and lane permutations.
+// See Grid (https://github.com/paboyle/Grid) and ATTRIBUTION.md.
 #define OMPI_SKIP_MPICXX 1
 #define MPICH_SKIP_MPICXX 1
 #include <mpi.h>
@@ -45,6 +46,7 @@ SOFTWARE.
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <memory>
 #include <vector>
 #include <thread>
 
@@ -52,8 +54,15 @@ extern "C" {
 int qcomm_gpu_api();
 void remix_execution_init();
 void* qcomm_buffer_alloc(size_t,bool);
-void qcomm_buffer_free(void*,bool);
+void qcomm_buffer_free(void*,size_t,bool);
+void qcomm_device_name(char*,int);
 void qcomm_copy(void*,const void*,size_t,bool,bool);
+void* remix_buffer_new(int64_t);
+void* remix_buffer_share(void*,int64_t);
+void remix_buffer_free(void*);
+void* remix_buffer_open(void*,bool,int64_t);
+void remix_buffer_close(void*,bool,int64_t);
+void* remix_buffer_read(void*,void*);
 bool qcomm_ipc_export(unsigned char*,void*);
 void* qcomm_ipc_open(const unsigned char*);
 void qcomm_ipc_close(void*);
@@ -70,7 +79,7 @@ struct Fabric {
   std::thread::id owner;
   bool ownsMpi=false, closed=false, useLocal=true, useIpc=true, gpuAware=false, checkOrder=false;
   uint64_t lastPlan=0;
-  int rank=0, size=1, localRank=0, localSize=1;
+  int rank=0, size=1, localRank=0, localSize=1, deviceRanks=1;
   std::vector<int> members, localOf;
   std::array<int64_t,3> bytes{}; // received through shared host memory, IPC, global MPI
 };
@@ -134,7 +143,7 @@ bool gpuAwareMpi() {
   // is required before passing an accelerator allocation to such an MPI.
   return supported>0 || force;
 }
-enum class Operation:uint64_t {Barrier, Sum, Region, Broadcast, DeclarePlan, MakeRoute, MakeGather, MakeScatter, Shift, FileOpen, FileChannel, FileClose, Finalize};
+enum class Operation:uint64_t {Barrier, Sum, Broadcast, DeclarePlan, MakeRoute, MakeGather, MakeScatter, Shift, MakeStencil, ExchangeStencil, FileOpen, FileBytes, FileSites, FileClose, Finalize};
 // Optional preflight shares the same collective signature for every operation,
 // so participants that enter different QrEmiX operations fail before posting data.
 void agree(Fabric& f,Operation op,uint64_t a=0,uint64_t b=0,uint64_t c=0,bool required=false) {
@@ -211,28 +220,43 @@ size_t product(size_t a,size_t b) {
   if (b && a>std::numeric_limits<size_t>::max()/b) error("halo size overflow");
   return a*b;
 }
-struct Buffer {
-  void* p=nullptr; bool device=false;
-  Buffer(size_t bytes,bool gpu): p(qcomm_buffer_alloc(bytes,gpu)), device(gpu) {}
-  ~Buffer(){qcomm_buffer_free(p,device);}
-  Buffer(const Buffer&)=delete;
+// Temporary memory on the host or the device.
+struct Block {
+  void* p=nullptr; size_t bytes; bool device=false;
+  Block(size_t size,bool gpu): p(qcomm_buffer_alloc(size,gpu)), bytes(size), device(gpu) {}
+  ~Block(){qcomm_buffer_free(p,bytes,device);}
+  Block(const Block&)=delete;
+};
+// A buffer opened until the end of an operation which then is complete.
+constexpr int64_t readMode=0, writeDiscardMode=2;
+struct Opened {
+  void* const buffer; const bool device; const int64_t mode;
+  void* const p;
+  Opened(void* b,bool gpu,int64_t m)
+    : buffer(b), device(gpu), mode(m), p(b?remix_buffer_open(b,gpu,m):nullptr) {}
+  ~Opened(){if(buffer) remix_buffer_close(buffer,device,mode);}
+  Opened(const Opened&)=delete;
 };
 unsigned char* at(void* p,size_t offset) {
   return static_cast<unsigned char*>(p)+offset;
 }
+// Finished tables. Devices get a copy when they need one.
 struct Slots {
   std::vector<int64_t> host;
-  void* device=nullptr;
-  const int64_t* data(bool gpu) {
-    if (!gpu) return host.data();
-    if (!device && !host.empty()) {
-      size_t n=product(host.size(),sizeof(int64_t));
-      device=qcomm_buffer_alloc(n,true);
-      qcomm_copy(device,host.data(),n,true,false);
-    }
-    return static_cast<const int64_t*>(device);
+  void* shared=nullptr;
+  void* buffer() {
+    if (!shared && !host.empty())
+      shared=remix_buffer_share(host.data(),product(host.size(),sizeof(int64_t)));
+    return shared;
   }
-  ~Slots(){qcomm_buffer_free(device,true);}
+  const int64_t* read(void* context) {
+    return static_cast<const int64_t*>(remix_buffer_read(context,buffer()));
+  }
+  ~Slots(){remix_buffer_free(shared);}
+};
+struct OpenedSlots: Opened {
+  OpenedSlots(Slots& slots,bool gpu): Opened(slots.buffer(),gpu,readMode) {}
+  const int64_t* data() const { return static_cast<const int64_t*>(p); }
 };
 struct Schedule {
   std::vector<int64_t> count,offset;
@@ -283,15 +307,54 @@ void complete(std::vector<Pending>& pending) {
     }
   }
 }
+void exchangeIndices(Fabric& f, PointPlan& p, std::vector<int64_t>& request,
+                     int64_t sourceSites, const int64_t* packed) {
+  p.outgoing[0].host.resize(p.send.total);
+  std::vector<Pending> maps;
+  for(int r=0;r<f.size;++r) if(p.send.count[r]) {
+    auto* dest=p.outgoing[0].host.data()+p.send.offset[r];
+    transfer(f.world,maps,false,r,dest,p.send.count[r],MPI_INT64_T,sizeof(int64_t));
+  }
+  for(int r=0;r<f.size;++r) if(p.recv.count[r]) {
+    auto* src=request.data()+p.recv.offset[r];
+    transfer(f.world,maps,true,r,src,p.recv.count[r],MPI_INT64_T,sizeof(int64_t));
+  }
+  complete(maps);
+  for(auto s:p.outgoing[0].host) {
+    if(s<0 || s>=sourceSites) error("received invalid remote slot");
+    p.outgoing[1].host.push_back(packed[s]);
+  }
+}
+
+void finishSchedule(Fabric& f, PointPlan& p) {
+  checkMpi(MPI_Alltoall(p.send.offset.data(),1,MPI_INT64_T,p.remoteOffset.data(),1,MPI_INT64_T,f.world));
+  if(f.localSize>1 && f.useLocal) {
+    int traffic=0,node=0;
+    for(int r:f.members) traffic|=(p.recv.count[r]!=0 || p.send.count[r]!=0);
+    checkMpi(MPI_Allreduce(&traffic,&node,1,MPI_INT,MPI_MAX,f.node));
+    p.nodeTraffic=node!=0;
+  }
+}
 } // namespace
 
-extern "C" void qcomm_init(){ (void)active(); remix_execution_init(); }
+extern "C" void qcomm_init(){
+  auto& f=active();
+  remix_execution_init();
+  // Ranks which share a device divide its memory.
+  using Name=std::array<char,32>;
+  Name mine{};
+  qcomm_device_name(mine.data(),int(mine.size()));
+  std::vector<Name> all(f.localSize);
+  checkMpi(MPI_Allgather(mine.data(),sizeof(Name),MPI_CHAR,all.data(),sizeof(Name),MPI_CHAR,f.node));
+  if (mine[0]) f.deviceRanks=int(std::count(all.begin(),all.end(),mine));
+}
 extern "C" void qcomm_finalize(){ finish(); }
 extern "C" void qcomm_barrier(){ auto& f=active(); agree(f,Operation::Barrier); checkMpi(MPI_Barrier(f.world)); }
 extern "C" void qcomm_declare(int64_t points,int64_t sourceParity) { agree(active(),Operation::DeclarePlan,points,sourceParity,0,true); }
 extern "C" int64_t qcomm_info(int64_t item){
   auto& f=active();
-  switch(item){case 0:return f.rank;case 1:return f.size;case 2:return f.localRank;case 3:return f.localSize;}
+  switch(item){case 0:return f.rank;case 1:return f.size;case 2:return f.localRank;case 3:return f.localSize;case 4:return f.deviceRanks;
+    case 5:return f.gpuAware;case 6:return f.useLocal+f.useIpc;case 7:return f.checkOrder;}
   error("unknown communicator inquiry");
 }
 extern "C" int64_t qcomm_node_of(int64_t peer) {
@@ -359,21 +422,7 @@ extern "C" void* qcomm_make_map(int64_t nLocal, int64_t nRemote, int64_t rows,
     p->incoming[0].host[pos]=localSlot(i);
     p->incoming[1].host[pos]=localPacked[localSlot(i)];
   }
-  p->outgoing[0].host.resize(p->send.total);
-  std::vector<Pending> maps;
-  for(int r=0;r<f.size;++r) if(p->send.count[r]) {
-    auto* dest=p->outgoing[0].host.data()+p->send.offset[r];
-    transfer(f.world,maps,false,r,dest,p->send.count[r],MPI_INT64_T,sizeof(int64_t));
-  }
-  for(int r=0;r<f.size;++r) if(p->recv.count[r]) {
-    auto* src=request.data()+p->recv.offset[r];
-    transfer(f.world,maps,true,r,src,p->recv.count[r],MPI_INT64_T,sizeof(int64_t));
-  }
-  complete(maps);
-  for(auto s:p->outgoing[0].host) {
-    if(s<0 || s>=nRemote) error("received invalid remote slot");
-    p->outgoing[1].host.push_back(remotePacked[s]);
-  }
+  exchangeIndices(f,*p,request,nRemote,remotePacked);
   if(scatter) {
     std::swap(p->send,p->recv);
     for(int order=0;order<2;++order) {
@@ -392,13 +441,7 @@ extern "C" void* qcomm_make_map(int64_t nLocal, int64_t nRemote, int64_t rows,
     }
   }
   p->fullDestination=p->localDst[0].host.size()+p->recv.total==uint64_t(destSize);
-  checkMpi(MPI_Alltoall(p->send.offset.data(),1,MPI_INT64_T,p->remoteOffset.data(),1,MPI_INT64_T,f.world));
-  if(f.localSize>1 && f.useLocal) {
-    int traffic=0,node=0;
-    for(int r:f.members) traffic|=(p->recv.count[r]!=0 || p->send.count[r]!=0);
-    checkMpi(MPI_Allreduce(&traffic,&node,1,MPI_INT,MPI_MAX,f.node));
-    p->nodeTraffic=node!=0;
-  }
+  finishSchedule(f,*p);
   return p;
 }
 extern "C" void* qcomm_make_plan(int64_t n,const int64_t* owners,const int64_t* sources,
@@ -424,7 +467,7 @@ void reserveShared(Fabric& f,size_t length) {
   checkMpi(MPI_Win_allocate_shared(MPI_Aint(f.sharedCapacity),1,MPI_INFO_NULL,f.node,&f.shared,&f.window));
   checkMpi(MPI_Win_lock_all(0,f.window));
 }
-void localExchange(Fabric& f, PointPlan& p, Buffer& send, Buffer& recv,size_t bytes) {
+void localExchange(Fabric& f, PointPlan& p, Block& send, void* recv,size_t bytes) {
   if (!p.nodeTraffic) return;
   std::vector<IpcPacket> handles(f.localSize);
   IpcPacket mine;
@@ -439,7 +482,7 @@ void localExchange(Fabric& f, PointPlan& p, Buffer& send, Buffer& recv,size_t by
   for(int i=0;i<f.localSize;++i) {
     const int r=f.members[i];
     if(!p.recv.count[r]) continue;
-    if(recv.device && handles[i].valid) mapped[i]=qcomm_ipc_open(handles[i].handle);
+    if(send.device && handles[i].valid) mapped[i]=qcomm_ipc_open(handles[i].handle);
     need[i]=mapped[i]==nullptr;
   }
   checkMpi(MPI_Alltoall(need.data(),1,MPI_INT,publish.data(),1,MPI_INT,f.node));
@@ -468,7 +511,7 @@ void localExchange(Fabric& f, PointPlan& p, Buffer& send, Buffer& recv,size_t by
     const int64_t count=p.recv.count[r];
     if(!count) continue;
     const size_t n=count*bytes;
-    unsigned char* dst=at(recv.p,p.recv.offset[r]*bytes);
+    unsigned char* dst=at(recv,p.recv.offset[r]*bytes);
     if(mapped[i]) {
       qcomm_copy(dst,at(mapped[i],p.remoteOffset[r]*bytes),n,true,true);
       qcomm_ipc_close(mapped[i]); f.bytes[1]+=n;
@@ -476,7 +519,7 @@ void localExchange(Fabric& f, PointPlan& p, Buffer& send, Buffer& recv,size_t by
       MPI_Aint cap; int unit; void* base;
       checkMpi(MPI_Win_shared_query(f.window,i,&cap,&unit,&base));
       if(unit!=1 || size_t(cap)<size_t(remoteOffset[i])*bytes+n) error("invalid shared window extent");
-      qcomm_copy(dst,at(base,remoteOffset[i]*bytes),n,recv.device,false);
+      qcomm_copy(dst,at(base,remoteOffset[i]*bytes),n,send.device,false);
       f.bytes[0]+=n;
     }
   }
@@ -487,6 +530,40 @@ void localExchange(Fabric& f, PointPlan& p, Buffer& send, Buffer& recv,size_t by
 }
 }
 
+namespace {
+template<class F>
+void exchangePackets(Fabric& f, PointPlan& p, void* src, size_t bytes, size_t leaf,
+                     size_t lanes, int order, bool gpu, void* recv, F duringTransfer) {
+  Block send(product(p.send.total,bytes),gpu);
+  OpenedSlots out(p.outgoing[order],gpu);
+  qcomm_map(src,send.p,out.data(),p.outgoing[order].host.size(),bytes,leaf,lanes,gpu,true);
+  auto global=[&](int r){return !f.useLocal || f.localOf[r]<0;};
+  bool stage=gpu && !f.gpuAware,stageSend=false,stageRecv=false;
+  for(int r=0;r<f.size;++r) if(global(r)) {
+    stageSend |= stage && p.send.count[r]; stageRecv |= stage && p.recv.count[r];
+  }
+  Block sendHost(stageSend?product(p.send.total,bytes):0,false);
+  Block recvHost(stageRecv?product(p.recv.total,bytes):0,false);
+  std::vector<Pending> requests;
+  for(int r=0;r<f.size;++r) if(global(r) && p.recv.count[r])
+    transfer(f.world,requests,false,r,at(stage?recvHost.p:recv,p.recv.offset[r]*bytes),p.recv.count[r]*bytes);
+  for(int r=0;r<f.size;++r) if(global(r) && p.send.count[r]) {
+    size_t offset=p.send.offset[r]*bytes,n=p.send.count[r]*bytes;
+    auto* wire=at(stage?sendHost.p:send.p,offset);
+    if(stage) qcomm_copy(wire,at(send.p,offset),n,false,true);
+    transfer(f.world,requests,true,r,wire,n);
+  }
+  duringTransfer();
+  localExchange(f,p,send,recv,bytes);
+  complete(requests);
+  for(int r=0;r<f.size;++r) if(global(r) && p.recv.count[r]) {
+    size_t offset=p.recv.offset[r]*bytes,n=p.recv.count[r]*bytes;
+    if(stage) qcomm_copy(at(recv,offset),at(recvHost.p,offset),n,true,false);
+    f.bytes[2]+=n;
+  }
+}
+} // namespace
+
 extern "C" void qcomm_apply_map(void* handle,void* src,void* dst,int64_t siteBytes,int64_t leaf,
                                 int64_t srcLanes,int64_t dstLanes,int64_t srcOrder,
                                 int64_t dstOrder,int64_t onGpu) {
@@ -496,41 +573,189 @@ extern "C" void qcomm_apply_map(void* handle,void* src,void* dst,int64_t siteByt
   agree(f,Operation::Shift,p.id,siteBytes,leaf);
   const size_t bytes=size_t(siteBytes);
   const bool gpu=onGpu!=0;
-  Buffer send(product(p.send.total,bytes),gpu),recv(product(p.recv.total,bytes),gpu);
-  auto& out=p.outgoing[srcOrder]; auto& in=p.incoming[dstOrder];
-  qcomm_map(src,send.p,out.data(gpu),out.host.size(),bytes,leaf,srcLanes,gpu,true);
-  auto global=[&](int r){return !f.useLocal || f.localOf[r]<0;};
-  bool stage=gpu && !f.gpuAware,stageSend=false,stageRecv=false;
-  for(int r=0;r<f.size;++r) if(global(r)) {
-    stageSend |= stage && p.send.count[r]; stageRecv |= stage && p.recv.count[r];
-  }
-  Buffer sendHost(stageSend?product(p.send.total,bytes):0,false);
-  Buffer recvHost(stageRecv?product(p.recv.total,bytes):0,false);
-  std::vector<Pending> requests;
-  for(int r=0;r<f.size;++r) if(global(r) && p.recv.count[r])
-    transfer(f.world,requests,false,r,at(stage?recvHost.p:recv.p,p.recv.offset[r]*bytes),p.recv.count[r]*bytes);
-  for(int r=0;r<f.size;++r) if(global(r) && p.send.count[r]) {
-    size_t offset=p.send.offset[r]*bytes,n=p.send.count[r]*bytes;
-    auto* wire=at(stage?sendHost.p:send.p,offset);
-    if(stage) qcomm_copy(wire,at(send.p,offset),n,false,true);
-    transfer(f.world,requests,true,r,wire,n);
-  }
-  auto& from=p.localSrc[srcOrder]; auto& to=p.localDst[dstOrder];
-  qcomm_local_layouts(src,dst,from.data(gpu),to.data(gpu),from.host.size(),bytes,leaf,srcLanes,dstLanes,gpu);
-  localExchange(f,p,send,recv,bytes);
-  complete(requests);
-  for(int r=0;r<f.size;++r) if(global(r) && p.recv.count[r]) {
-    size_t offset=p.recv.offset[r]*bytes,n=p.recv.count[r]*bytes;
-    if(stage) qcomm_copy(at(recv.p,offset),at(recvHost.p,offset),n,true,false);
-    f.bytes[2]+=n;
-  }
-  qcomm_map(dst,recv.p,in.data(gpu),in.host.size(),bytes,leaf,dstLanes,gpu,false);
-  if(gpu && !from.host.empty()) qcomm_join_local();
+  Block recv(product(p.recv.total,bytes),gpu);
+  OpenedSlots from(p.localSrc[srcOrder],gpu), to(p.localDst[dstOrder],gpu), in(p.incoming[dstOrder],gpu);
+  const size_t local=p.localSrc[srcOrder].host.size();
+  exchangePackets(f,p,src,bytes,leaf,srcLanes,srcOrder,gpu,recv.p,[&] {
+    qcomm_local_layouts(src,dst,from.data(),to.data(),local,bytes,leaf,srcLanes,dstLanes,gpu);
+  });
+  qcomm_map(dst,recv.p,in.data(),p.recv.total,bytes,leaf,dstLanes,gpu,false);
+  if(gpu && local) qcomm_join_local();
 }
 
 extern "C" void qcomm_apply(void* p,void* src,void* dst,int64_t bytes,int64_t leaf,
                             int64_t lanes,int64_t order,int64_t gpu) {
   qcomm_apply_map(p,src,dst,bytes,leaf,lanes,lanes,order,order,gpu);
+}
+
+namespace {
+// The common entry is one signed word offset per outer site. A complemented
+// offset addresses the compact halo. XOR/rotation are packed into the offset
+// for uniform permutations. Only irregular words carry per-lane addresses.
+constexpr int64_t xorWord=int64_t(1)<<61, rotateWord=int64_t(2)<<61;
+constexpr int64_t mixedWord=INT64_MIN, mixedLimit=-(int64_t(3)<<61);
+int64_t classifyWord(const std::vector<int64_t>& slots, Slots& mixed) {
+  const int64_t lanes=slots.size();
+  const bool halo=slots[0]<0;
+  const int64_t first=halo?~slots[0]:slots[0];
+  const int64_t word=first/lanes, shift=first%lanes;
+  bool sameXor=true,sameRotation=true;
+  for(int64_t i=1;i<lanes && (sameXor || sameRotation);++i) {
+    const int64_t slot=halo?~slots[i]:slots[i];
+    sameXor &= slot>=0 && slot/lanes==word && slot%lanes==(i^shift);
+    sameRotation &= slot>=0 && slot/lanes==word && slot%lanes==(i+shift)%lanes;
+  }
+  if(sameXor || sameRotation) {
+    int64_t code=shift==0 ? word : first | (sameXor ? xorWord : rotateWord);
+    return halo?~code:code;
+  }
+  const int64_t offset=mixed.host.size();
+  mixed.host.insert(mixed.host.end(),slots.begin(),slots.end());
+  return mixedWord+offset;
+}
+
+struct Stencil {
+  PointPlan packets;
+  const int64_t sites,points,lanes;
+  std::vector<int64_t> lexToPacked;
+  Slots words,mixed,parities;
+  std::array<Slots,2> scalar;
+
+  Stencil(int ranks,int64_t n,int64_t entries,int64_t width,const int64_t* packed)
+    : packets(ranks),sites(n),points(entries),lanes(width),lexToPacked(packed,packed+n) {}
+
+  int64_t sourceSlot(int64_t point,int64_t dest) const {
+    const int64_t code=words.host[point*(sites/lanes)+dest/lanes],lane=dest%lanes;
+    if(code<mixedLimit) return mixed.host[(code-mixedWord)+lane];
+    const int64_t magnitude=code<0?~code:code;
+    int64_t result;
+    if(magnitude<xorWord) result=magnitude*lanes+lane;
+    else {
+      const int64_t first=magnitude&(xorWord-1),shift=first%lanes;
+      result=first-shift+(magnitude<rotateWord?(lane^shift):(lane+shift)%lanes);
+    }
+    return code<0?~result:result;
+  }
+};
+
+} // namespace
+
+extern "C" void* qcomm_make_stencil(int64_t n,int64_t points,int64_t lanes,
+                                    const int64_t* owners,const int64_t* sources,
+                                    const int64_t* packed,const int64_t* parities,uint64_t signature) {
+  auto& f=active();
+  agree(f,Operation::MakeStencil,n,points,signature,true);
+  if(n<=0 || points<=0 || lanes<=0 || n%lanes || n>(xorWord-1)/points)
+    error("invalid stencil dimensions");
+  auto stencil=std::make_unique<Stencil>(f.size,n,points,lanes,packed);
+  if (std::any_of(parities+1,parities+points,[&](int64_t x){ return x!=parities[0]; }))
+    stencil->parities.host.assign(parities,parities+points);
+  auto& p=stencil->packets;
+  p.id=++f.lastPlan;
+  std::vector<int64_t> lex(n,-1);
+  for(int64_t i=0;i<n;++i) {
+    if(packed[i]<0 || packed[i]>=n || lex[packed[i]]!=-1) error("invalid stencil lane map");
+    lex[packed[i]]=i;
+  }
+  // Request a remote scalar site once, even when multiple legs reference it.
+  // Ordering by physical packed slot lets whole remote words stay contiguous.
+  std::vector<std::vector<int64_t>> wanted(f.size);
+  for(int64_t i=0;i<n*points;++i) {
+    if(owners[i]<0 || owners[i]>=f.size || sources[i]<0 || sources[i]>=n)
+      error("invalid stencil source");
+    if(owners[i]!=f.rank) wanted[owners[i]].push_back(sources[i]);
+  }
+  auto packedLess=[&](int64_t a,int64_t b){return packed[a]<packed[b];};
+  for(int r=0;r<f.size;++r) {
+    auto& sites=wanted[r];
+    std::sort(sites.begin(),sites.end(),packedLess);
+    sites.erase(std::unique(sites.begin(),sites.end()),sites.end());
+    p.recv.count[r]=sites.size();
+  }
+  checkMpi(MPI_Alltoall(p.recv.count.data(),1,MPI_INT64_T,p.send.count.data(),1,MPI_INT64_T,f.world));
+  p.recv.prefix(); p.send.prefix();
+  std::vector<int64_t> request;
+  request.reserve(p.recv.total);
+  for(const auto& sites:wanted) request.insert(request.end(),sites.begin(),sites.end());
+  exchangeIndices(f,p,request,n,packed);
+  finishSchedule(f,p);
+
+  std::vector<int64_t> word(lanes);
+  stencil->words.host.reserve(n*points/lanes);
+  for(int64_t leg=0;leg<points;++leg) for(int64_t outer=0;outer<n/lanes;++outer) {
+    for(int64_t lane=0;lane<lanes;++lane) {
+      const auto row=leg*n+lex[outer*lanes+lane];
+      const auto peer=owners[row],src=sources[row];
+      if(peer==f.rank) word[lane]=packed[src];
+      else {
+        const auto& sites=wanted[peer];
+        const auto pos=std::lower_bound(sites.begin(),sites.end(),src,packedLess)-sites.begin();
+        word[lane]=~(p.recv.offset[peer]+pos);
+      }
+    }
+    stencil->words.host.push_back(classifyWord(word,stencil->mixed));
+  }
+  return stencil.release();
+}
+
+// A table stays available until the execution context that reads it closes.
+extern "C" const int64_t* qcomm_stencil_parities(void* ptr,void* context) {
+  return static_cast<Stencil*>(ptr)->parities.read(context);
+}
+extern "C" const int64_t* qcomm_stencil_words(void* ptr,int64_t lanes,void* context) {
+  auto& s=*static_cast<Stencil*>(ptr);
+  if(lanes!=s.lanes) error("stencil lane width mismatch");
+  return s.words.read(context);
+}
+extern "C" const int64_t* qcomm_stencil_mixed(void* ptr,int64_t lanes,void* context) {
+  auto& s=*static_cast<Stencil*>(ptr);
+  if(lanes!=s.lanes) error("stencil lane width mismatch");
+  return s.mixed.read(context);
+}
+extern "C" const int64_t* qcomm_stencil_table(void* ptr,int64_t order,void* context) {
+  auto& s=*static_cast<Stencil*>(ptr);
+  if(order<0 || order>1) error("invalid stencil scalar order");
+  auto& slots=s.scalar[order];
+  if(slots.host.empty()) {
+    std::vector<int64_t> lex;
+    if(order==0) {
+      lex.resize(s.sites);
+      for(int64_t i=0;i<s.sites;++i) lex[s.lexToPacked[i]]=i;
+    }
+    slots.host.resize(s.sites*s.points);
+    for(int64_t point=0;point<s.points;++point) for(int64_t i=0;i<s.sites;++i) {
+      const int64_t source=s.sourceSlot(point,order?i:s.lexToPacked[i]);
+      slots.host[point*s.sites+i]=order || source<0 ? source : lex[source];
+    }
+  }
+  return slots.read(context);
+}
+extern "C" void qcomm_free_stencil(void* stencil) { delete static_cast<Stencil*>(stencil); }
+
+// Returns the buffer of received sites. The caller frees it.
+extern "C" void* qcomm_stencil_exchange(void* ptr,void* src,int64_t bytes,int64_t leaf,
+                                        int64_t lanes,int64_t order,int64_t onGpu) {
+  auto& f=active();
+  auto& s=*static_cast<Stencil*>(ptr);
+  auto& p=s.packets;
+  if(!src || bytes<=0 || leaf<=0 || bytes%leaf || order<0 || order>1 || lanes!=(order?s.lanes:1))
+    error("invalid stencil source representation");
+  agree(f,Operation::ExchangeStencil,p.id,bytes,leaf);
+  const bool gpu=onGpu!=0;
+  const size_t words=p.recv.total/lanes+(p.recv.total%lanes!=0);
+  void* halo=remix_buffer_new(product(product(words,size_t(lanes)),bytes));
+  Opened received(halo,gpu,writeDiscardMode);
+  // A rank without local packets still participates in its node's shared
+  // transport when other members have traffic.
+  if(!p.nodeTraffic && !p.send.total && !p.recv.total) return halo;
+  if(lanes==1 || leaf==bytes) {
+    exchangePackets(f,p,src,bytes,leaf,lanes,order,gpu,received.p,[]{});
+  } else {
+    Block wire(product(p.recv.total,bytes),gpu);
+    exchangePackets(f,p,src,bytes,leaf,lanes,order,gpu,wire.p,[]{});
+    qcomm_map(received.p,wire.p,nullptr,p.recv.total,bytes,leaf,lanes,gpu,false);
+  }
+  return halo;
 }
 
 extern "C" void qcomm_bcast_u64(uint64_t* value,int64_t root) {
@@ -540,7 +765,7 @@ extern "C" void qcomm_bcast_u64(uint64_t* value,int64_t root) {
   checkMpi(MPI_Bcast(value,1,MPI_UINT64_T,int(root),f.world));
 }
 
-#include "../io/mpi_fieldio.inc"
+#include "../io/sharedfile.inc"
 
 extern "C" void qcomm_bcast_number(void* value,int64_t kind,int64_t root) {
   auto& f=active();

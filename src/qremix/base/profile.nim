@@ -29,10 +29,9 @@ SOFTWARE.
 ## Each toc records an interval since the preceding tic or toc, and an optional
 ## FLOP count. Nested scopes keep their full path in the per-thread profile.
 
-import qremix/backend/target
+import qremix/backend/session
 
 import std/monotimes
-import std/syncio
 
 type
   TicType* = distinct int64
@@ -141,9 +140,9 @@ proc timerReport*(): string =
   for entry in records:
     result &= "\n  " & entry.path & ": " & $entry.stats
 
-proc echoTimers*() = echo timerReport()
+proc printTimers*() = print timerReport()
 
-proc echoHotspots*() =
+proc printHotspots*() =
   ## Group by interval label and print the most expensive labels first.
   var totals: seq[TimerEntry] = @[]
   for entry in records:
@@ -154,14 +153,14 @@ proc echoHotspots*() =
         found = true
         break
     if not found: totals.add(entry)
-  echo "Hotspots:"
+  print "Hotspots:"
   for i in 0..<totals.len:
     var largest = i
     for j in i + 1..<totals.len:
       if totals[j].stats.secs > totals[largest].stats.secs: largest = j
     if largest != i: swap(totals[i], totals[largest])
-    echo "  ", totals[i].label, ": ", $totals[i].stats
+    print "  ", totals[i].label, ": ", $totals[i].stats
 
-proc echoProf*(def = 0) =
-  if def == 1: echoHotspots()
-  else: echoTimers()
+proc printProf*(def = 0) =
+  if def == 1: printHotspots()
+  else: printTimers()

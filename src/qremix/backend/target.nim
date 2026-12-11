@@ -49,9 +49,12 @@ when defined(remixCheckDiscard): {.passL: "--remixCheckDiscard".}
 # The driver compiles the native sources. Listing them with their headers
 # relinks a program after one of them changes.
 {.link: "runtime.cpp".}
+{.link: "memory.inc".}
 {.link: "remix_device_bounds.hpp".}
 {.link: "remix_math.h".}
 {.link: "../comms/comms_runtime.cpp".}
 {.link: "../comms/comms_kernels.inc".}
 {.link: "../field/reduction.inc".}
-{.link: "../io/mpi_fieldio.inc".}
+{.link: "../io/sharedfile.inc".}
+{.link: "../io/sitecode.inc".}
+{.link: "../io/siteplan.hpp".}
