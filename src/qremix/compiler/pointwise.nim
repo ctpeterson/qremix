@@ -35,18 +35,31 @@ import plugins
 
 import std/strutils
 
-const Binary = ["+", "-", "*", "/"]
+const
+  Arithmetic = ["+", "-", "*", "/", "negate", "trace", "adj", "conj"]
+  Unary = ["negate", "trace", "adj", "conj", "not"]
+  # A number among the operands of these stays as it is written, and packs.
+  Exact = ["<", "<=", "==", "and", "or", "xor", "mod", "div", "choose"]
 
 type
   Tree = object
+    ## An operator, the expression it is, and the indices of its operands in
+    ## `nodes`, of which `right` and `third` are -1 if it has fewer. Without
+    ## an operator, the index of a leaf.
     operator: string
-    left, right, leaf: int
+    left, right, third, leaf: int
+    expression: NifCursor
   Expression = object
     nodes: seq[Tree]
     leaves: seq[NifCursor]
     ready: seq[bool] ## Whether to evaluate this leaf before the loop
     library, fieldsModule: string
-    unsafe: bool
+    unsafe: bool ## Whether a leaf may have effects, so nothing is fused
+
+func arity(operator: string): int =
+  if operator == "choose": 3
+  elif operator in Unary: 1
+  else: 2
 
 proc unwrapped(n: NifCursor): NifCursor =
   result = n
@@ -73,16 +86,24 @@ proc fieldOperator(e: Expression; expression: NifCursor): string =
       of "remixTrace": "trace"
       of "remixAdj": "adj"
       of "remixConj": "conj"
+      of "remixLess": "<"
+      of "remixLessEqual": "<="
+      of "remixEqual": "=="
+      of "remixAnd": "and"
+      of "remixOr": "or"
+      of "remixXor": "xor"
+      of "remixNot": "not"
+      of "remixModulo": "mod"
+      of "remixQuotient": "div"
+      of "remixSelect": "choose"
       else: return ""
-    arity = if spelling in Binary: 2 else: 1
+    operands = arity(spelling)
   var marker = op
-  for i in 0..arity:
+  for i in 0..operands:
     skip marker
     if not marker.hasMore: return ""
-  if marker.kind == Symbol and symText(marker.symId) == e.library:
-    spelling
-  else:
-    ""
+  if marker.kind == Symbol and symText(marker.symId) == e.library: spelling
+  else: ""
 
 proc simple(n: NifCursor): bool =
   ## A name or a number, or arithmetic with them
@@ -117,17 +138,21 @@ proc collect(e: var Expression; expression: NifCursor): int =
   let
     n = unwrapped(expression)
     op = fieldOperator(e, n)
-  var t = Tree(operator: op, right: -1)
+  var t = Tree(operator: op, right: -1, third: -1, expression: n)
   if op.len > 0:
     var c = firstChild(n)
     skip c
     t.left = collect(e, c)
-    if op in Binary:
+    if arity(op) > 1:
       skip c
       t.right = collect(e, c)
+    if arity(op) > 2:
+      skip c
+      t.third = collect(e, c)
   else:
     let ready = shift(n)
     if not ready and not simple(n): e.unsafe = true
+    # A variable that occurs twice is one leaf.
     t.leaf = e.leaves.len
     for i in 0..<e.leaves.len:
       if n.kind == Symbol and e.leaves[i].kind == Symbol and
@@ -152,22 +177,56 @@ proc leaf(o: var NifBuilder; e: Expression; i: int) =
   if e.ready[i]: o.addIdent "remixShifted" & $i
   else: o.addSubtree e.leaves[i]
 
-proc value(e: Expression; o: var NifBuilder; i: int) =
-  let t = e.nodes[i]
+proc wholeName(i: int): string = "remixWhole" & $i
+
+proc value(e: Expression; o: var NifBuilder; i: int; whole: string) =
+  ## A node at a site. A number leaf is real unless `whole`, the name of a
+  ## constant or true, says that it meets whole numbers.
+  let
+    t = e.nodes[i]
+    inner = if t.operator in Arithmetic: wholeName(i) else: "true"
   if t.operator.len == 0:
+    o.libraryCall e, "remixSiteNumber"
     o.libraryCall e, "remixSiteValue"
     o.addIdent "remixInput" & $t.leaf
     o.addIdent "remixSite"
+    o.closeTree()
+    o.addIdent whole
+  elif t.operator == "choose":
+    o.openTree("call")
+    o.addIdent "remixChoose"
+    value(e, o, t.left, inner)
+    value(e, o, t.right, inner)
+    value(e, o, t.third, inner)
   elif t.right < 0:
     o.openTree("call")
     o.addIdent(if t.operator == "negate": "-" else: t.operator)
-    value(e, o, t.left)
+    value(e, o, t.left, inner)
   else:
     o.openTree("infix")
     o.addIdent t.operator
-    value(e, o, t.left)
-    value(e, o, t.right)
+    value(e, o, t.left, inner)
+    value(e, o, t.right, inner)
   o.closeTree()
+
+proc hasLeaf(e: Expression; t: Tree): bool =
+  for k in [t.left, t.right, t.third]:
+    if k >= 0 and e.nodes[k].operator.len == 0: return true
+  false
+
+proc emitWholeness(o: var NifBuilder; e: Expression) =
+  ## Whether the numbers of each arithmetic node meet whole numbers, from the
+  ## type of the node's field, which is not evaluated
+  for i in 0..<e.nodes.len:
+    let t = e.nodes[i]
+    if t.operator in Arithmetic and e.hasLeaf(t):
+      o.openTree("const")
+      o.addIdent wholeName(i)
+      o.addEmptyNode3()
+      o.libraryCall e, "remixWholeContext"
+      o.addSubtree t.expression
+      o.closeTree()
+      o.closeTree()
 
 proc shape(e: Expression; o: var NifBuilder; i: int) =
   if i + 1 < e.leaves.len:
@@ -191,17 +250,23 @@ proc packedCondition(
     o.openTree("infix")
     o.addIdent "and"
   if staticCheck:
-    # A number can multiply or divide all built-in packed tensors. Other scalar
+    # A number can multiply or divide all built-in packed tensors. Packed
+    # words compare with numbers of any type and choose them. Other scalar
     # leaves keep their ordinary scalar-site semantics.
-    var factor = true
+    var
+      factor = true
+      exact = true
     for t in e.nodes:
-      if t.operator.len != 0 and t.operator notin ["*", "/"]:
-        for k in [t.left, t.right]:
-          if k >= 0 and e.nodes[k].operator.len == 0 and e.nodes[k].leaf == i:
-            factor = false
+      if t.operator.len == 0: continue
+      for k in [t.left, t.right, t.third]:
+        if k >= 0 and e.nodes[k].operator.len == 0 and e.nodes[k].leaf == i:
+          if t.operator notin Exact:
+            exact = false
+            if t.operator notin ["*", "/"]: factor = false
     o.libraryCall e, "remixPackedMath"
     o.leaf(e, i)
     o.addIdent(if factor: "true" else: "false")
+    o.addIdent(if exact: "true" else: "false")
   else:
     o.libraryCall e, "remixPackedOperand"
     o.leaf(e, i)
@@ -218,6 +283,7 @@ proc emit(
   rhs: NifCursor;
   root: int
 ) =
+  # Shifted fields are evaluated once, before the loop.
   o.openTree("block", rhs.info)
   o.addDotToken()
   o.openTree("stmts")
@@ -228,6 +294,8 @@ proc emit(
       o.addEmptyNode3()
       o.addSubtree e.leaves[i]
       o.closeTree()
+
+  # A declaration's new field, shaped like the first field among the leaves
   if init:
     o.openTree("var")
     o.addIdent "remixDestination"
@@ -240,6 +308,7 @@ proc emit(
     o.closeTree()
     o.closeTree()
 
+  # Open the target; it keeps its values if a leaf shares its storage.
   o.libraryCall e, "remixOperationScope"
   o.openTree("stmts")
   o.openTree("var")
@@ -263,11 +332,12 @@ proc emit(
   o.closeTree()
   o.closeTree()
 
+  # Each operand as a kernel reads it
   for i in 0..<e.leaves.len:
     o.openTree("var")
     o.addIdent "remixInput" & $i
     o.addEmptyNode3()
-    o.libraryCall e, "remixOpenInput"
+    o.libraryCall e, "remixOpenOperand"
     o.leaf(e, i)
     o.emitTarget(init, target)
     o.addIdent "remixWriter"
@@ -281,7 +351,9 @@ proc emit(
   o.emitTarget(init, target)
   o.closeTree()
   o.closeTree()
+  o.emitWholeness(e)
 
+  # Packed sites if the types and the layouts of the operands allow them
   o.libraryCall e, "remixPointLoop"
   packedCondition(e, o, 0, true)
   o.openTree("infix")
@@ -297,7 +369,7 @@ proc emit(
   o.libraryCall e, "remixPutSite"
   o.addIdent "remixWriter"
   o.addIdent "remixSite"
-  value(e, o, root)
+  value(e, o, root, "true")
   o.closeTree()
   o.closeTree()
   o.closeTree()
@@ -313,12 +385,14 @@ proc main() =
   let
     library = symText(c.symId)
     init = pluginName(input) == "remixTypedInit"
-  skip c
-  let target = c
-  if not init: skip c
   var
     e = Expression(library: library, fieldsModule: library.split('.')[^1])
     o = createTree()
+  skip c
+  let target = c
+  if not init: skip c
+
+  # Without a field operator at the top, there is nothing to fuse.
   if fieldOperator(e, c).len == 0:
     if not init:
       o.openTree("stmts")

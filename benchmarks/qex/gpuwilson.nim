@@ -48,16 +48,18 @@ proc pattern(x: auto; spin: int) =
 
 template ahead1(total, g, x, near, mu, s, project, reconstruct: untyped) =
   block:
-    let site = near.ahead(mu, s)
-    let half = project(x[site])
-    let turned = g[mu][s]*half
+    let
+      site = near.ahead(mu, s)
+      half = project(x[site])
+      turned = g[mu][s]*half
     total += reconstruct(turned)
 
 template behind1(total, g, x, near, mu, s, project, reconstruct: untyped) =
   block:
-    let site = near.behind(mu, s)
-    let half = project(x[site])
-    let turned = g[mu][site].adj*half
+    let
+      site = near.behind(mu, s)
+      half = project(x[site])
+      turned = g[mu][site].adj*half
     total += reconstruct(turned)
 
 template hops(total, g, x, near, s: untyped) =
@@ -195,8 +197,9 @@ proc solve(x, b, r, p, a, t, g, sum: auto; near: Near; n: int): int =
   discard norm(r, sum, n)
 
 proc main() =
-  let lo = lattice()
-  let n = lo.nSites
+  let
+    lo = lattice()
+    n = lo.nSites
   var
     u = lo.newGauge
     half = lo.newGauge

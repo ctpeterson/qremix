@@ -29,7 +29,9 @@ SOFTWARE.
 import qremix/backend/execution
 
 proc ones*(grid: Lattice[RemixLanes]): Field[Real[S]] =
+  ## A new field on grid with every site 1, written in an Accelerator context.
   result = grid.newField(Real[S])
+
   within Accelerator:
     var v = result.view(WriteDiscard)
 

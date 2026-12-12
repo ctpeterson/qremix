@@ -103,7 +103,9 @@ proc energy(p, u: Gauge; s: Stencil[Forward]): float64 =
   norm2(p) + Beta*planes*(1.0 - plaquette(u, s))
 
 proc trajectory(
-  u, p, f: var Gauge;
+  u: var Gauge,
+  p: var Gauge,
+  f: var Gauge;
   start: Gauge;
   forward: Stencil[Forward];
   staples: Stencil[Staples]
@@ -113,8 +115,7 @@ proc trajectory(
   let
     l = start.lattice
     time = 0.02
-  within Accelerator:
-    copyField(u, start)
+  within Accelerator: copyField(u, start)
   within Accelerator:
     let x = start.view(Read)
     var y = p.view(WriteDiscard)

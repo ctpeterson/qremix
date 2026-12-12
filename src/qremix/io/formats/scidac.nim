@@ -141,11 +141,11 @@ proc scidacRecords*(
   metadata: var string
 ): seq[FieldRecord] {.raises.} =
   ## Every lattice field in the file, and the text about all of them.
-  result = @[]
   var
     dims: seq[int] = @[]
     next = FieldRecord(format: SciDAC)
     covers = true # Whether a record has a value for every site
+  result = @[]
   for part in file.limeRecords:
     case part.kind
     of "scidac-file-xml": metadata = file.limeText(part)
@@ -192,6 +192,9 @@ proc scidacTransfer*(
   site: SiteType;
   fields: int
 ): Transfer {.raises.} =
+  ## How to read a SciDAC record into fields. A MILC generator state also
+  ## reads the 32-bit words of a QEX or Grid file. A field that holds more
+  ## than floating-point numbers needs the type that QrEmiX names in a file.
   if site.isMilcState and fields == 1 and r.siteBytes in [36, 48]:
     return r.transfer(l, site.milcState(r.siteBytes div 4))
   let name = siteName(site, ord(Float64))
@@ -203,7 +206,7 @@ proc scidacTransfer*(
   r.transfer(l, site.fit(fields, r.siteBytes))
 
 func scidacHeader*(dims: seq[int]; metadata: string): string =
-  ## The start of a file.
+  ## The start of a file: its extents, then the text about the whole file.
   var extents = ""
   for n in dims: extents.add $n & " "
   let info = element("scidacFile",
@@ -239,6 +242,8 @@ proc writeScidac*[T](
     checks: SiteChecks
   )
 
+  # The records before the values: the record's XML, its metadata and ILDG's
+  # description of a gauge field
   var info = element("version", "1.1") & element("date", date()) &
              element("recordtype", "0") & element("datatype", name.datatype) &
              element("precision", name.precision)
@@ -266,6 +271,7 @@ proc writeScidac*[T](
     head.add limeText("ildg-format", XmlStart & "<ildgFormat" & attributes &
                       ">" & format & "</ildgFormat>", false, false)
 
+  # The values, then their checksums
   let bytes = t.bytes
   head.add limeHeader(
     if ildg: "ildg-binary-data" else: "scidac-binary-data",

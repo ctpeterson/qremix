@@ -8,7 +8,7 @@ Much of the design described here comes from the Grid library. [Attribution](../
 
 Pass the global periodic extents to `newLattice(dimensions, mpi = rankGrid, simd = laneGrid)`. Either grid can be omitted. The process grid has one factor per dimension and its product must match the communicator size. MPI Cartesian rank numbering varies fastest in the last dimension. Local coordinates, outer sites and SIMD lanes vary fastest in dimension zero. The default logical SIMD width is four across all precisions. Set it for the build with `--define RemixLanes=8`, for example. The SIMD factors must divide the local extents and multiply to that width. The descriptor supports one through eight dimensions.
 
-`Real[H]`, `Real[S]` and `Real[D]` store half, single and double precision. For a real scalar field, write `var psi = lattice.newField(Real[D])` and construct site values with `Real[D](value)`. Use `Complex[S](re, im)` for a single-precision complex value. Omitting the imaginary part sets it to zero. The same `Vector[T,N]` and `Matrix[T,N]` value types work in kernels and in field constructors. Omitting `N` uses `nc`, whose default is three. Set `--define nc=5` at build time to change it. Unlabelled matrix multiplication contracts the outermost axis. Scalar addition to a matrix adds the scalar along its diagonal. `lattice.DiracFermion()` and `lattice.HalfFermion()` allocate double-complex fields with four or two spin components and `nc` colors. An explicit `lattice.newField(SpinorSite[S,4])` selects single precision. `Lorentz[T]` is `Vector[T,4]`, a value for each direction: `lattice.newField(Lorentz[Matrix[Complex[D]]])` is a gauge field. Use `Lorentz[T,N]` in `N` dimensions. Use `applyAt(a, v, 1)` for contraction along the inner axis of nested vectors. `tensorProduct(a, b)` puts the left operand’s indices on the outside.
+`Real[H]`, `Real[S]` and `Real[D]` store half, single and double precision. For a real scalar field, write `var psi = lattice.newField(Real[D])` and construct site values with `Real[D](value)`. Use `Complex[S](re, im)` for a single-precision complex value. Omitting the imaginary part sets it to zero. The same `Vector[T,N]` and `Matrix[T,N]` value types work in kernels and in field constructors. Omitting `N` uses `nc`, whose default is three. Set `--define nc=5` at build time to change it. Unlabelled matrix multiplication contracts the outermost axis. Scalar addition to a matrix adds the scalar along its diagonal. `lattice.DiracFermion()` and `lattice.HalfFermion()` allocate double-complex fields with four or two spin components and `nc` colors. An explicit `lattice.newField(SpinorSite[S,4])` selects single precision. A gauge field has a matrix for each direction: `lattice.newField(Vector[Matrix[Complex[D]], 4])` in four dimensions, or `Vector[Matrix[Complex[D]], N]` in `N`. Use `applyAt(a, v, 1)` for contraction along the inner axis of nested vectors. `tensorProduct(a, b)` puts the left operand’s indices on the outside.
 
 `lattice.newField(T)` uses packed AoSoA storage. `lattice.newField(T, layout = Lexicographic)` stores local scalar sites in lexicographic order. Explicit conversion is available through `convertLayout`. Each field retains its mathematical domain. Two independent lattice constructions have separate identities even if the extents match.
 
@@ -65,7 +65,7 @@ Access checks of sites and components take time. Programs that work can be built
 
 `Dense` loops accept packed and lexicographic fields, even together. If every field in the loop is packed, it visits the lanes of a word together. `Packed` loops require packed fields, and are the fast ones on CPUs.
 
-The body is ordinary code. It can use the views, numbers and stencils around it, call numerical procedures from any module, declare variables, branch and loop. It cannot use strings, sequences or fields, only views of them, and cannot call itself through other procedures. The compiler diagnoses this. Sites run in no particular order, so a site must not read what another site of the same loop writes.
+The body is ordinary code. It can use the views, numbers and stencils around it, call numerical procedures from any module, declare variables, branch and loop. An `if` or a `case` on the packed words of a CPU is [data parallel](#choosing-values-site-by-site). It cannot use strings, sequences or fields, only views of them, and cannot call itself through other procedures. The compiler diagnoses this. Sites run in no particular order, so a site must not read what another site of the same loop writes.
 
 ### Loops that return
 
@@ -98,9 +98,120 @@ The result does not depend on the number of threads, as sites are always added u
 
 `sum`, `norm2` and `innerProduct` of whole fields are such loops. `sliceSum(field, axis)` returns one sum for each global plane perpendicular to that axis. A reduction on a device waits for its result, so a loop that returns two values is faster than two that return one each.
 
+## Lattices of a family
+
+A lattice made from another is of its family:
+
+```nim
+let
+  four = newLattice([16, 16, 16, 32])
+  five = four.extend(8)                # a dimension 0 of 8 sites in front
+  coarse = four.coarsen([4, 4, 4, 4])  # sites that are blocks of 4⁴ sites
+```
+
+`extend` adds a dimension that is never divided among ranks or lanes, like the fifth dimension of domain-wall fermions. `coarsen` keeps the rank grid and the SIMD lanes of its lattice, so a block has to fit in the sites that one lane of a rank holds. A block that does not fit fails when the lattice is made, naming the dimension. A checkerboard of `five` whose mask leaves out dimension 0, `five.newCheckerboardLattice([0, 1, 1, 1, 1], 1)`, goes with the checkerboard of `four`.
+
+A loop over one lattice reads the fields of coarser lattices of its family:
+
+```nim
+parallel for n in five.sites(Packed):
+  d[n] = u[n -> four]*psi[n] + v[n -> four -> s.forward[mu]]
+```
+
+`n -> four` is the site of `four` that holds n: the same coordinates without dimension 0, or the block that n is in. A view read there has to be a Read view, since many sites read it, and cannot be written. `n -> four -> s.forward[mu]` reads a neighbour on `four`, whose halo the loop overlaps like any other. A view is read at the sites of one lattice in a loop. Patterns with four dimensions also serve a stencil of `five`, moving within each slice.
+
+A loop over a coarse lattice goes through the sites of each block, and can write them. `x.unpack()` goes through the sites of a packed word one at a time, the sites that a `Dense` loop visits. `w[y]` is the value of site y in a packed value w, and `w[y] = v` sets it. On a GPU a site is a lane already, and `x.unpack()` gives x.
+
+```nim
+parallel for x in coarse.sites(Packed):
+  for n in four.sites(x): w[n] = c[x]
+
+parallel for n in four.sites(Packed):
+  let word = u[n]
+  for y in n.unpack(): d[y] = 2.0*word[y]
+```
+
+### Sums by block
+
+`reduce(coarse) for` sums what the sites of each block return, into a new field on `coarse` at double precision:
+
+```nim
+let c = reduce(coarse) for n in five.sites(Packed):
+  return psi[n]
+stash norms := reduce(coarse) for n in four.sites(Packed):
+  return norm2(psi[n])
+c := reduce(coarse) for n in five.sites(Packed):  # writes to c
+  return dot(chi[n], psi[n])
+```
+
+Sites return one value: a real or complex number, or a vector or a matrix of these. `fork` and `stash` declare the new field without copying it. `:=` writes the sums into a field on `coarse` at its own precision, without a new one. The field can have views right after the loop. Blocks are summed in parts, at most 16 of them, and then the parts are added. The parts and their order depend only on the lattices, so the sums do not depend on the number of threads or ranks.
+
+`blockSum(f, coarse)`, `blockInnerProduct(a, b, coarse)` and `blockNorm2(f, coarse)` are such loops. A basis is one field of `Vector[T, N]`, whose sites hold N vectors of the type T of another field. `f.blockProject(basis, coarse)` gives the components of f along it in each block, and `c.blockPromote(basis)` makes a field like f from them, as multigrid does.
+
 ## Field expressions
 
 Inside a context, expressions such as `y = a*x + y` lower to the same site-loop machinery as explicit kernels. Unary negation, conjugation, matrix adjoint and trace can also participate in a fused expression, for example `t = trace(adj(a)*a)`. A field can be divided by a number or by a field of the same type, and a number by a field of real or complex numbers. `+=`, `-=`, `*=` and `/=` change a field in place, so `y += 2.0*x` is `y = y + 2.0*x`. They also change the values of sites in kernels and host loops, as in `v[n][i] += z`. A typed compiler plugin recognizes QrEmiX arithmetic, acquires deduplicated views and handles an in-place destination. Function calls with side effects and completed shifts retain ordinary evaluation order.
+
+### Copies
+
+Assigning a field with `=` never copies it: a field cannot be copied by accident. Copies are written out.
+
+```nim
+fork trial := u   # declares the var trial, a new field with the values of u
+stash old := u    # declares the let old in the same way, so it can only be read
+trial := old      # copies the values of old into trial, which keeps its storage
+```
+
+A fork or a stash has the lattice, the layout and the parity of its source, and storage of its own. `:=` takes a field of the same type on its right, inside a context or outside one; an expression is assigned with `=`. A field that has no storage yet gets its own from `:=`. `fork trial = u` is a compile error that asks for `:=`; `patches/word-assignments.patch` lets the parser give it to `fork` as an assignment, which Nim reads as a command with a named argument.
+
+### Choosing values site by site
+
+Comparing fields gives a field of bools, as in Grid: `x < 0.0`, `x <= y`, `x == y`, and `!=`, `>` and `>=`. Fields of bools combine with `and`, `or`, `xor` and `not`, and fields of integers have `mod` and `div`. `lattice.coordinate(axis)` is the field of each site's global coordinate along an axis, Grid's `LatticeCoordinate`; `lattice.coordinate(axis, parity)` is that of a checkerboard.
+
+An `if` or a `case` whose conditions are fields, or packed words in a kernel, is data parallel. Its branches are written as usual:
+
+```nim
+within Accelerator:
+  y = if x < 0.0: -x else: x           # one loop over sites
+  if (lattice.coordinate(0) + lattice.coordinate(1)) mod 2 == 1: t = -x
+  else: t = x
+
+  parallel for n in lattice.sites(Packed):
+    b[n] = case lattice.coordinate(n, 0, UnsetParity)
+      of 0, 15: Real[D](1)
+      of 1..3: Real[D](2)
+      elif a[n] > 0.0: Real[D](3)
+      else: Real[D](4)
+    if a[n] < -10.0:
+      e[n] = 2.0*a[n]
+      f[n] = Real[D](-1)
+    elif a[n] > 10.0:
+      e[n] += 1
+```
+
+Every branch is computed at every site, and each site takes the values of the branch that holds there. Where the conditions are bools and the selector is one value, as in `Dense` loops, in `Packed` loops on a GPU and outside loops, the `if` or `case` is ordinary and runs one branch.
+
+- With fields or masks, branches assign, update with `+=` and the like, declare `let`s, and hold more such `if`s and `case`s. Their statements run in order, as in any branch: each reads what those before it have assigned, and a later assignment replaces an earlier one. A branch that assigns a part of a target, such as `v[n][0]`, cannot then read the whole of it. A target keeps its value at sites where no branch assigns it, so it needs one before, and an `if` or a `case` with a value needs an `else`. The compiler diagnoses the rest.
+- The branches of an `if` or a `case` with a value give one type, as in Nim: `else: Real[D](0)`, not `else: 0.0`. This holds on every target, since the same code runs as it is written where conditions are bools, as on a GPU.
+- In a `case`, `of` takes values of the selector, ranges such as `1..3` or `4..<6`, and `of true` or `of false` for a mask, which need no `else` together. `elif` adds a condition. Nimony's own `case` has neither `elif` nor `..<`, but a `case` in a context has both, with bools as with masks.
+- Since every branch runs, an integer division by zero in one that does not hold still traps, and an expensive branch costs at every site.
+- QrEmiX reads `if` and `case` in contexts and the kernels in them, not in the procedures that kernels call.
+- A site of a `reduce for` can return a mask, which counts its true lanes, or `if a[n] < 0.0: 1 else: 0`.
+
+A procedure that branches takes one site. A `Packed` loop calls it at each site of its word with [`n.unpack()`](#lattices-of-a-family), which on a GPU gives the site `n` itself, and keeps its words for the rest:
+
+```nim
+proc magnitude(x: Real[D]): Real[D] =
+  if x < 0.0: -x else: x
+
+parallel for n in lattice.sites(Packed):
+  let w = 2.0*a[n]
+  for y in n.unpack():
+    b[y] = magnitude(a[y])   # a view at one site
+    c[y] = magnitude(w[y])   # one site of a word that the loop computed
+```
+
+Given a word, such a procedure does not compile on a CPU: a `Real[D]` parameter does not take one, and the `if` of a generic procedure gets a mask where it expects a `bool`.
 
 ## Parity and neighbours
 
@@ -214,6 +325,45 @@ Each asynchronous exchange holds its source for reading until its `Async` scope 
 
 `Cshift(f, mu, d)` materializes a completed field with `result(x) = f(x + d*unit(mu))`. The existing `newNeighbourPlan` and `prepare` API remains available, including `plan.prepare(x, point, WireType, project)` for projection before communication.
 
+## Smooth procedures
+
+`smooth` stands where `proc` would. The procedure promises a forward rule by setting `tangent`, and a reverse rule by setting `cotangent`:
+
+```nim
+smooth action(u: Gauge; beta {.fixed.}: float64): float64 =
+  var gradient = newGauge(u.lattice)
+  result = gaugeAction(gradient, u, beta)
+  within Accelerator: tangent = innerProduct(gradient, u.tangent).re
+  cotangent = proc (sigma: float64) =
+    within Accelerator: u.cotangent += sigma*gradient
+```
+
+- `tangent` is the derivative of the result along the tangents of the arguments, which it reads as `x.tangent`.
+- `cotangent` is a procedure. It receives `sigma`, the cotangent of the result, and adds what each argument contributes to `x.cotangent`. It runs once the forward pass is over, so it can use what the procedure computed.
+- A tangent or cotangent has the type of its value. The two are paired by `inner(a, b)`, which is Re⟨a, b⟩: Re tr(a† b) over every site for a field of matrices.
+- Fields and `float64` parameters are differentiated, unless they are marked `{.fixed.}`. Other parameters, such as stencils, never are.
+- A procedure that sets neither rule has both derived from the smooth procedures and the `float64` arithmetic it calls. A rule that one of those lacks is a compile error where a functor asks for it.
+- A plain call runs neither rule, and leaves out what only the rules need.
+
+A functor differentiates one call. Its arguments are known by where they are, so the variables passed to `run` must keep their values until the functor is done with them.
+
+```nim
+var forward = newTangentFunctor()
+forward.tangent(u) = duplicate(t) # moved in; other arguments have zero
+let (value, along) = forward.run hisq(u, staples)
+
+var reverse = newCotangentFunctor()
+let energy = reverse.run hamiltonian(u, p, phi, beta, mass, stencils)
+reverse.seed 1.0 # the cotangent of the result
+within Accelerator: p -= dt*reverse.cotangent(u)
+```
+
+`reverse.run` records the call and returns its value, and `seed` carries a cotangent back through what it recorded. Running it again forgets the last call. `reverse.cotangent(u)` is the field that the functor added the cotangent of `u` up in, and lasts as long as the functor does: `stash force := reverse.cotangent(u)` keeps a copy.
+
+Another type can be differentiated once it has `differentiable`, `zeroOf`, `duplicate` and `accumulate`, as fields and `float64` have. Rules for an operation that is not a smooth procedure are overloads that take `TangentPass()` or `CotangentPass()` first, like the ones for the arithmetic of `float64` in [smooth.nim](../src/qremix/field/smooth.nim).
+
+[tsmooth.nim](../tests/smooth/tsmooth.nim) differentiates a scalar action. [thisq.nim](../tests/smooth/thisq.nim) differentiates a pseudofermion on HISQ-smeared links with the Lüscher–Weisz gauge action, and checks the forward and reverse rules against each other and against finite differences.
+
 ## MPI and devices
 
 Begin every program with `remix.init()`, on the process's main thread, and end it with `remix.finalize()`. An application that initializes MPI itself must request at least `MPI_THREAD_FUNNELED`. The QrEmiX job communicator is duplicated from the world communicator. `MPI_Comm_split_type` discovers ranks on each physical node. The node rank selects a local device by default. `REMIX_DEVICE` overrides its index.
@@ -278,7 +428,7 @@ sequester IO[Read]("lattice.lime"): u.read()
 | `NumPy` | Any fields, as arrays `a[x, y, z, t, i, j]` |
 | `Binary` | The values of any fields and nothing else. Name this format to read it. |
 
-A field's sites can hold reals and complex numbers of every precision, integers, vectors, matrices, and objects such as the states of random number generators. Saving the field from `newRNGField` saves the generators. Reading converts between precisions, and `precision = S` or `D` selects the one to write. A gauge field is either one field of `Lorentz[Matrix[Complex[D]]]` or an array of matrix fields, and one can be read from a file of the other.
+A field's sites can hold reals and complex numbers of every precision, integers, vectors, matrices, and objects such as the states of random number generators. Saving the field from `newRNGField` saves the generators. Reading converts between precisions, and `precision = S` or `D` selects the one to write. A gauge field is either one field of `Vector[Matrix[Complex[D]], 4]` or an array of matrix fields, and one can be read from a file of the other.
 
 A file is the same for every number of ranks and every storage layout. Reading verifies its checksum if it has one. A new file takes the place of an old one only when it is complete. All ranks must open, read and write it together, and all raise the same error: `IOError` if the file cannot be read or written, `ValueError` if its contents are wrong.
 
@@ -312,7 +462,7 @@ sequester file, IO[Write]("links.lime"):
 
 `import qremix/rng` provides the scalar engines. The QEX choices are `Philox4x64`, `Threefry4x64`, `RngMilcV6`, `RngFuel`, and `MRG32k3a`. Grid-HISQ’s configured choices also include `RngMilcV7`, `Mt19937`, `Ranlux48`, and `Sitmo`. QEX’s `Milc6Generator` and `Mrg32k3aGenerator` count raw draws. Wrapping either with `concatGenerator(r)` joins two consecutive digits, most significant first. [Generator sources](../src/qremix/rng/generators) · [Upstream credits](../ATTRIBUTION.md#random-number-generators-and-statistical-tests)
 
-For a reproducible stream inside a kernel, pass the global site number to `siteStream(Philox4x64, seed, globalSite)`. For successive field fills, keep the field returned by `lattice.newRNGField(Philox4x64, seed)`. Each fill advances that site’s saved stream through its tensor components. Both calls accept all the engines above and owning concatenated generators. [Per-site sampling](../src/qremix/rng/sitevalues.nim) · [Field examples](../tests/rng/trandomfields.nim)
+For a reproducible stream inside a kernel, pass the global site number to `siteStream(Philox4x64, seed, globalSite)`. For successive field fills, keep the field returned by `lattice.newRNGField(Philox4x64, seed)` and call `rng.gaussian(phi)` or `rng.uniform(phi)`. Each fill advances that site’s saved stream through its tensor components. Both stream constructors accept all the engines above and owning concatenated generators. [Per-site sampling](../src/qremix/rng/sitevalues.nim) · [Field examples](../tests/rng/trandomfields.nim)
 
 QrEmiX chooses streams by global coordinate across MPI decompositions. For MT19937 and RANLUX48 it seeds the standard engine with a C++ seed sequence containing the low and high 32-bit words of the seed followed by the low and high words of the site number. This differs from Grid’s hierarchical seeding for those two engines. SITMO derives the key from the two seed words and puts the site number in Grid’s high counter word. Use `seedScalar` on these three engines to reproduce the independent C++ scalar-seed sequences. [Integer reference cases](../tests/rng/tgridengines.nim) · [Statistical tests](../tests/README.md#random-number-generators)
 
@@ -320,9 +470,11 @@ QrEmiX chooses streams by global coordinate across MPI decompositions. For MT199
 
 Field arithmetic lives in `src/qremix/field/expressions.nim`. Assignment and view preparation live in `src/qremix/field/fieldexpressions.nim`, which the execution module includes so generated kernel code can use the same view operations. The package entry point is `src/qremix.nim`. Applications can use `import qremix` or import individual modules such as `qremix/field/expressions`, `qremix/backend/execution`, and `qremix/comms/communicator`.
 
-The statement pass in `src/qremix/compiler/remixstatements.nim` selects candidate assignments and initializers. The typed pass in `src/qremix/compiler/pointwise.nim` recognizes resolved QrEmiX operations, tracks repeated operands, and emits an ordinary site loop. The same outliner processes that loop and a handwritten `parallel for`. It validates captured views and binds the induction variable to the selected lattice domain.
+The statement pass in `src/qremix/compiler/remixstatements.nim` selects candidate assignments and initializers. It runs before types are known, so it also emits each `if` and `case` twice under a `when` on the type of the conditions: as written, for bools and single values, and for fields and masks with every branch run in order and each target given the value of the branch that holds. The typed pass in `src/qremix/compiler/pointwise.nim` recognizes resolved QrEmiX operations, tracks repeated operands, and emits an ordinary site loop. The same outliner processes that loop and a handwritten `parallel for`. It validates captured views and binds the induction variable to the selected lattice domain.
 
-For accelerators, `src/qremix/compiler/deviceclosure.nim` walks Nimony's lowered symbol graph from the outlined kernel entry points. The link driver, `src/qremix/compiler/remixlink.nim`, emits one device translation unit with the required private procedures and data, and embeds the compiled image in the program. Everything else is Nimony too: streams and device memory are in `src/qremix/backend/device.nim` and `src/qremix/backend/memory.nim`, threads in `src/qremix/backend/threads.nim`, and MPI in `src/qremix/comms/mpi.nim`. The compiler plugins use the Nimony plugin interface. A kernel can capture ordinary numerical values and use directly called numerical routines. Indirect calls, recursion, managed captures and unapproved host FFI are diagnosed during compilation.
+For accelerators, `src/qremix/compiler/deviceclosure.nim` walks Nimony's lowered symbol graph from the outlined kernel entry points. The link driver, `src/qremix/compiler/remixlink.nim`, emits one device translation unit with the required private procedures and data, and embeds the compiled image in the program. Everything else is Nimony too: streams and device memory are in `src/qremix/backend/device.nim` and `src/qremix/backend/memory.nim`, threads in `src/qremix/backend/threads.nim`, and MPI in `src/qremix/comms/mpi.nim`. The compiler plugins use the Nimony plugin interface. A kernel can capture ordinary numerical values and use directly called numerical routines. A GPU receives what a kernel captures at every launch, so the loop's lattice comes as the shape of its slots. A lattice that the body only asks for the coordinates of its sites, with `globalCoords(n, parity)`, `globalLinear`, `coordinate` or `siteParity`, comes as the few numbers that they need. Any other use of a lattice captures the whole of it. Indirect calls, recursion, managed captures and unapproved host FFI are diagnosed during compilation.
+
+The plugin in `src/qremix/compiler/smoothing.nim` compiles each smooth procedure into overloads of its name: the plain procedure, and the tangent and cotangent faces that take `TangentPass()` or `CotangentPass()` first. It derives the rules a procedure does not set from the faces of what it calls. `smooth f(...)` parses as the command `smooth` applied to a routine because of `patches/smooth-routines.patch`, which the toolchain task applies. Set `REMIX_SMOOTH_DUMP` to a file name to have the plugin append what it generates there.
 
 The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The projected-spinor case applies Grid's spin projectors after shifting a full field, then compares those outputs with QrEmiX’s reduced payloads projected before exchange.
 

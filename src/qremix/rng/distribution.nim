@@ -42,11 +42,14 @@ type
 
 type
   NormalAlgorithm* = enum naBoxMuller, naPolar, naCDF
+
+type
   NormalDistribution* = object
     mean, stddev: float64
     alg: NormalAlgorithm
 
 proc uniformInt*(min, max: int): UniformInt =
+  ## Integers from min to max, both included
   require(min <= max, "uniform integer interval is empty")
   UniformInt(lo: min, hi: max)
 
@@ -101,25 +104,27 @@ proc uniformRealClosedOpen*(min, max: float64): UniformRealClosedOpen =
   UniformRealClosedOpen(lo: min, hi: max)
 
 proc uniformRealOpenOpen*(min, max: float64): UniformRealOpenOpen =
-  require(min < max and min > -Inf and max < Inf and
-          deviceNextAfter(min, max) < max, "no representable open interval")
+  require(
+    min < max and min > -Inf and max < Inf and deviceNextAfter(min, max) < max,
+    "no representable open interval"
+  )
   UniformRealOpenOpen(lo: min, hi: max)
 
 func interpolate(lo, hi, t: float64): float64 =
   if t == 0.0: lo
   elif t == 1.0: hi
-  elif lo < 0.0 and hi > 0.0: (1.0-t)*lo + t*hi
-  else: lo + (hi-lo)*t
+  elif lo < 0.0 and hi > 0.0: (1.0 - t)*lo + t*hi
+  else: lo + (hi - lo)*t
 
 func generate*[R](d: UniformRealClosedClosed; r: var R): float64 {.untyped.} =
   interpolate(d.lo, d.hi, float64(r.next())/float64(R.high))
 
 func generate*[R](d: UniformRealClosedOpen; r: var R): float64 {.untyped.} =
-  result = interpolate(d.lo, d.hi, float64(r.next())/(float64(R.high)+1.0))
+  result = interpolate(d.lo, d.hi, float64(r.next())/(float64(R.high) + 1.0))
   if result >= d.hi: result = deviceNextAfter(d.hi, d.lo)
 
 func generate*[R](d: UniformRealOpenOpen; r: var R): float64 {.untyped.} =
-  let t = (float64(r.next())+0.5)/(float64(R.high)+1.0)
+  let t = (float64(r.next()) + 0.5)/(float64(R.high) + 1.0)
 
   result = interpolate(d.lo, d.hi, t)
   if result <= d.lo: result = deviceNextAfter(d.lo, d.hi)
@@ -130,29 +135,33 @@ proc normalDistribution*(
   stddev: float64 = 1.0;
   alg: NormalAlgorithm = naBoxMuller
 ): NormalDistribution =
+  ## Normal variates of this mean and standard deviation, by the algorithm
   require(mean > -Inf and mean < Inf, "invalid normal mean")
   require(stddev >= 0.0 and stddev < Inf, "invalid normal standard deviation")
   NormalDistribution(mean: mean, stddev: stddev, alg: alg)
 
 func gaussianBoxMuller*[R](r: var R): float64 {.untyped.} =
+  ## A standard normal variate by the Box-Muller transform, from two draws
   let
     h = float64(R.high)
-    v = (-1.0/(h+1.0))*(0.5+float64(r.next()))
+    v = (-1.0/(h + 1.0))*(0.5 + float64(r.next()))
     radius = deviceSqrt(-2.0*deviceLog1p(v))
-    phi = (3.141592653589793/(h+1.0))*(float64(r.next())-0.5*h)
+    phi = (3.141592653589793/(h + 1.0))*(float64(r.next()) - 0.5*h)
 
   radius*deviceSin(phi)
 
 func gaussianPolar*[R](r: var R): float64 {.untyped.} =
+  ## A standard normal variate by Marsaglia's polar method. It draws pairs
+  ## until one is inside the unit circle, and returns one variate of two.
   let
     h = float64(R.high)
-    scale = 2.0/(h+1.0)
+    scale = 2.0/(h + 1.0)
     bias = 0.5*h
 
   while true:
     let
-      x = scale*(float64(r.next())-bias)
-      y = scale*(float64(r.next())-bias)
+      x = scale*(float64(r.next()) - bias)
+      y = scale*(float64(r.next()) - bias)
       s = x*x + y*y
 
     if s > 0.0 and s < 1.0: return x*deviceSqrt(-2.0*deviceLog(s)/s)
@@ -160,12 +169,12 @@ func gaussianPolar*[R](r: var R): float64 {.untyped.} =
 func gaussianCDF*[R](r: var R): float64 {.untyped.} =
   ## Invert erfc for a midpoint probability. Even end draws are finite.
   let
-    quantile = (2.0/(float64(R.high)+1.0))*(0.5+float64(r.next()))
-    y = if quantile > 1.0: 2.0-quantile else: quantile
+    quantile = (2.0/(float64(R.high) + 1.0))*(0.5 + float64(r.next()))
+    y = if quantile > 1.0: 2.0 - quantile else: quantile
   var x = 0.0
 
   for i in 0..<48:
-    let delta = 0.886226925452758*deviceExp(x*x)*(y-deviceErfc(x))
+    let delta = 0.886226925452758*deviceExp(x*x)*(y - deviceErfc(x))
     x -= delta
     if delta > -1e-14 and delta < 1e-14: break
 

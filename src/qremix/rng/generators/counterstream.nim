@@ -38,6 +38,7 @@ import qremix/rng/generators/threefry4x64
 type Block = array[4, uint64]
 
 type CounterRng*[Algorithm: static[int]] = object
+  ## A Random123 stream: Philox if Algorithm is 0, Threefry if it is 1
   counter, output: Block
   key: uint64
   part: int
@@ -47,10 +48,8 @@ type
   Threefry4x64* = CounterRng[1]
 
 func refresh[A: static[int]](r: var CounterRng[A]) {.untyped.} =
-  when CounterRng[A] is Philox4x64:
-    r.output = philoxBlock(r.counter, r.key)
-  elif CounterRng[A] is Threefry4x64:
-    r.output = threefryBlock(r.counter, r.key)
+  when CounterRng[A] is Philox4x64: r.output = philoxBlock(r.counter, r.key)
+  elif CounterRng[A] is Threefry4x64: r.output = threefryBlock(r.counter, r.key)
   else: {.error: "unsupported counter generator".}
 
 func seedIndep*[A: static[int]; I, J: SomeInteger](
@@ -58,6 +57,7 @@ func seedIndep*[A: static[int]; I, J: SomeInteger](
   seed: I;
   index: J
 ) {.untyped.} =
+  ## Key the stream with `seed`, and start subsequence `index`.
   let sub = uint64(index)
 
   # 2^76 calls = 2^73 four-word blocks.
@@ -104,6 +104,7 @@ func skip*[A: static[int]](
   refresh(r)
 
 func next*[A: static[int]](r: var CounterRng[A]): uint {.untyped.} =
+  ## The next 32 bits of the block: the low half of each word, then the high
   result = uint(
     (r.output[r.part shr 1] shr ((r.part and 1) shl 5)) and 0xffffffff'u64
   )
@@ -130,8 +131,10 @@ func uniform*[A: static[int]](r: var CounterRng[A]): float64 {.untyped.} =
   float64(lo or (hi shl 32))*unit + (0.5*unit)
 
 func gaussian*[A: static[int]](r: var CounterRng[A]): float64 {.untyped.} =
-  let u = r.uniform()
+  ## A standard normal variate by the Box-Muller transform, from four draws
   const tau = 6.283185307179586476925286766559
-  let phi = r.uniform()*tau
+  let
+    u = r.uniform()
+    phi = r.uniform()*tau
 
   deviceSqrt(-2.0*deviceLog(u))*deviceCos(phi)

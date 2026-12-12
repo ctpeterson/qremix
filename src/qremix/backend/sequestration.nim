@@ -29,18 +29,21 @@ SOFTWARE.
 ## may add completeSequestration(state), which runs before the end of a scope
 ## whose body was not left early.
 
-template completeSequestration*[T](state: T) {.untyped.} = discard
+template completeSequestration*[T](state: T) {.untyped.} =
+  ## Nothing, for a kind that does not add its own.
+  discard
 
 template sequester*(kind, body: untyped): untyped {.untyped.} =
+  ## Run the body in a scope of the kind. Its end runs however the body is
+  ## left, and completeSequestration runs first if the body finished.
   block:
     var state = beginSequestration(kind)
     try:
       body
       completeSequestration(state)
-    finally:
-      endSequestration(state)
+    finally: endSequestration(state)
 
 template sequester*(first, second, body: untyped): untyped {.untyped.} =
+  ## Run the body in a scope of the second kind within one of the first.
   sequester first:
-    sequester second:
-      body
+    sequester second: body

@@ -48,6 +48,7 @@ type
   Update* = object
     ## Change parts of a file. See IO.
 
+type
   FieldFile* = ref object
     ## A file to sequester. See IO.
     shared: SharedFile
@@ -111,6 +112,8 @@ proc readHeaders(f: FieldFile) {.raises.} =
   of Binary, Automatic: f.list = @[FieldRecord(format: Binary)]
 
 proc beginSequestration*(file: FieldFile): FieldFile {.raises.} =
+  ## Open the file on every rank, and read the headers of a file to read. It
+  ## becomes the innermost file that is open.
   discard beginSequestration(file.shared)
   file.past = 0
   if file.shared.access == ReadFile:
@@ -122,9 +125,12 @@ proc beginSequestration*(file: FieldFile): FieldFile {.raises.} =
   file
 
 proc completeSequestration*(file: FieldFile) {.raises.} =
+  ## Close the file at the end of a scope that was not left early. A new file
+  ## appears under its name.
   completeSequestration(file.shared)
 
 proc endSequestration*(file: FieldFile) =
+  ## Forget the file. One left early is closed, and a new one disappears.
   discard openFiles.pop()
   endSequestration(file.shared)
 
@@ -221,6 +227,7 @@ proc read*[T](
   fs: var openArray[Field[T]];
   record: int = 0
 ) {.untyped, raises.} =
+  ## Read one record that holds several fields, such as a gauge field's links.
   readRecord(file, fs, record, true)
 
 proc write*[T](
@@ -247,6 +254,7 @@ proc read*[T](
   fs: var openArray[Field[T]];
   record: int = 0
 ) {.untyped, raises.} =
+  ## Read one record of several fields from the innermost file that is open.
   read(openFile(), fs, record)
 
 proc write*[T](f: Field[T]; metadata: string = "") {.untyped, raises.} =
@@ -257,6 +265,7 @@ proc write*[T](
   fs: openArray[Field[T]];
   metadata: string = ""
 ) {.untyped, raises.} =
+  ## Add a record of several fields to the innermost file that is open.
   write(openFile(), fs, metadata)
 
 proc readRegion*[T](
@@ -293,6 +302,7 @@ proc readTimeslice*[T](
   offset: int = 0;
   bigEndian: bool = false
 ) {.untyped, raises.} =
+  ## Read the plane t of the last dimension, and check its CRC-32.
   readRegion(f, timeslice(f.lattice, t), offset, true, bigEndian)
 
 proc writeTimeslice*[T](
@@ -301,4 +311,5 @@ proc writeTimeslice*[T](
   offset: int = 0;
   bigEndian: bool = false
 ) {.untyped, raises.} =
+  ## Write the plane t of the last dimension, followed by its CRC-32.
   writeRegion(f, timeslice(f.lattice, t), offset, true, bigEndian)

@@ -38,26 +38,35 @@ import qremix/field/expressions
 
 type
   SiteTransfer* = object
+    ## A local site and the global coordinates of its partner on any rank
     local*: LaneIndex[RemixLanes]
     remote*: Coordinates
 
   CoordinatePlan* = ref object
+    ## A reusable gather or scatter between the sites of two lattices
     route: SiteRoute
     source, destination: Lattice[RemixLanes]
     sourceParity, destinationParity: int
 
 proc buildPlan(
-  source, destination: Lattice[RemixLanes];
+  source: Lattice[RemixLanes],
+  destination: Lattice[RemixLanes];
   sites: openArray[SiteTransfer];
-  sourceParity, destinationParity: int;
+  sourceParity: int,
+  destinationParity: int;
   scatter: bool
 ): CoordinatePlan =
   let
     local = if scatter: source else: destination
     remote = if scatter: destination else: source
     remoteParity = if scatter: destinationParity else: sourceParity
-  var signature = 14695981039346656037'u64
+  var
+    signature = 14695981039346656037'u64
+    localSlots: seq[int32] = @[]
+    owners: seq[int32] = @[]
+    remoteSlots: seq[int32] = @[]
 
+  # Check the parities, and sign both lattices for the ranks to compare.
   for pair in [(source, sourceParity), (destination, destinationParity)]:
     let g = pair[0].geometry
     if g.checker < 0:
@@ -75,19 +84,22 @@ proc buildPlan(
     agreed(local.localSites), agreed(remote.localSites), signature, true
   )
 
-  var
-    localSlots: seq[int32] = @[]
-    owners: seq[int32] = @[]
-    remoteSlots: seq[int32] = @[]
+  # The owner and slot of every remote site
   for i in 0..<sites.len:
     let entry = sites[i]
-    require(entry.local.identity == local.geometry.identity,
-            "coordinate transfer has a site from another lattice")
-    require(entry.local.slot >= 0 and entry.local.slot < local.localSites,
-            "coordinate transfer has an invalid local site")
+    require(
+      entry.local.identity == local.geometry.identity,
+      "coordinate transfer has a site from another lattice"
+    )
+    require(
+      entry.local.slot >= 0 and entry.local.slot < local.localSites,
+      "coordinate transfer has an invalid local site"
+    )
     if remote.geometry.checker >= 0:
-      require(remote.siteParity(entry.remote) == remoteParity,
-              "remote coordinate has the wrong checkerboard parity")
+      require(
+        remote.siteParity(entry.remote) == remoteParity,
+        "remote coordinate has the wrong checkerboard parity"
+      )
     localSlots.add int32(entry.local.slot)
     owners.add int32(remote.ownerRank(entry.remote))
     remoteSlots.add int32(remote.localSlot(entry.remote))
@@ -99,7 +111,8 @@ proc buildPlan(
   )
 
 proc newGatherPlan*(
-  source, destination: Lattice[RemixLanes];
+  source: Lattice[RemixLanes],
+  destination: Lattice[RemixLanes];
   sites: openArray[SiteTransfer];
   sourceParity: int = UnsetParity;
   destinationParity: int = UnsetParity
@@ -108,7 +121,8 @@ proc newGatherPlan*(
   buildPlan(source, destination, sites, sourceParity, destinationParity, false)
 
 proc newScatterPlan*(
-  source, destination: Lattice[RemixLanes];
+  source: Lattice[RemixLanes],
+  destination: Lattice[RemixLanes];
   sites: openArray[SiteTransfer];
   sourceParity: int = UnsetParity;
   destinationParity: int = UnsetParity
@@ -139,11 +153,15 @@ proc transferAt*[T](
   ## Complete a coordinate transfer in the selected execution context. A
   ## partial map preserves previously initialized, unselected sites.
   require(plan != nil, "uninitialized coordinate plan")
-  require(src.lattice.geometry.identity == plan.source.geometry.identity and
-          dst.lattice.geometry.identity == plan.destination.geometry.identity,
-          "fields differ from coordinate transfer domains")
-  require(src.parity == plan.sourceParity and
-          dst.parity == plan.destinationParity, "field parity differs from map")
+  require(
+    src.lattice.geometry.identity == plan.source.geometry.identity and
+      dst.lattice.geometry.identity == plan.destination.geometry.identity,
+    "fields differ from coordinate transfer domains"
+  )
+  require(
+    src.parity == plan.sourceParity and dst.parity == plan.destinationParity,
+    "field parity differs from map"
+  )
 
   require(not sameStorage(dst, src), "use the single-field in-place transfer")
   transferViews(plan, dst, src, target)
@@ -153,6 +171,8 @@ template apply*[T](
   dst: var Field[T];
   src: Field[T]
 ) {.untyped.} =
+  ## Complete a coordinate transfer in the enclosing execution context, or on
+  ## the accelerator outside one.
   transferAt(plan, dst, src, operationLocation())
 
 proc transferInPlace[T](

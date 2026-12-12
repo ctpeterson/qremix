@@ -37,7 +37,9 @@ import std/dirs
 import std/paths
 import std/syncio
 
-proc getpid(): cint {.importc: "getpid", header: "<unistd.h>".}
+type
+  Gauge[P: static[int]] = Vector[Matrix[Complex[P]], 4]
+  Propagator = Matrix[Matrix[Complex[S]], 4]
 
 type
   Mixed = object
@@ -50,18 +52,20 @@ type
     words: array[9, uint32]
     cached: bool
     spare: float64
-  Gauge[P: static[int]] = Lorentz[Matrix[Complex[P]]]
-  Propagator = Matrix[Matrix[Complex[S]], 4]
 
 var
   directory {.threadvar.}: string
   references {.threadvar.}: bool
   interleaved {.threadvar.}: bool ## Ranks take turns along the file.
 
+proc getpid(): cint {.importc: "getpid", header: "<unistd.h>".}
+
 proc lattice(dims: openArray[int]): Lattice[RemixLanes] {.untyped.} =
   let ranks = worldSize()
+
   if interleaved and dims[0] mod ranks == 0:
     var mpi: seq[int] = @[ranks]
+
     for d in 1..<dims.len: mpi.add 1
     newLattice(dims, mpi = mpi)
   else: newLattice(dims)
@@ -93,22 +97,16 @@ proc setNumbers[N: static[int]; T](
 ) {.untyped.} =
   for i in 0..<N: setNumbers(x[i], index, k)
 
-proc setNumbers[T: object|tuple](
-  x: var T;
-  index: int;
-  k: var int
-) {.untyped.} =
+proc setNumbers[T: object|tuple](x: var T; index: int; k: var int) {.untyped.} =
   for member in fields(x): setNumbers(member, index, k)
 
 proc site[T](t: typedesc[T]; index: int): T {.untyped.} =
   var k = 0
+
   result = default(T)
   setNumbers(result, index, k)
 
-proc numbers[T: SomeNumber|bool](
-  x: T;
-  values: var seq[float64]
-) {.untyped.} =
+proc numbers[T: SomeNumber|bool](x: T; values: var seq[float64]) {.untyped.} =
   when T is bool: values.add float64(ord(x))
   else: values.add float64(x)
 
@@ -134,6 +132,7 @@ func fileIndex(
   var
     x = l.globalCoords(n, parity)
     stride = 1
+
   if g.checker >= 0: x[g.checker] = x[g.checker] div 2
   result = 0
   for d in 0..<g.rank:
@@ -153,18 +152,23 @@ proc fillSamples[T](f: var Field[T]) {.untyped.} =
   let
     l = f.lattice
     parity = f.parity
+
   within Host:
     var v = f.view(WriteDiscard)
+
     for n in l.sites(Dense): v[n] = site(T, fileIndex(l, n, parity))
 
 proc requireSamples[T](f: Field[T]; what: string) {.untyped.} =
   let
     l = f.lattice
     parity = f.parity
+
   within Host:
     let v = f.view(Read)
+
     for n in l.sites(Dense):
       var found, expected: seq[float64] = @[]
+
       numbers(v[n], found)
       numbers(site(T, fileIndex(l, n, parity)), expected)
       if found != expected: panic("wrong values in " & what & "\n")
@@ -197,6 +201,7 @@ proc check[T](
     var
       a = l.blank(T, AoSoA, parity)
       b = l.blank(T, Lexicographic, parity)
+
     fillSamples(a)
     sequester IO[Write](path, format, precision): write(a)
     if references:
@@ -214,6 +219,7 @@ proc check[T](
 
 proc allTypes() {.raises.} =
   let four = lattice([4, 4, 4, 8])
+
   check(four, Real[D], "real")
   check(four, Real[S], "single")
   check(four, Real[H], "half")
@@ -254,26 +260,33 @@ proc allTypes() {.raises.} =
   check(lattice([32]), Complex[D], "dims1")
   check(lattice([16, 8]), Complex[D], "dims2")
   check(lattice([3, 8, 8]), Complex[D], "dims3")
-  check(lattice([3, 8, 8]), Lorentz[Matrix[Complex[D]], 3], "gauge3")
+  check(lattice([3, 8, 8]), Vector[Matrix[Complex[D]], 3], "gauge3")
   check(lattice([2, 4, 4, 2, 8]), Complex[D], "dims5")
 
+  # Both parities of a checkerboard
   let half = lattice([8, 4, 4, 8]).newCheckerboardLattice()
   for parity in [Even, Odd]:
     check(half, Vector[Complex[D]], "parity" & $parity, parity)
 
 proc severalFields() {.raises.} =
   ## One record of several fields, and several records of one field.
-  let l = lattice([4, 4, 4, 8])
+  let
+    l = lattice([4, 4, 4, 8])
+    copy = directory & "/copy.lime"
   var
     links = [
       l.newField(Matrix[Complex[D]]), l.newField(Matrix[Complex[D]]),
       l.newField(Matrix[Complex[D]]), l.newField(Matrix[Complex[D]])
     ]
     gauge = l.newField(Gauge[D])
+    phase = l.newField(Complex[S])
+    mask = l.newField(uint8)
+
   fillSamples(gauge)
   for mu in 0..3: links[mu] = link(asArray(gauge), mu)
   for name in ["links.lime", "links.npy", "links.bin"]:
     let path = directory & "/" & name
+
     sequester IO[Write](path, if name == "links.bin": Binary else: Automatic):
       write(links)
     for mu in 0..3: links[mu].fill(default(Matrix[Complex[D]]))
@@ -287,10 +300,9 @@ proc severalFields() {.raises.} =
   sequester IO[Read](directory & "/links.lime"): read(gauge)
   requireSamples(gauge, "a gauge field from links")
 
+  # Several records in one file
   let path = directory & "/several.lime"
-  var
-    phase = l.newField(Complex[S])
-    mask = l.newField(uint8)
+
   fillSamples(phase)
   fillSamples(mask)
   sequester IO[Write](path, metadata = "<ensemble>7</ensemble>"):
@@ -319,7 +331,6 @@ proc severalFields() {.raises.} =
   # Copy records from one file to another, with both open.
   phase.fill(default(Complex[S]))
   mask.fill(0'u8)
-  let copy = directory & "/copy.lime"
   sequester file, IO[Write](copy):
     file.read(phase, 1)
     write(phase)
@@ -338,17 +349,22 @@ func unitary[P: static[int]](
   index: int
 ): Matrix[Complex[P]] {.untyped.} =
   ## An SU(3) matrix made of three rotations. check-files.py has the same.
-  func rotation(t: typedesc[Matrix[Complex[P]]]; i, j, k: int):
-      Matrix[Complex[P]] {.untyped.} =
+  func rotation(
+    t: typedesc[Matrix[Complex[P]]];
+    i: int,
+    j: int,
+    k: int
+  ): Matrix[Complex[P]] {.untyped.} =
     # A Pythagorean triple for exact cosines and sines
     const
       c = [0.6, 0.28, 0.8, -0.6, 0.96]
       s = [0.8, 0.96, -0.6, 0.8, 0.28]
-    result = default(Matrix[Complex[P]])
-    for a in 0..2: result[a, a] = Complex[P](1)
     let
       n = k mod 5
       m = (k div 5) mod 5
+
+    result = default(Matrix[Complex[P]])
+    for a in 0..2: result[a, a] = Complex[P](1)
     result[i, i] = Complex[P](c[n])
     result[j, j] = Complex[P](c[n])
     result[i, j] = Complex[P](s[n]*c[m], s[n]*s[m])
@@ -360,10 +376,13 @@ func unitary[P: static[int]](
 
 proc fillGauge[P: static[int]](u: var Field[Gauge[P]]) {.untyped.} =
   let l = u.lattice
+
   within Host:
     var v = u.view(WriteDiscard)
+
     for n in l.sites(Dense):
       var x = default(Gauge[P])
+
       for mu in 0..3:
         x[mu] = unitary(
           Matrix[Complex[P]], 4*l.globalLinear(n, UnsetParity) + mu
@@ -376,6 +395,7 @@ proc distance[P: static[int]](
   format: FileFormat
 ): float64 {.untyped, raises.} =
   var x = u.lattice.newField(Gauge[P])
+
   x.fill(default(Gauge[P]))
   let file = IO[Read](path)
   sequester file:
@@ -389,6 +409,7 @@ proc gaugeFormats() {.raises.} =
   var
     u = l.newField(Gauge[D])
     single = l.newField(Gauge[S])
+
   fillGauge(u)
   fillGauge(single)
   for (name, format) in [
@@ -398,6 +419,11 @@ proc gaugeFormats() {.raises.} =
     let
       path = directory & "/" & name
       exact = if format == MILC: 1.0e-14 else: 1.0e-30
+    var
+      links: seq[Field[Matrix[Complex[D]]]] = @[]
+      back = l.newField(Gauge[D])
+      scalar = l.newField(Real[D])
+
     sequester IO[Write](path, format): write(u)
     require(distance(u, path, format) < exact, "gauge format round trip")
     require(distance(single, path, format) < 1.0e-14, "gauge in single")
@@ -406,23 +432,21 @@ proc gaugeFormats() {.raises.} =
       require(distance(u, theirs, format) < exact, "gauge format reference")
 
     # An array of links is as good as one field.
-    var links: seq[Field[Matrix[Complex[D]]]] = @[]
     for mu in 0..3: links.add link(asArray(u), mu)
     sequester IO[Write](path & ".links", format): write(links)
     require(distance(u, path & ".links", format) < exact, "separate links")
     for mu in 0..3: links[mu].fill(default(Matrix[Complex[D]]))
     sequester IO[Read](path): read(links)
-    var back = l.newField(Gauge[D])
     for mu in 0..3: setLink(asArray(back), mu, links[mu])
     back = back - u
     require(norm2(back)/norm2(u) < exact, "reading separate links")
 
-    var scalar = l.newField(Real[D])
     scalar.fill(Real[D](1))
     rejects ValueError, "scalar in a gauge format":
       sequester IO[Write](path & ".bad", format): write(scalar)
     rejects ValueError, "gauge field read as a scalar":
       sequester IO[Read](path): read(scalar)
+
   sequester IO[Write](directory & "/su3.nersc32", NERSC, S): write(u)
   sequester IO[Write](directory & "/su3.ildg32", ILDG): write(single)
   if references:
@@ -437,12 +461,15 @@ proc damage(path: string; offset: int) {.raises.} =
   if worldRank() == 0:
     var bytes = readFile(path)
     let at = if offset < 0: bytes.len + offset else: offset
+
     bytes[at] = char(ord(bytes[at]) xor 4)
     writeFile(path & ".damaged", bytes)
   isolate()
 
 proc failures() {.raises.} =
-  let l = lattice([4, 4, 4, 8])
+  let
+    l = lattice([4, 4, 4, 8])
+    kept = directory & "/kept.lime"
   var
     u = l.newField(Gauge[D])
     x = l.newField(Real[D])
@@ -455,9 +482,18 @@ proc failures() {.raises.} =
     ("su3.ildg", ILDG, 4000), ("su3.nersc", NERSC, -9), ("su3.milc", MILC, 200)
   ]:
     let path = directory & "/" & name
+
     damage(path, at)
     rejects ValueError, "damaged " & name:
       sequester IO[Read](path & ".damaged"): read(u)
+
+  # Matrices in an array have the shape of links, but no gauge routine knows
+  # them.
+  for (name, format) in [("arrays.nersc", NERSC), ("arrays.openqcd", OpenQCD)]:
+    var arrays = l.newField(array[4, Matrix[Complex[D]]])
+
+    rejects ValueError, "an array of matrices as " & name:
+      sequester IO[Write](directory & "/" & name, format): write(arrays)
 
   rejects IOError, "no file":
     sequester IO[Read](directory & "/none.lime"): read(x)
@@ -466,9 +502,10 @@ proc failures() {.raises.} =
   rejects ValueError, "unknown format":
     sequester IO[Read](directory & "/real.bin"): read(x)
   for name in ["real.lime", "real.npy"]:
+    var text = l.newField(uint8)
+
     rejects ValueError, "another lattice":
       sequester IO[Read](directory & "/" & name): read(other)
-    var text = l.newField(uint8)
     rejects ValueError, "another type":
       sequester IO[Read](directory & "/" & name): read(text)
   if worldRank() == 0:
@@ -485,7 +522,6 @@ proc failures() {.raises.} =
     sequester IO[Read](directory & "/two.npy"): read(x)
 
   # Leaving the scope early keeps the old file.
-  let kept = directory & "/kept.lime"
   sequester IO[Write](kept): write(x)
   rejects ValueError, "an error after a record":
     sequester IO[Write](kept):
@@ -496,6 +532,7 @@ proc failures() {.raises.} =
 
 proc run() {.raises.} =
   var id = uint64(getpid())
+
   broadcast(id)
   references = paramCount() > 0
   directory = if references: paramStr(1) else: "/tmp/remix-fieldio-" & $id

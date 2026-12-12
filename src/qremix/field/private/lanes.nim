@@ -31,41 +31,74 @@ SOFTWARE.
 
 import qremix/backend/target
 
-proc fillLanes*[T](n: int; z: ptr T; x: T) {.
-  importc: "qremix_fill", header: "${path}/lanes.h", noSideEffect
-.}
+# These set the n lanes from z on, lane by lane: z = x, z = -x, z = x + y and
+# so on. The product forms are z = z + x*y and z = z - x*y.
 
-proc negateLanes*[T](n: int; z, x: ptr T) {.
-  importc: "qremix_negate", header: "${path}/lanes.h", noSideEffect
-.}
+proc fillLanes*[T](
+  n: int;
+  z: ptr T;
+  x: T
+) {.importc: "qremix_fill", header: "${path}/lanes.h", noSideEffect.}
 
-proc addLanes*[T](n: int; z, x, y: ptr T) {.
-  importc: "qremix_add", header: "${path}/lanes.h", noSideEffect
-.}
+proc negateLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T
+) {.importc: "qremix_negate", header: "${path}/lanes.h", noSideEffect.}
 
-proc subtractLanes*[T](n: int; z, x, y: ptr T) {.
-  importc: "qremix_subtract", header: "${path}/lanes.h", noSideEffect
-.}
+proc addLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T,
+  y: ptr T
+) {.importc: "qremix_add", header: "${path}/lanes.h", noSideEffect.}
 
-proc multiplyLanes*[T](n: int; z, x, y: ptr T) {.
-  importc: "qremix_multiply", header: "${path}/lanes.h", noSideEffect
-.}
+proc subtractLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T,
+  y: ptr T
+) {.importc: "qremix_subtract", header: "${path}/lanes.h", noSideEffect.}
 
-proc divideLanes*[T](n: int; z, x, y: ptr T) {.
-  importc: "qremix_divide", header: "${path}/lanes.h", noSideEffect
-.}
+proc multiplyLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T,
+  y: ptr T
+) {.importc: "qremix_multiply", header: "${path}/lanes.h", noSideEffect.}
 
-proc addProductLanes*[T](n: int; z, x, y: ptr T) {.
-  importc: "qremix_add_product", header: "${path}/lanes.h", noSideEffect
-.}
+proc divideLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T,
+  y: ptr T
+) {.importc: "qremix_divide", header: "${path}/lanes.h", noSideEffect.}
 
-proc subtractProductLanes*[T](n: int; z, x, y: ptr T) {.
+proc addProductLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T,
+  y: ptr T
+) {.importc: "qremix_add_product", header: "${path}/lanes.h", noSideEffect.}
+
+proc subtractProductLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T,
+  y: ptr T
+) {.
   importc: "qremix_subtract_product", header: "${path}/lanes.h", noSideEffect
 .}
 
-proc permuteLanes*[T](n: int; z, x: ptr T; offset: int; rotated: bool) {.
-  importc: "qremix_permute", header: "${path}/lanes.h", noSideEffect
-.}
+# Lane i of z is lane (i + offset) mod n of x if rotated, else lane i xor
+# offset. n has to be a power of two.
+proc permuteLanes*[T](
+  n: int;
+  z: ptr T,
+  x: ptr T;
+  offset: int;
+  rotated: bool
+) {.importc: "qremix_permute", header: "${path}/lanes.h", noSideEffect.}
 
 template fillsRegisters*(n: static[int]): bool {.untyped.} =
   ## Whether the lanes are some number of vector registers

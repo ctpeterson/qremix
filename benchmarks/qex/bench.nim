@@ -41,8 +41,11 @@ const
   Batches = 7
 
 type Timer* = object
+  ## What bench keeps between calls. Warmup seconds of calls come first, then
+  ## Batches batches of reps calls each, or three for code that takes more
+  ## than half a second.
   name: string
-  reps*: int
+  reps*: int ## Calls in a batch: about Batch seconds of them, at least one
   calls, batch: int
   begun, start: float
 
@@ -91,6 +94,7 @@ proc numbers(text: string): seq[int] =
   for number in text.split('.'): result.add parseInt(number)
 
 proc lattice*(): auto =
+  ## The lattice of the first argument, on the grid of ranks of the second
   let
     size = numbers(argument(1))
     ranks = numbers(argument(2))
@@ -101,6 +105,7 @@ proc configuration*(): string =
   argument(3) & "/links" & argument(1) & ".lime"
 
 proc readLinks*(u: auto) =
+  ## Read the gauge field of configuration() into u, or stop with an error
   if u.loadGauge(configuration()) != 0:
     qexError("the gauge field could not be read")
 

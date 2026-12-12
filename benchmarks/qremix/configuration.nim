@@ -37,13 +37,15 @@ proc main() {.raises.} =
     rng = l.newRNGField(Philox4x64, 20261211'u64)
     u = l.newGauge()
     noise = u.newLike()
-  gaussian(noise, rng)
+
+  rng.gaussian(noise)
   within Accelerator:
     let x = noise.view(Read)
     var y = u.view(WriteDiscard)
 
     parallel for n in l.sites(Packed):
       for mu in 0..<4: y[n][mu] = exponential(0.35*algebra(x[n][mu]))
+
   print "plaquette ", plaquette(u, l.newStencil(Forward))
   sequester IO[Write](configuration() & ".lime"): u.write()
   sequester IO[Write](configuration() & ".nersc", NERSC): u.write()

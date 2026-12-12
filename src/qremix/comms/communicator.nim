@@ -40,6 +40,7 @@ import qremix/comms/mpi
 export session, Transport
 
 proc barrier*() =
+  ## Wait until every rank of the job has called barrier.
   let j = activeJob()
   agree(j, Synchronizing)
   barrier(j.everyone)
@@ -58,7 +59,9 @@ proc nodeRankOf*(worldRank: int): int =
   if worldRank < 0 or worldRank >= j.size: endJob("invalid peer rank")
   j.onNode[worldRank]
 
-proc transportBytes*(route: Transport): int = activeJob().received[route]
+proc transportBytes*(route: Transport): int =
+  ## The bytes that this rank's halo exchanges have received by `route`.
+  activeJob().received[route]
 
 proc transportBytes*(r: Remix; route: Transport): int = transportBytes(route)
 
@@ -87,14 +90,17 @@ proc globalReduce*[T](data: ptr T; n: int; how: Reduction) {.untyped.} =
   combine(data, n, how)
 
 proc globalMin*[T: SomeNumber](value: T): T {.untyped.} =
+  ## Return the least value across all ranks.
   result = value
   combine(addr result, 1, Least)
 
 proc globalMax*[T: SomeNumber](value: T): T {.untyped.} =
+  ## Return the greatest value across all ranks.
   result = value
   combine(addr result, 1, Greatest)
 
 proc globalXor*[T: SomeInteger](value: T): T {.untyped.} =
+  ## Return the bitwise exclusive or of the values of all ranks.
   result = value
   combine(addr result, 1, Xor)
 
@@ -107,6 +113,7 @@ proc broadcastBytes(p: pointer; bytes, root: int) =
   broadcast(j.everyone, p, bytes, root)
 
 proc broadcast*[T: SomeNumber](value: var T; root: int = 0) {.untyped.} =
+  ## Give every rank the root's value.
   broadcastBytes(addr value, sizeof(T), root)
 
 proc broadcast*(value: var string; root: int = 0) =

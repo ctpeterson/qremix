@@ -26,20 +26,25 @@ SOFTWARE.
 
 ## A stateful helper used by the kernel rejection tests.
 
+type IntFunction* = proc(x: int): int {.nimcall, noSideEffect.}
+
 var calls: int
 
 proc countCall*(x: float64): float64 =
+  ## Return x and count the call in a global variable, which kernels reject.
   {.cast(assumeSync).}: calls += 1
   x
 
+# The process id, from a C function with no device implementation.
 func hostProcess*(): int32 {.importc: "getpid", header: "<unistd.h>".}
 
 func recursiveSum*(n: int): int {.noinline.} =
+  ## The sum 0 + 1 + ... + n by recursion, which kernels reject.
   if n == 0: return 0
   n + recursiveSum(n - 1)
 
-type IntFunction* = proc(x: int): int {.nimcall, noSideEffect.}
-
 func successor*(x: int): int = x + 1
 
-func invoke*(f: IntFunction; x: int): int = f(x)
+func invoke*(f: IntFunction; x: int): int =
+  ## Call f through a procedure value. Kernels reject such indirect calls.
+  f(x)

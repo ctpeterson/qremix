@@ -66,6 +66,7 @@ proc force(f, x, forward, backward: auto) =
         localSB(forward[mu], i, total -= it, x[ix])
         localSB(backward[mu], i, total -= it, x[ix])
       f[i] := total
+
     template remote(i, it: untyped) = f[i] -= it
     for mu in 0..<4: boundarySB2(forward[mu], remote)
     for mu in 0..<4: boundarySB2(backward[mu], remote)

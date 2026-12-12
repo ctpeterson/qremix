@@ -24,7 +24,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Coordinate queries inside scalar and packed numerical kernels.
+## Coordinate queries inside scalar and packed numerical kernels. A kernel
+## that asks its lattice for coordinates and nothing else asks the
+## SiteCoordinates of the lattice instead.
 
 import geometry
 import qremix/field/tensors
@@ -33,23 +35,43 @@ func globalLinear*[L: static[int]](
   l: Lattice[L];
   n: PackedIndex[L];
   parity: int
-): Word[int, L] {.untyped.} =
+): Word[int, L] {.untyped, semantics: "remix.siteCoordinates".} =
+  ## The global lexicographic index of the site in each lane of the word
   result = default(Word[int, L])
-  for lane in 0..<L:
-    var i = siteAt(domain(l, PackedLane), n.outer*L + lane)
+  for i in unpackSites(shapeOf(l.geometry), n):
+    result.data[i.lane] = globalLinear(l, i, parity)
 
-    i.identity = n.identity
-    result.data[lane] = globalLinear(l, i, parity)
+func globalLinear*[L: static[int]](
+  c: SiteCoordinates[L];
+  n: PackedIndex[L];
+  parity: int
+): Word[int, L] {.untyped.} =
+  ## The global lexicographic index of the site in each lane of a word of
+  ## the lattice of c
+  result = default(Word[int, L])
+  for i in unpackSites(c.shape, n):
+    result.data[i.lane] = globalLinear(c, i, parity)
 
 func coordinate*[L: static[int]](
   l: Lattice[L];
   n: PackedIndex[L];
   axis: int,
   parity: int
-): Word[int, L] {.untyped.} =
+): Word[int, L] {.untyped, semantics: "remix.siteCoordinates".} =
+  ## The global coordinate along the axis of the site in each lane of the
+  ## word
   result = default(Word[int, L])
-  for lane in 0..<L:
-    var i = siteAt(domain(l, PackedLane), n.outer*L + lane)
+  for i in unpackSites(shapeOf(l.geometry), n):
+    result.data[i.lane] = coordinate(l, i, axis, parity)
 
-    i.identity = n.identity
-    result.data[lane] = coordinate(l, i, axis, parity)
+func coordinate*[L: static[int]](
+  c: SiteCoordinates[L];
+  n: PackedIndex[L];
+  axis: int,
+  parity: int
+): Word[int, L] {.untyped.} =
+  ## The global coordinate along the axis of the site in each lane of a word
+  ## of the lattice of c
+  result = default(Word[int, L])
+  for i in unpackSites(c.shape, n):
+    result.data[i.lane] = coordinate(c, i, axis, parity)

@@ -63,8 +63,8 @@ func siteAt(p: SitePlaces; slot: int; shape: SiteShape): uint {.inline.} =
   ## Where the first component of a site is
   let offset =
     if p.packed:
-      slot div RemixLanes*shape.bytes*RemixLanes +
-        slot mod RemixLanes*shape.leaf
+      (slot div RemixLanes)*shape.bytes*RemixLanes +
+        (slot mod RemixLanes)*shape.leaf
     else: slot*shape.bytes
   cast[uint](p.data) + uint(offset)
 
@@ -102,7 +102,8 @@ proc moveSite(
   else: moveUnits[uint8](m, i)
 
 proc copyMemory(
-  to, source: Address;
+  to: Address,
+  source: Address;
   bytes: csize_t
 ): Address {.importc: "memcpy", header: "<string.h>".}
 
@@ -149,7 +150,8 @@ proc moveHostSites(m: ptr SiteMove; first, past: int) {.cdecl.} =
   else: moveRange[uint8](m, first, past)
 
 proc startMove*(
-  source, target: SitePlaces;
+  source: SitePlaces,
+  target: SitePlaces;
   count: int;
   shape: SiteShape;
   stream: Stream
@@ -160,11 +162,14 @@ proc startMove*(
   launchKernel(stream, "remix_device_move_site", addr move, count)
 
 proc moveSites*(
-  source, target: SitePlaces;
+  source: SitePlaces,
+  target: SitePlaces;
   count: int;
   shape: SiteShape;
   onDevice: bool
 ) =
+  ## Copy sites, on the device or with the host's threads, and wait until
+  ## they are copied.
   if onDevice:
     let stream = mainStream()
     startMove(source, target, count, shape, stream)

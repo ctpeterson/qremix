@@ -54,14 +54,14 @@ proc verify(f: Field[Site]; expected: Site) =
           )
 
 proc run() =
-  let l = newLattice([16, 8], simd = [2, 2])
+  let
+    l = newLattice([16, 8], simd = [2, 2])
+    m = makeMatrix(-2)
+    k = makeMatrix(1)
   var
     a = l.newField(Site)
     b = l.newField(Site)
     c = l.newField(Site)
-  let
-    m = makeMatrix(-2)
-    k = makeMatrix(1)
 
   within Accelerator:
     var
@@ -71,14 +71,16 @@ proc run() =
     parallel for n in l.sites(Packed):
       x[n] = m
       y[n] = k
+
   within Accelerator:
-    var z = c.view(WriteDiscard)
     let
       x = a.view(Read)
       y = b.view(Read)
+    var z = c.view(WriteDiscard)
 
     parallel for n in l.sites(Packed): z[n] = x[n]*y[n]
   verify(c, m*k)
+
   # The source aliases used by fused assignment borrow the destination's lease.
   within Accelerator:
     var z = a.view(Write)
@@ -106,10 +108,10 @@ proc run() =
   # This site value is already packed mathematics inside a lexicographic
   # field. The dense-site index must retain its ordinary storage mapping.
   type MathematicalWord = Matrix[PackedComplex[S, 2], 2]
+  let packed = broadcast(m, 2)
   var
     u = l.newField(MathematicalWord, layout = Lexicographic)
     w = l.newField(MathematicalWord, layout = Lexicographic)
-  let packed = broadcast(m, 2)
 
   within Host:
     var x = u.view(WriteDiscard)

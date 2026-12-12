@@ -28,6 +28,7 @@ SOFTWARE.
 ## result back to binary16, so the same operations work in a device closure.
 
 type Half* = object
+  ## A binary16 number, as its bits
   bits*: uint16
 
 func roundRight(x: uint64; shift: int): uint64 =
@@ -58,6 +59,8 @@ func convertHalf(
   Half(bits: sign or uint16(magnitude))
 
 func toHalf*(x: float32): Half =
+  ## x rounded to the nearest binary16, ties to even. Too large a number
+  ## becomes an infinity.
   let
     raw = cast[uint32](x)
     exponent = int((raw shr 23) and 255'u32)
@@ -71,8 +74,8 @@ func toHalf*(x: float32): Half =
   )
 
 func toHalf*(x: float64): Half =
-  # Round the original binary64 once; conversion via float32 would change
-  # results just above or below binary16 rounding midpoints.
+  ## Round the original binary64 once; conversion via float32 would change
+  ## results just above or below binary16 rounding midpoints.
   let
     raw = cast[uint64](x)
     exponent = int((raw shr 52) and 2047'u64)
@@ -86,6 +89,7 @@ func toHalf*(x: float64): Half =
   )
 
 func toSingle*(x: Half): float32 =
+  ## x exactly, as every binary16 number is a binary32 number
   let sign = (uint32(x.bits) and 0x8000'u32) shl 16
   var
     exponent = int((x.bits shr 10) and 31'u16)

@@ -42,9 +42,10 @@ proc coordinateCopy[T](
   let
     a = src.lattice
     b = dst.lattice
-  require(a.geometry.rank == b.geometry.rank, "coordinate ranks differ")
   var entries = newSeq[SiteTransfer](b.localSites)
+  require(a.geometry.rank == b.geometry.rank, "coordinate ranks differ")
 
+  # The source coordinates of every destination site
   for n in b.sites(Dense):
     var x = b.globalCoords(n, dst.parity)
     if wrap:

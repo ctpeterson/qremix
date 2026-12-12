@@ -37,7 +37,10 @@ const
   Naik = axialStencil(4, [1, 3])
 
 proc hop(
-  y: var Field[Color]; hops: Field[Hops]; x: Field[Color]; s: Stencil[Near]
+  y: var Field[Color];
+  hops: Field[Hops];
+  x: Field[Color];
+  s: Stencil[Near]
 ) =
   let l = x.lattice
   sequester Halo(s), Async:
@@ -58,7 +61,10 @@ proc hop(
         q[n] = total
 
 proc hop(
-  y: var Field[Color]; hops, long: Field[Hops]; x: Field[Color];
+  y: var Field[Color];
+  hops: Field[Hops],
+  long: Field[Hops];
+  x: Field[Color];
   s: Stencil[Naik]
 ) =
   ## With the three-link hops
@@ -133,6 +139,7 @@ proc main() {.raises.} =
   pickCheckerboard(Even, even, links)
   pickCheckerboard(Odd, odd, links)
   pickCheckerboard(Even, b, x)
+  # Even like b, which pickCheckerboard has made even
   var
     solution = b.newLike()
     r = b.newLike()

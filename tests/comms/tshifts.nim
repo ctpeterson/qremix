@@ -31,7 +31,9 @@ import qremix
 
 proc verify(dimensions: openArray[int]) =
   let lattice = newLattice(dimensions)
-  var source = lattice.newField(Real[D])
+  var
+    source = lattice.newField(Real[D])
+    stride = 1
 
   within Accelerator:
     var output = source.view(WriteDiscard)
@@ -39,7 +41,6 @@ proc verify(dimensions: openArray[int]) =
     parallel for site in lattice.sites(Dense):
       output[site] = Real[D](lattice.globalLinear(site, UnsetParity))
 
-  var stride = 1
   for axis in 0..<dimensions.len:
     let period = dimensions[axis]
 

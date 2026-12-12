@@ -42,6 +42,7 @@ proc run() =
     gram = grid.newField(M)
     product = grid.newField(V)
     traces = grid.newField(Complex[D])
+    samples = newSeq[float64](14*grid.globalSites)
 
   within Accelerator:
     var
@@ -56,13 +57,13 @@ proc run() =
 
       for r in 0..<2:
         w[r] = Complex[D](
-          float64((2*x[0]+x[1]+r) mod 7-2),
-          float64((x[0]+x[1]+3*r) mod 9-4)
+          float64((2*x[0] + x[1] + r) mod 7 - 2),
+          float64((x[0] + x[1] + 3*r) mod 9 - 4)
         )
         for c in 0..<2:
           m[r, c] = Complex[D](
-            float64((x[0]+2*x[1]+5*r+c) mod 13-6),
-            float64((3*x[0]+x[1]+r+2*c) mod 11-5)
+            float64((x[0] + 2*x[1] + 5*r + c) mod 13 - 6),
+            float64((3*x[0] + x[1] + r + 2*c) mod 11 - 5)
           )
 
       ma[n] = m
@@ -88,7 +89,6 @@ proc run() =
       pr[n] = herm*ve[n]
       tr[n] = trace(m)
 
-  var samples = newSeq[float64](14*grid.globalSites)
   within Host:
     let
       ha = h.view(Read)
@@ -101,17 +101,18 @@ proc run() =
       for r in 0..<2:
         for c in 0..<2:
           let e = ha[n][r, c]
-          samples[base+4*r+2*c] = e.re
-          samples[base+4*r+2*c+1] = e.im
-        samples[base+8+2*r] = pr[n][r].re
-        samples[base+9+2*r] = pr[n][r].im
+          samples[base + 4*r + 2*c] = e.re
+          samples[base + 4*r + 2*c + 1] = e.im
+        samples[base + 8 + 2*r] = pr[n][r].re
+        samples[base + 9 + 2*r] = pr[n][r].im
 
-      samples[base+12] = tr[n].re
-      samples[base+13] = tr[n].im
+      samples[base + 12] = tr[n].re
+      samples[base + 13] = tr[n].im
 
   globalSumInPlace(samples)
   for axis in 0..1:
     let planes = sliceSum(gram, axis)
+
     for plane in planes:
       for r in 0..<2:
         for c in 0..<2:

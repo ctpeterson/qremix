@@ -8,6 +8,8 @@ The test directories follow the corresponding library modules. For stencil decla
 
 The [reduction loop test](field/treduceloops.nim) has every form of `reduce for`: several results, the largest and smallest, writes, stencils and checkerboards.
 
+The [smooth procedure test](smooth/thisq.nim) differentiates a pseudofermion on HISQ links, without the Naik term, and the Lüscher–Weisz gauge action. Their [smooth procedures](smooth/hisq.nim) set tangents and cotangents, or have them derived. Forward and reverse functors must agree with each other, and with finite differences along U → exp(εX) U. The implementation includes a [compiler plugin](../src/qremix/compiler/smoothing.nim), a [runtime](../src/qremix/field/smooth.nim), and a [patch](../patches/smooth-routines.patch) to the Nimony parser.
+
 `nimble test` also checks file headers, QEX and Grid notices, and Nimony formatting. Run `python3 tests/check-source.py` to check these on their own.
 
 `nimble transport` runs explicit shared-memory, MPI and mixed-route exchange checks. `nimble grid` builds independent C++ Grid programs and compares their per-component results with the Nimony implementation.

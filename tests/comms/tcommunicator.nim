@@ -63,6 +63,7 @@ require(
     getRanksPerNode() == nodeSize(),
   "communicator entry points"
 )
+
 let
   l = newLattice([8*worldSize()])
   plan = l.newNeighbourPlan([[1]])
@@ -76,11 +77,11 @@ elif paramCount() > 0 and paramStr(1) == "mismatch":
   if rank == 0: discard globalSum(1)
   else: barrier()
 else:
+  var flag = 1'i32
+
   commsFinalize()
   remix.finalize()
   if paramCount() > 0 and paramStr(1) == "closed": discard globalSum(1)
-  var flag = 1'i32
-
   require(
     finalized(addr flag) == 0 and flag == 0,
     "QrEmiX finalized application-owned MPI"

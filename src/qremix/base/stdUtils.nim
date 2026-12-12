@@ -32,13 +32,14 @@ import std/assertions
 func factor*(n: int): seq[int] =
   ## Return prime factors in ascending order, preceded by -1 for negatives.
   ## Zero and one have singleton representations.
+  var
+    remaining = if n < 0: uint64(-(n + 1)) + 1 else: uint64(n)
+    divisor = 2'u64
   result = @[]
   if n < 0: result.add(-1)
-  var remaining = if n < 0: uint64(-(n + 1)) + 1 else: uint64(n)
   if remaining < 2:
     result.add(int(remaining))
     return
-  var divisor = 2'u64
   while divisor <= remaining div divisor:
     while remaining mod divisor == 0:
       result.add(int(divisor))
@@ -48,10 +49,11 @@ func factor*(n: int): seq[int] =
 
 func getDivisors*[T: SomeInteger](n: T): seq[T] {.untyped.} =
   ## List the positive divisors in numerical order.
+  var
+    large: seq[T] = @[]
+    i = T(1)
   assert n > 0
   result = @[]
-  var large: seq[T] = @[]
-  var i = T(1)
   while i <= n div i:
     if n mod i == 0:
       result.add(i)
@@ -70,12 +72,12 @@ func latticeFromLocalLatticeImpl*[T: SomeInteger](
 ) {.untyped.} =
   ## Distribute the rank factors cyclically, starting with the largest
   ## factor on the last dimension.
-  assert gl.len == ll.len and ll.len > 0 and nrank > 0
   let factors = factor(nrank)
+  var axis = ll.len - 1
+  assert gl.len == ll.len and ll.len > 0 and nrank > 0
   for i in 0..<ll.len:
     assert ll[i] > 0
     gl[i] = ll[i]
-  var axis = ll.len - 1
   for i in countdown(factors.len - 1, 0):
     assert uint64(gl[axis]) <= uint64(high(T)) div uint64(factors[i])
     gl[axis] *= T(factors[i])
@@ -86,6 +88,8 @@ func latticeFromLocalLattice*[N: static[int]; T: SomeInteger](
   ll: array[N, T];
   nrank: int
 ): array[N, T] {.untyped.} =
+  ## The global lattice of nrank ranks with this local lattice each, as
+  ## latticeFromLocalLatticeImpl lays them out
   result = default(array[N, T])
   latticeFromLocalLatticeImpl(result, ll, nrank)
 
@@ -93,5 +97,6 @@ func latticeFromLocalLattice*[T: SomeInteger](
   ll: seq[T];
   nrank: int
 ): seq[T] {.untyped.} =
+  ## The same for a lattice of any number of dimensions
   result = newSeq[T](ll.len)
   latticeFromLocalLatticeImpl(result, ll, nrank)

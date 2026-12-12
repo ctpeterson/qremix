@@ -71,8 +71,10 @@ proc fill[T, R; normal: static[bool]](
   target: Location
 ) {.untyped.} =
   let grid = dst.lattice
-  require(grid.geometry.identity == rng.lattice.geometry.identity,
-          "random fields require the same lattice")
+  require(
+    grid.geometry.identity == rng.lattice.geometry.identity,
+    "random fields require the same lattice"
+  )
   require(dst.parity == rng.parity, "random fields require equal parity")
 
   atLocation(target):
@@ -90,10 +92,10 @@ proc fill[T, R; normal: static[bool]](
       values[n] = value
       streams[n] = state
 
-template uniform*[T, R](dst: var Field[T]; rng: var Field[R]) {.untyped.} =
+template uniform*[R, T](rng: var Field[R]; dst: var Field[T]) {.untyped.} =
   ## Fill every tensor component and advance the corresponding site stream.
   fill[T, R, false](dst, rng, operationLocation())
 
-template gaussian*[T, R](dst: var Field[T]; rng: var Field[R]) {.untyped.} =
+template gaussian*[R, T](rng: var Field[R]; dst: var Field[T]) {.untyped.} =
   ## Fill with independent, unit-variance real and imaginary components.
   fill[T, R, true](dst, rng, operationLocation())

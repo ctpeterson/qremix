@@ -38,6 +38,7 @@ import std/strutils
 
 const
   NumpyMagic* = "\x93NUMPY"
+  # NumPy's type codes, in the order of NumberKind
   codes = ["f2", "f4", "f8", "i1", "i2", "i4", "i8", "u1", "u2", "u4", "u8"]
 
 func tuples(dims: openArray[int]): string =
@@ -133,9 +134,9 @@ proc writeNumpy*[T](
 func entry(text, key: string): string =
   ## The text of a value in a Python dictionary.
   let start = find(text, "'" & key & "':")
+  var depth = 0
   result = ""
   if start < 0: return
-  var depth = 0
   for i in start + key.len + 3..<text.len:
     let c = text[i]
     if depth == 0 and (c == ',' or c == '}'): break
@@ -144,6 +145,8 @@ func entry(text, key: string): string =
     if c notin {' ', '"'}: result.add c
 
 proc numpyRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
+  ## The one record of a .npy file, from its header: the type of the values,
+  ## the shape and the order of the axes.
   let
     start = file.get(0, 12)
     wide = ord(start[6]) > 1
@@ -151,17 +154,18 @@ proc numpyRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
     count = number(start, 8, lead - 8, false)
   check(count <= uint64(file.size), "damaged NumPy header")
   let text = file.get(lead, int(count))
-  var r = FieldRecord(
-    format: NumPy,
-    datatype: entry(text, "descr"),
-    offset: lead + int(count),
-    order:
-      if entry(text, "fortran_order") == "True": FirstAxisFastest
-      else: LastAxisFastest
-  )
+  var
+    r = FieldRecord(
+      format: NumPy,
+      datatype: entry(text, "descr"),
+      offset: lead + int(count),
+      order:
+        if entry(text, "fortran_order") == "True": FirstAxisFastest
+        else: LastAxisFastest
+    )
+    n = 0
+    inside = false
   r.bigEndian = r.datatype.startsWith("'>")
-  var n = 0
-  var inside = false
   for c in entry(text, "shape"):
     if c in '0'..'9':
       check(n < 1 shl 40, "invalid NumPy shape")

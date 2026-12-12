@@ -34,7 +34,7 @@ import std/assertions
 
 proc testWords[L: static[int]]() {.untyped.} =
   var d = default(Word[float64, L])
-  for i in 0..<L: d[i] = float64(i+1)/7.0
+  for i in 0..<L: d[i] = float64(i + 1)/7.0
 
   let
     s = convertPrecision(Word[float32, L], d)
@@ -55,13 +55,15 @@ proc testSpin() =
 
     parallel for n in grid.sites(Dense):
       var x = default(SpinorSite[D, 2])
+
       for s in 0..<2:
         for k in 0..<nc:
-          x[s][k] = Complex[D](float64(s+k+n.slot)/7.0, float64(s-k)/3.0)
+          x[s][k] = Complex[D](float64(s + k + n.slot)/7.0, float64(s - k)/3.0)
       w[n] = x
 
   convertField(b, a)
   convertField(c, b)
+
   within Accelerator:
     let v = c.view(Read)
     var w = matrices.view(WriteDiscard)
@@ -98,11 +100,14 @@ proc testSpin() =
                                             float64(float32(z.im))),
                   "spinor precision conversion")
         for j in 0..<nc:
-          let r = if j == 1: i elif i == 0: j else: i
-          let k = if j == 1 or i == 0: 0 else: j
+          let
+            r = if j == 1: i elif i == 0: j else: i
+            k = if j == 1 or i == 0: 0 else: j
+
           require(got[i, j] == spin[0][r]*conj(spin[1][k]),
                   "owned matrix rows, columns and outer product")
-      require(abs(length.toDouble-expectedLength) < 1e-10, "nested spinor norm")
+      require(abs(length.toDouble - expectedLength) < 1e-10,
+              "nested spinor norm")
 
 remix.init()
 testWords[1]()

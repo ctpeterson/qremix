@@ -29,13 +29,13 @@ SOFTWARE.
 import qremix
 import gauge
 
-type
-  Color* = Vector[Complex[D]]
-  Hops* = Vector[Su3, 8] ## The links to the neighbours, forward and backward
-
 const
   Near* = axialStencil(4)
   Tolerance* = 1.0e-8 ## Of the solvers, relative to the source
+
+type
+  Color* = Vector[Complex[D]]
+  Hops* = Vector[Su3, 8] ## The links to the neighbours, forward and backward
 
 func sign(x: Coordinates; mu: int): float64 =
   ## The staggered sign of direction mu
@@ -44,9 +44,15 @@ func sign(x: Coordinates; mu: int): float64 =
   1.0 - 2.0*float64(total mod 2)
 
 proc newHops*(
-  u: Gauge; scale: float64; length = 1; staggered = false
+  u: Gauge;
+  scale: float64;
+  length = 1;
+  staggered = false
 ): Field[Hops] =
-  ## Straight lines of links, at the sites that they bring neighbours to
+  ## Straight lines of links, at the sites that they bring neighbours to.
+  ## Entry mu at n is scale times the line of length links from n along mu,
+  ## and entry 4 + mu is scale times the adjoint of the line that ends at n.
+  ## With staggered, both carry the staggered sign of direction mu at n.
   let l = u.lattice
   result = l.newField(Hops)
   for mu in 0..<4:
@@ -58,10 +64,13 @@ proc newHops*(
       var y = link.view(WriteDiscard)
 
       parallel for n in l.sites(Packed): y[n] = x[n][mu]
+
+    # line(n) = U(n) U(n + mu) ... U(n + (length - 1) mu)
     line.copyField(link)
     for i in 2..length:
       let shifted = Cshift(line, mu, 1)
       within Accelerator: line = link*shifted
+
     let behind = Cshift(line, mu, -length)
     within Accelerator:
       let
@@ -76,9 +85,18 @@ proc newHops*(
         z[n][4 + mu] = a*adj(y[n])
 
 template conjugateGradient*(
-  x, r, p, ap, b: untyped; count: var int; operator: untyped
+  x: untyped,
+  r: untyped,
+  p: untyped,
+  ap: untyped,
+  b: untyped;
+  count: var int;
+  operator: untyped
 ) {.untyped.} =
-  ## Solve for x, starting from zero. The operator sets ap from p.
+  ## Solve A x = b by conjugate gradients, starting from x = 0. The operator
+  ## sets ap = A p, where A is hermitian and positive definite; r, p and ap
+  ## are work fields. It stops once |r|² ≤ Tolerance² |b|², or after 5000
+  ## steps, and count is the number of steps.
   block:
     var rho = 0.0
     within Accelerator:

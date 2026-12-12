@@ -45,9 +45,11 @@ proc word[R](r: var R): uint32 {.untyped.} =
   when top == 0xffffffff'u64: uint32(r.next())
   elif top == high(uint64): uint32(r.next() shr 32)
   else:
-    const base = top+1
-    const span = when top < 0xffffffff'u64: base*base else: base
-    const bucket = span shr 32
+    const
+      base = top + 1
+      span = when top < 0xffffffff'u64: base*base else: base
+      bucket = span shr 32
+
     while true:
       var x = uint64(r.next())
       when top < 0xffffffff'u64: x = x*base + uint64(r.next())
@@ -58,8 +60,10 @@ proc output(words: var array[Batch, uint32]) =
 
 proc stream[R](kind: typedesc[R]; mode: string; seed: uint64) {.untyped.} =
   var words = default(array[Batch, uint32])
+
   if mode == "scalar":
     var r = siteStream(R, seed, 0)
+
     while true:
       for i in 0..<Batch: words[i] = word(r)
       output(words)
@@ -68,14 +72,17 @@ proc stream[R](kind: typedesc[R]; mode: string; seed: uint64) {.untyped.} =
     remix.init()
     require(worldSize() == 1, "Crush interleaves one complete lattice")
     let grid = newLattice([sites])
+
     within Host:
       var
         states = grid.newRNGField(R, seed)
         v = states.view(Write)
+
       while true:
         for n in grid.sites(Dense):
           var r = value(v[n])
-          for i in 0..<Batch div sites: words[i*sites+n.slot] = word(r)
+
+          for i in 0..<Batch div sites: words[i*sites + n.slot] = word(r)
           v[n] = r
         output(words)
 

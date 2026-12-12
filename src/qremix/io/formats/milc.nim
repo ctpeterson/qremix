@@ -25,7 +25,9 @@ SOFTWARE.
 ]#
 
 ## MILC's version 5: a four-dimensional SU(3) gauge field in single precision
-## and the byte order of the machine that wrote it. The header is 96 bytes.
+## and the byte order of the machine that wrote it, which the magic number
+## tells. Either order is read; files are written little-endian. The header is
+## 96 bytes.
 
 import qremix/backend/execution
 import qremix/io/gauge
@@ -39,11 +41,7 @@ const
   HeaderBytes = 96
   SiteBytes = 4*9*2*4
 
-proc checkMilc(
-  site: SiteType;
-  fields: int;
-  l: Lattice[RemixLanes]
-) {.raises.} =
+proc checkMilc(site: SiteType; fields: int; l: Lattice[RemixLanes]) {.raises.} =
   check(
     l.geometry.rank == 4 and l.geometry.checker < 0 and
       gaugeColors(site, fields, l) == 3,
@@ -51,6 +49,8 @@ proc checkMilc(
   )
 
 proc milcRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
+  ## The one record of a MILC file, from its header. Fails unless the sites
+  ## are in the usual order.
   let
     head = file.get(0, HeaderBytes)
     big = number(head, 0, 4, true) == MilcMagic
@@ -74,6 +74,8 @@ proc milcTransfer*(
   site: SiteType;
   fields: int
 ): Transfer {.raises.} =
+  ## How to read a MILC record into fields. Fails unless they hold a
+  ## four-dimensional SU(3) gauge field.
   checkMilc(site, fields, l)
   r.transfer(l, site.fit(fields, SiteBytes))
 
@@ -81,6 +83,8 @@ proc writeMilc*[T](
   file: SharedFile;
   fs: openArray[Field[T]]
 ) {.untyped, raises.} =
+  ## Write a four-dimensional SU(3) gauge field as a little-endian MILC file,
+  ## in single precision, with the date and both checksums in the header.
   let
     l = fs[0].lattice
     site = siteType(fs[0])

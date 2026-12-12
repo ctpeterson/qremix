@@ -34,24 +34,26 @@ const
   Lambda = 1.0
   Near = axialStencil(4)
 
-# At a site. Nimony cannot yet read a field of a template's parameter, so the
-# stencil's points are its arguments.
+# At a site
 
-template density(x, n, a, b, c, d: untyped): untyped =
+template density(x, h, n: untyped): untyped {.untyped.} =
   ## Of the action
   block:
     let
       here = x[n]
       square = here*here
     (0.5*MassSquared + 4.0)*square + (Lambda/24.0)*square*square -
-      here*(x[n -> a] + x[n -> b] + x[n -> c] + x[n -> d])
+      here*(x[n -> h.forward[0]] + x[n -> h.forward[1]] +
+            x[n -> h.forward[2]] + x[n -> h.forward[3]])
 
-template forceAt(x, n, a, b, c, d, e, f, g, k: untyped): untyped =
+template forceAt(x, h, n: untyped): untyped {.untyped.} =
   block:
     let here = x[n]
     (MassSquared + 8.0)*here + (Lambda/6.0)*here*here*here -
-      x[n -> a] - x[n -> b] - x[n -> c] - x[n -> d] -
-      x[n -> e] - x[n -> f] - x[n -> g] - x[n -> k]
+      x[n -> h.forward[0]] - x[n -> h.forward[1]] -
+      x[n -> h.forward[2]] - x[n -> h.forward[3]] -
+      x[n -> h.backward[0]] - x[n -> h.backward[1]] -
+      x[n -> h.backward[2]] - x[n -> h.backward[3]]
 
 # Of whole fields
 
@@ -63,9 +65,8 @@ proc action(phi: Field[Real[D]]; s: Stencil[Near]): float64 =
       let
         x = phi.view(Read)
         h = s.view(Read)
-      return reduce for n in l.sites(Packed):
-        return density(x, n, h.forward[0], h.forward[1], h.forward[2],
-                       h.forward[3])
+
+      return reduce for n in l.sites(Packed): return density(x, h, n)
 
 proc energy(phi, p: Field[Real[D]]; s: Stencil[Near]): float64 =
   let l = phi.lattice
@@ -76,10 +77,9 @@ proc energy(phi, p: Field[Real[D]]; s: Stencil[Near]): float64 =
         x = phi.view(Read)
         m = p.view(Read)
         h = s.view(Read)
+
       return reduce for n in l.sites(Packed):
-        return 0.5*m[n]*m[n] +
-          density(x, n, h.forward[0], h.forward[1], h.forward[2],
-                  h.forward[3])
+        return 0.5*m[n]*m[n] + density(x, h, n)
 
 proc force(f: var Field[Real[D]]; phi: Field[Real[D]]; s: Stencil[Near]) =
   let l = phi.lattice
@@ -90,13 +90,15 @@ proc force(f: var Field[Real[D]]; phi: Field[Real[D]]; s: Stencil[Near]) =
         x = phi.view(Read)
         h = s.view(Read)
       var y = f.view(WriteDiscard)
-      parallel for n in l.sites(Packed):
-        y[n] = forceAt(x, n, h.forward[0], h.forward[1], h.forward[2],
-                       h.forward[3], h.backward[0], h.backward[1],
-                       h.backward[2], h.backward[3])
 
-proc kick(p: var Field[Real[D]]; time: float64; phi: Field[Real[D]];
-          s: Stencil[Near]) =
+      parallel for n in l.sites(Packed): y[n] = forceAt(x, h, n)
+
+proc kick(
+  p: var Field[Real[D]];
+  time: float64;
+  phi: Field[Real[D]];
+  s: Stencil[Near]
+) =
   let l = phi.lattice
   sequester Halo(s), Async:
     phi.exchange()
@@ -105,14 +107,14 @@ proc kick(p: var Field[Real[D]]; time: float64; phi: Field[Real[D]];
         x = phi.view(Read)
         h = s.view(Read)
       var m = p.view(Write)
-      parallel for n in l.sites(Packed):
-        m[n] -= time*forceAt(x, n, h.forward[0], h.forward[1], h.forward[2],
-                             h.forward[3], h.backward[0], h.backward[1],
-                             h.backward[2], h.backward[3])
+
+      parallel for n in l.sites(Packed): m[n] -= time*forceAt(x, h, n)
 
 proc trajectory(
-  phi, p: var Field[Real[D]];
-  start, momentum: Field[Real[D]];
+  phi: var Field[Real[D]],
+  p: var Field[Real[D]];
+  start: Field[Real[D]],
+  momentum: Field[Real[D]];
   s: Stencil[Near]
 ): float64 =
   ## The change of energy in ten leapfrog steps
@@ -156,8 +158,7 @@ proc main() =
   report("scalar action", number)
   bench("scalar force"): force(f, start, s)
   report("scalar force", norm2(f))
-  bench("scalar trajectory"):
-    number = trajectory(phi, p, start, momentum, s)
+  bench("scalar trajectory"): number = trajectory(phi, p, start, momentum, s)
   report("scalar trajectory", number)
 
 remix.init()

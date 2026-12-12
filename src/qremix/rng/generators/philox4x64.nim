@@ -39,22 +39,18 @@ func highProduct(a, b: uint64): uint64 =
 
   (a shr 32)*(b shr 32) + (mid shr 32) + (carry shr 32)
 
-func philoxBlock*(
-  counter: array[4, uint64];
-  seed: uint64
-): array[4, uint64] =
+func philoxBlock*(counter: array[4, uint64]; seed: uint64): array[4, uint64] =
   ## Transform one counter block with the QEX seed-to-key convention.
   const
     m0 = 0xd2e7470ee14c6c93'u64
     m1 = 0xca5a826395121157'u64
     w0 = 0x9e3779b97f4a7c15'u64
     w1 = 0xbb67ae8584caa73b'u64
-
-  result = counter
   var
     k0 = seed
     k1 = 0'u64
 
+  result = counter
   for round in 0..<10:
     let a = result
     result = [

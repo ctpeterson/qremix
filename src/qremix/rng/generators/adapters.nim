@@ -40,6 +40,8 @@ type
     count: int
   Milc6Generator* = CountedGenerator[RngMilc6]
   Mrg32k3aGenerator* = CountedGenerator[MRG32k3a]
+
+type
   ConcatGenerator*[R] = object
     source: R
 
@@ -48,20 +50,27 @@ func setCount*[R](r: var CountedGenerator[R]; count: int = 0) = r.count = count
 func incCount*[R](r: var CountedGenerator[R]; by: int = 1) = r.count += by
 
 func seedIndep*[R; I, J: SomeInteger](
-  r: var CountedGenerator[R]; seed: I; index: J
+  r: var CountedGenerator[R];
+  seed: I;
+  index: J
 ) {.untyped.} =
+  ## Seed the stream of `index`, and set the count to zero.
   r.state.seedIndep(seed, index)
   r.count = 0
 
 func milc6Generator*[I, J: SomeInteger](
-  seed: I; index: J
+  seed: I;
+  index: J
 ): Milc6Generator {.untyped.} =
+  ## A counted RngMilc6 generator on the stream of `index`
   result = default(Milc6Generator)
   result.seedIndep(seed, index)
 
 func mrg32k3aGenerator*[I, J: SomeInteger](
-  seed: I; index: J
+  seed: I;
+  index: J
 ): Mrg32k3aGenerator {.untyped.} =
+  ## A counted MRG32k3a generator on the stream of `index`
   result = default(Mrg32k3aGenerator)
   result.seedIndep(seed, index)
 
@@ -77,32 +86,32 @@ func skip*[R](r: var CountedGenerator[R]; count: int = 1) {.untyped.} =
   r.count += count
 
 func concatGenerator*[R](r: R): ConcatGenerator[R] =
+  ## Concatenate the digits of a generator. One of type `ptr R` shares it.
   ConcatGenerator[R](source: r)
 
-template state*[R](r: ConcatGenerator[R]): untyped {.untyped.} =
-  r.source
+template state*[R](r: ConcatGenerator[R]): untyped {.untyped.} = r.source
 
-template state*[R](r: ConcatGenerator[ptr R]): untyped {.untyped.} =
-  r.source[]
+template state*[R](r: ConcatGenerator[ptr R]): untyped {.untyped.} = r.source[]
 
 func digitBase[R](kind: typedesc[R]): uint {.untyped.} =
   when R.high > uint(high(uint32)):
     {.error: "two generator digits must fit uint64".}
-  R.high+1'u
+  R.high + 1'u
 
 func high*[R](t: typedesc[ConcatGenerator[R]]): uint {.untyped.} =
-  R.high*(digitBase(R)+1'u)
+  R.high*(digitBase(R) + 1'u)
 
 func high*[R](t: typedesc[ConcatGenerator[ptr R]]): uint {.untyped.} =
   ConcatGenerator[R].high
 
 template seedIndep*[R; I, J: SomeInteger](
-  r: var ConcatGenerator[R]; seed: I; index: J
+  r: var ConcatGenerator[R];
+  seed: I;
+  index: J
 ) {.untyped.} =
   r.state.seedIndep(seed, index)
 
-func concatGenerator*[R](seed, index: uint64): ConcatGenerator[R]
-    {.untyped.} =
+func concatGenerator*[R](seed, index: uint64): ConcatGenerator[R] {.untyped.} =
   result = default(ConcatGenerator[R])
   result.source.seedIndep(seed, index)
 
@@ -126,7 +135,7 @@ template incCount*[R](r: var ConcatGenerator[R]; by: int = 1) {.untyped.} =
   r.state.incCount(2*by)
 
 func unitDigit(x, top: uint): float64 =
-  result = float64(x)/(float64(top)+1.0)
+  result = float64(x)/(float64(top) + 1.0)
   if result >= 1.0: result = deviceNextAfter(1.0, 0.0)
 
 func boxMuller(u, v: float64): float64 =
@@ -134,13 +143,16 @@ func boxMuller(u, v: float64): float64 =
   deviceSqrt(-2.0*deviceLog1p(-u))*deviceCos(angle)
 
 func uniform*[R](r: var CountedGenerator[R]): float64 {.untyped.} =
+  ## One digit as a real in [0, 1)
   unitDigit(r.next(), R.high)
 
 func gaussian*[R](r: var CountedGenerator[R]): float64 {.untyped.} =
+  ## A standard normal variate by the Box-Muller transform, from two digits
   let u = r.uniform()
   boxMuller(u, r.uniform())
 
 template uniform*[R](r: var ConcatGenerator[R]): float64 {.untyped.} =
+  ## Two digits of the source as a real in [0, 1)
   unitDigit(r.next(), typeof(r).high)
 
 func normalPair[R](source: var R): float64 {.untyped.} =
@@ -149,4 +161,6 @@ func normalPair[R](source: var R): float64 {.untyped.} =
   boxMuller(u, unitDigit(nextPair(source), top))
 
 template gaussian*[R](r: var ConcatGenerator[R]): float64 {.untyped.} =
+  ## A standard normal variate by the Box-Muller transform, from four digits
+  ## of the source
   normalPair(r.state)

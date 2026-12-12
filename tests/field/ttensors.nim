@@ -69,6 +69,7 @@ proc testProducts() =
     assert sizeof(explicit) == sizeof(color)
   assert sizeof(color) == nc*nc*16
   assert sizeof(vector) == nc*8
+
   let
     a = Matrix[Real[D], 2](data: [
       [Real[D](1), Real[D](2)], [Real[D](3), Real[D](4)]
@@ -78,6 +79,7 @@ proc testProducts() =
   assert b[0, 0] == Real[D](8) and b[1, 1] == Real[D](11)
   assert b[1, 0] == Real[D](3)
   assert (a*b)[1, 0] == Real[D](36)
+
   # Equal-size inner and outer axes. Multiplication acts on the outer axis.
   let
     v = Vector[Vector[Real[D], 2], 2](data: [
@@ -92,18 +94,20 @@ proc testProducts() =
   assert inner[0][0] == Real[D](19) and inner[1][1] == Real[D](11)
   assert applyAt(a, v, 0)[0][1] == Real[D](11)
 
-  let independent: Matrix[Matrix[Real[D], 2], 2] = tensorProduct(a, a)
-  assert independent[1, 0][0, 1] == Real[D](6)
   let
+    independent: Matrix[Matrix[Real[D], 2], 2] = tensorProduct(a, a)
     three = default(Matrix[Real[D], 3])
     heterogeneous: Matrix[Matrix[Real[D], 3], 2] = tensorProduct(a, three)
 
+  assert independent[1, 0][0, 1] == Real[D](6)
   assert sizeof(heterogeneous) == 2*2*3*3*8
+
   var m = default(Matrix[Complex[D], 2])
 
   m[1, 0] = Complex[D](3, -7)
   assert adj(m)[0, 1] == Complex[D](3, 7)
   assert trace(m) == Complex[D](0)
+
   var nested = default(Matrix[Matrix[Complex[D], 2], 2])
 
   nested[0, 1][0, 1] = Complex[D](2, 7)
@@ -124,8 +128,8 @@ proc testProducts() =
   assert whole == 207
 
 proc testPacking() =
-  type Site = Vector[Matrix[Complex[D], 2], 3]
   const L = 4
+  type Site = Vector[Matrix[Complex[D], 2], 3]
   var site = default(Site)
 
   site[2][1, 0] = Complex[D](4, -1)
@@ -139,6 +143,7 @@ proc testPacking() =
     unscaled = laneValue(scaled, 1)
 
   assert unscaled[2][1, 0] == Complex[D](-14, 4)
+
   let
     v = default(Vector[Real[S]])
     single: Vector[Real[S]] = 2.5*v
@@ -151,6 +156,7 @@ proc testPacking() =
 
   let restored: Site = laneValue(packed, 1)
   assert restored[2][1, 0] == Complex[D](7, -2)
+
   var halfMatrix = default(Matrix[Complex[H], 2])
 
   halfMatrix[0, 1] = Complex[H](2, -3)
@@ -161,11 +167,12 @@ proc testPacking() =
 
   assert hh[0, 0] == (halfMatrix*halfMatrix)[0, 0]
   assert hh[1, 1] == hh[0, 0]
+
   let
     z = Complex[H](1, 2)
     h = broadcast(z, L)
-
   var factors = broadcast(Real[H](3), L)
+
   factors[1] = Real[H](-2)
   assert laneValue(factors*h, 1) == Complex[H](-2, -4)
   assert laneValue(h*factors, 2) == Complex[H](3, 6)
@@ -179,11 +186,13 @@ proc testPacking() =
   assert rotate(word, -1).data[0] == 4.0
   assert horizontalSum(word*word) == 30.0
   assert permute(word, 0)[0] == 3 and permute(word, 1)[0] == 2
+
   var buf = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
   let loaded = loadWord(Word[float64, L], buf, 1)
 
   storeWord(buf, 2, loaded)
   assert buf[2] == 1 and buf[5] == 4
+
   let
     close = splat(Word[float32, L], 1.0001220703125'f32)
     subtract = splat(Word[float32, L], -1.000244140625'f32)

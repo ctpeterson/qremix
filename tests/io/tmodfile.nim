@@ -57,12 +57,15 @@ proc verify() {.raises.} =
     filename = "/tmp/remix-modfile-" & $getpid()
     key = packKey([-9, 17])
     payload = "\xff\x00Q"
-  defer: removeFile(path(filename))
+    components = unpackKey(key)
+  var
+    damaged = Fixture
+    rejected = false
 
+  defer: removeFile(path(filename))
   writeFile(filename, Fixture)
   let reference = newModFileReader(filename)
   assert reference.hdr.userdata == "QCD"
-  let components = unpackKey(key)
   assert components.len == 2 and components[0] == -9 and components[1] == 17
   assert reference.map.getPos(-9, 17) == reference.hdr.mapstart - 3
   assert reference.readRecord(key, 3) == payload
@@ -74,10 +77,8 @@ proc verify() {.raises.} =
   writer.close()
   assert readFile(filename) == Fixture
 
-  var damaged = Fixture
   damaged[damaged.len - 1] = char(ord(damaged[damaged.len - 1]) xor 1)
   writeFile(filename, damaged)
-  var rejected = false
   try: discard newModFileReader(filename)
   except ErrorCode as code: rejected = code == ValueError
   assert rejected, "wrong QDP index checksum"
@@ -88,12 +89,14 @@ proc verify() {.raises.} =
   assert back.hdr.userdata == ""
 
 proc checkChecksum() =
-  assert crc32("123456789") == 0xcbf43926'u32
   let chunk = [55'u8, 56'u8, 57'u8]
+
+  assert crc32("123456789") == 0xcbf43926'u32
   assert finishCrc32(updateCrc32(crc32Raw("123456"), chunk)) ==
     crc32("123456789")
   for n in [0, 1, 2, 3, 37, 100]:
     var zeros = ""
+
     for i in 0..<n: zeros.add '\0'
     assert zeroPadCrc32(crc32Raw("123456"), n) ==
       crc32Raw(zeros, crc32Raw("123456"))
@@ -109,28 +112,29 @@ proc checkTimeslice() {.raises.} =
 
   broadcast(id)
   let filename = "/tmp/remix-indexed-slice-" & $id
+
+  template writeReserved(start: uint64) =
+    var offset = start
+
+    broadcast(offset)
+    sequester IO[Update](filename):
+      src.writeTimeslice(1, offset = int(offset), bigEndian = true)
+
   within Accelerator:
     var output = src.view(WriteDiscard)
 
     parallel for n in lattice.sites(Dense):
       output[n] = Real[D](lattice.globalLinear(n, UnsetParity))
   dst.fill(Real[D](-1))
-
-  template writeReserved(start: uint64) =
-    var offset = start
-    broadcast(offset)
-    sequester IO[Update](filename):
-      src.writeTimeslice(1, offset = int(offset), bigEndian = true)
-
   if worldRank() == 0:
     let
       writer = newModFileWriter(filename, "indexed timeslice")
       start = writer.reserveRecord(key, src.timesliceBytes())
+
     writeReserved(uint64(start))
     writer.writeRecord("tail", "end")
     writer.close()
-  else:
-    writeReserved(0'u64)
+  else: writeReserved(0'u64)
   barrier()
 
   let archive = newModFileReader(filename)
@@ -142,6 +146,7 @@ proc checkTimeslice() {.raises.} =
 
     for n in lattice.sites(Dense):
       let c = lattice.globalCoords(n, UnsetParity)
+
       if c[1] == 1: assert input[n] == Real[D](c[0] + 8)
       else: assert input[n] == Real[D](-1)
   barrier()

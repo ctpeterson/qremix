@@ -25,13 +25,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Lattice fields, site types, arithmetic, reductions and transfers.
+## Lattice fields, site types, arithmetic, reductions, transfers, and the
+## smooth procedures that differentiate them.
 
 import qremix/field/expressions
 import qremix/field/reductions
 import qremix/field/transfers
 import qremix/field/slices
 import qremix/field/sitefields
+import qremix/field/smooth
+import qremix/field/blocks
 
-export sitefields
+export sitefields, smooth, blocks
 export expressions, reductions, transfers, slices

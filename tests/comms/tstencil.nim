@@ -68,6 +68,7 @@ proc run(grid: Lattice[RemixLanes]) =
     var
       p = psi.view(WriteDiscard)
       c = chi.view(WriteDiscard)
+
     parallel for n in grid.sites(Dense):
       p[n] = Real[D](grid.coordinate(n, 0, UnsetParity))
       c[n] = Real[D](100)
@@ -76,9 +77,10 @@ proc run(grid: Lattice[RemixLanes]) =
   sequester Halo(stencil):
     stencil.exchange(psi, chi)
     let sent = exchangedBytes()
+
     if worldSize() > 1:
       # Two distinct faces per field, including when both have the same peer.
-      require(sent-prior == 2*2*8*sizeof(Real[D]),
+      require(sent - prior == 2*2*8*sizeof(Real[D]),
               "duplicate stencil entry sent duplicate data")
 
     for epoch in 0..<2:
@@ -88,15 +90,18 @@ proc run(grid: Lattice[RemixLanes]) =
           c = chi.view(Read)
           s = stencil.view(Read)
         var d = outp.view(WriteDiscard)
+
         parallel for n in grid.sites(Packed):
           d[n] = p[n -> s[east]] - p[n -> s[west]] + c[n -> s[east]]
 
       within Host:
         let d = outp.view(Read)
+
         for n in grid.sites(Dense):
           let
             x = grid.coordinate(n, 0, UnsetParity)
-            diff = (x+1) mod width - (x+width-1) mod width
+            diff = (x + 1) mod width - (x + width - 1) mod width
+
           require(d[n] == Real[D](diff + 100 + epoch),
                   "packed stencil mismatch")
 
@@ -104,6 +109,7 @@ proc run(grid: Lattice[RemixLanes]) =
         require(sent == exchangedBytes(), "a kernel repeated the halo exchange")
         within Accelerator:
           var c = chi.view(Write)
+
           parallel for n in grid.sites(Packed): c[n] = c[n] + Real[D](1)
         chi.refresh()
 
@@ -111,31 +117,31 @@ proc run(grid: Lattice[RemixLanes]) =
   within Accelerator:
     let p = psi.view(Read)
     var d = outp.view(WriteDiscard)
+
     sequester Halo(stencil):
       stencil.exchange(psi)
       let s = stencil.view(Read)
+
       parallel for n in grid.sites(Packed): d[n] = p[n -> s[east]]
   within Host:
     let d = outp.view(Read)
+
     for n in grid.sites(Dense):
       let x = grid.coordinate(n, 0, UnsetParity)
-      require(d[n] == Real[D]((x+1) mod width),
+
+      require(d[n] == Real[D]((x + 1) mod width),
               "in-flight kernel lost its halo on scope exit")
 
 proc checkTensor(
   grid: Lattice[RemixLanes];
-  sourceParity, destParity: int;
+  sourceParity: int,
+  destParity: int;
   layout: FieldLayout
 ) =
   type Site = Vector[Real[D], 2]
-  var
-    src = grid.fieldWithLayout(Site, layout)
-    dst = grid.fieldWithLayout(Site, layout)
-  if sourceParity != UnsetParity:
-    src.setParity(sourceParity)
-    dst.setParity(destParity)
-
   let st = grid.newStencil(sourceParity)
+
+  # The origin comes first, so k is the second entry.
   discard st.add([0, 0])
   let
     k = st.add([1, 2])
@@ -143,12 +149,22 @@ proc checkTensor(
     back = second.add([-1, -2])
     width = grid.geometry.globalDims[0]
     height = grid.geometry.globalDims[1]
+  var
+    src = grid.fieldWithLayout(Site, layout)
+    dst = grid.fieldWithLayout(Site, layout)
+
+  if sourceParity != UnsetParity:
+    src.setParity(sourceParity)
+    dst.setParity(destParity)
   within Accelerator:
     var v = src.view(WriteDiscard)
+
     parallel for n in grid.sites(Dense):
       let x = Real[D](grid.globalLinear(n, sourceParity))
+
       v[n][0] = x
       v[n][1] = 3.0*x + Real[D](2)
+
   sequester Halo(st, second):
     template evaluate(location, order: untyped) {.untyped.} =
       within location:
@@ -157,34 +173,41 @@ proc checkTensor(
           f = st.view(Read)
           b = second.view(Read)
         var d = dst.view(WriteDiscard)
+
         parallel for n in grid.sites(order):
           d[n] = p[n -> f[k]] - p[n -> b[back]]
+
     template checkResult() {.untyped.} =
       within Host:
         let v = dst.view(Read)
+
         for n in grid.sites(Dense):
           let
             pos = grid.globalCoords(n, destParity)
-            f = (pos[0]+1) mod width + width*((pos[1]+2) mod height)
-            b = (pos[0]+width-1) mod width +
-                width*((pos[1]+height-2) mod height)
-            diff = Real[D](f-b)
+            f = (pos[0] + 1) mod width + width*((pos[1] + 2) mod height)
+            b = (pos[0] + width - 1) mod width +
+                width*((pos[1] + height - 2) mod height)
+            diff = Real[D](f - b)
+
           require(v[n][0] == diff and v[n][1] == 3.0*diff,
                   "tensor stencil mismatch")
+
     sequester Async:
       src.exchange()
       if layout == AoSoA: evaluate(Accelerator, Packed)
       else: evaluate(Accelerator, Dense)
     checkResult()
+
     # Reopen the same two snapshots at the other memory location.
     if layout == AoSoA: evaluate(Host, Packed)
     else: evaluate(Host, Dense)
     checkResult()
+
     # A refresh reaches both stencils. The sum cancels in the result.
     within Accelerator:
       var v = src.view(Write)
-      parallel for n in grid.sites(Dense):
-        v[n][0] = v[n][0] + Real[D](1)
+
+      parallel for n in grid.sites(Dense): v[n][0] = v[n][0] + Real[D](1)
     sequester Async:
       src.refresh()
       if layout == AoSoA: evaluate(Accelerator, Packed)
@@ -208,8 +231,10 @@ proc named(grid: Lattice[RemixLanes]) =
   last.fill(Real[D](7))
   within Host:
     var p = src.view(WriteDiscard)
+
     parallel for n in grid.sites(Dense):
       p[n] = Real[D](grid.globalLinear(n, UnsetParity))
+
   sequester Halo(st):
     exchange(src, other, last)
     within Accelerator:
@@ -217,32 +242,39 @@ proc named(grid: Lattice[RemixLanes]) =
         s = st.view(Read)
         p = last.view(Read)
       var d = dst.view(WriteDiscard)
+
       parallel for n in grid.sites(Packed): d[n] = p[n -> s.origin]
     within Host:
       let d = dst.view(Read)
+
       for n in grid.sites(Dense):
         require(d[n] == Real[D](7), "third exchanged field mismatch")
+
     for mu in 0..<dimensions:
       within Accelerator:
         let
           s = st.view(Read)
           p = src.view(Read)
         var d = dst.view(WriteDiscard)
+
         parallel for n in grid.sites(Packed):
           let
             near = p[n -> s.forward[mu]] - p[n -> s.backward[mu]]
             far = p[n -> s.longHop[mu, 1]] - p[n -> s.longHop[mu, -1]]
+
           d[n] = p[n -> s.origin] + near + far - p[n -> s[0]]
       within Host:
         let d = dst.view(Read)
+
         for n in grid.sites(Dense):
           let
             x = grid.coordinate(n, mu, UnsetParity)
             ext = if mu == 0: width else: height
             stride = if mu == 0: 1 else: width
-            near = (x+1) mod ext - (x+ext-1) mod ext
-            far = (x+3) mod ext - (x+ext-3) mod ext
+            near = (x + 1) mod ext - (x + ext - 1) mod ext
+            far = (x + 3) mod ext - (x + ext - 3) mod ext
             diff = near + far
+
           require(d[n] == Real[D](stride*diff), "named stencil family mismatch")
 
 proc exchangePair(east, west: StencilGeometry; x, y: Field[Real[D]]) =
@@ -263,36 +295,33 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
   let
     east = grid.newStencil()
     west = grid.newStencil()
+    far = grid.newStencil()
     e = east.add([1, 0])
     w = west.add([-2, 0])
+    hop = far.add([grid.geometry.full[0], 0])
   var
     x = grid.fieldWithLayout(Real[D], layout)
     y = x.newLike()
     middle = x.newLike()
-    result = x.newLike()
+    output = x.newLike()
     reference = x.newLike()
     visits = x.newLike()
-  within Host:
-    var a = x.view(WriteDiscard)
-    var b = y.view(WriteDiscard)
-    parallel for n in grid.sites(Dense):
-      let t = Real[D](grid.globalLinear(n, UnsetParity))
-      a[n] = 2.0*t
-      b[n] = t + Real[D](3)
 
   template chain(mode, order: untyped) {.untyped.} =
     visits.fill(Real[D](0))
     middle.fill(Real[D](-12345))
-    result.fill(Real[D](-67890))
+    output.fill(Real[D](-67890))
     sequester Halo(east, west):
       sequester mode:
         exchangePair(east, west, x, y)
         # Ranks may consume different pending halos before the next exchange.
         if worldRank() mod 2 == 0:
           within Host:
-            let p = x.view(Read)
-            let st = east.view(Read)
-            var tmp = result.view(WriteDiscard)
+            let
+              p = x.view(Read)
+              st = east.view(Read)
+            var tmp = output.view(WriteDiscard)
+
             parallel for n in grid.sites(Dense): tmp[n] = p[n -> st[e]]
 
         within Accelerator:
@@ -301,8 +330,10 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
             b = y.view(Read)
             s = east.view(Read)
             t = west.view(Read)
-          var m = middle.view(WriteDiscard)
-          var count = visits.view(Write)
+          var
+            m = middle.view(WriteDiscard)
+            count = visits.view(Write)
+
           parallel for n in grid.sites(order):
             count[n] = count[n] + Real[D](1)
             m[n] = a[n -> s[e]] + b[n -> t[w]]
@@ -314,58 +345,76 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
           let
             src = middle.view(Read)
             next = east.view(Read)
-          var d = result.view(WriteDiscard)
+          var d = output.view(WriteDiscard)
+
           parallel for n in grid.sites(order): d[n] = src[n -> next[e]] - src[n]
-        require(norm2(result) > 0.0, "reduction of the chained result")
+        require(norm2(output) > 0.0, "reduction of the chained result")
+
+  within Host:
+    var
+      a = x.view(WriteDiscard)
+      b = y.view(WriteDiscard)
+
+    parallel for n in grid.sites(Dense):
+      let t = Real[D](grid.globalLinear(n, UnsetParity))
+
+      a[n] = 2.0*t
+      b[n] = t + Real[D](3)
 
   if layout == AoSoA:
     chain(Sync, Packed)
-    within Host: reference = 1.0*result
+    within Host: reference := output
     chain(Async, Packed)
   else:
     chain(Sync, Dense)
-    within Host: reference = 1.0*result
+    within Host: reference := output
     chain(Async, Dense)
-  require(norm2(reference - result) == 0.0, "chained asynchronous halos")
+  require(norm2(reference - output) == 0.0, "chained asynchronous halos")
   within Host:
     let counts = visits.view(Read)
+
     for n in grid.sites(Dense):
       require(counts[n] == Real[D](1), "a stencil site was skipped or repeated")
 
   # Among multiple ranks every site is on the boundary for this displacement.
-  let far = grid.newStencil()
-  let hop = far.add([grid.geometry.full[0], 0])
   sequester Halo(far):
     sequester Async:
       x.exchange()
       within Accelerator:
-        let p = x.view(Read)
-        let s = far.view(Read)
-        var d = result.view(WriteDiscard)
+        let
+          p = x.view(Read)
+          s = far.view(Read)
+        var d = output.view(WriteDiscard)
+
         parallel for n in grid.sites(Dense): d[n] = p[n -> s[hop]]
   within Host:
-    let d = result.view(Read)
+    let d = output.view(Read)
+
     for n in grid.sites(Dense):
       let
         coords = grid.globalCoords(n, UnsetParity)
         width = grid.geometry.globalDims[0]
         nx = (coords[0] + grid.geometry.full[0]) mod width
+
       require(d[n] == Real[D](2*(nx + width*coords[1])), "all-boundary loop")
 
   sequester Halo(east):
+    var caught = false
+
     x.exchange()
     x.fill(Real[D](9))
     refreshAndLeave(x)
-    var caught = false
     try: interruptRefresh(x)
     except ErrorCode as error: caught = error == ValueError
     require(caught, "exception did not leave Async")
     within Host:
-      let a = x.view(Read)
-      let s = east.view(Read)
-      var d = result.view(WriteDiscard)
+      let
+        a = x.view(Read)
+        s = east.view(Read)
+      var d = output.view(WriteDiscard)
+
       parallel for n in grid.sites(Dense): d[n] = a[n -> s[e]]
-    require(norm2(result - x) == 0.0, "early return from an async refresh")
+    require(norm2(output - x) == 0.0, "early return from an async refresh")
 
 remix.init()
 let

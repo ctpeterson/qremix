@@ -47,6 +47,7 @@ type
     NumPy     ## One array, for numpy.load
     Binary    ## The values alone
 
+type
   FieldRecord* = object
     ## One record of a file.
     format*: FileFormat
@@ -85,6 +86,8 @@ proc transfer*(
   l: Lattice[RemixLanes];
   numbers: seq[NumberRun]
 ): Transfer {.raises.} =
+  ## How to move a record's numbers between the file and fields on a lattice.
+  ## Fails if the file's lattice differs.
   check(
     r.dims == l.fileDims,
     "the file has a " & times(r.dims) & " lattice, but the field has " &
@@ -99,14 +102,14 @@ proc transfer*(
   )
 
 proc verify*(r: FieldRecord; sums: SiteSums) {.raises.} =
+  ## Compare the checksums of the values read with the record's. Fails if they
+  ## differ.
   let same =
     case r.checks
     of NoChecks: true
-    of SiteChecks:
-      sums.siteA == r.sums.siteA and sums.siteB == r.sums.siteB
+    of SiteChecks: sums.siteA == r.sums.siteA and sums.siteB == r.sums.siteB
     of WordChecks: sums.words == r.sums.words
-    of MilcChecks:
-      sums.milcA == r.sums.milcA and sums.milcB == r.sums.milcB
+    of MilcChecks: sums.milcA == r.sums.milcA and sums.milcB == r.sums.milcB
     of StreamChecks: sums.stream == r.sums.stream
   check(same, "the checksum differs, so the file is damaged")
 
@@ -130,10 +133,11 @@ proc date*(): string =
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep",
               "Oct", "Nov", "Dec"]
   let t = now()
-  template two(n: untyped): string =
-    (if n < 10: "0" else: "") & $n
+  template two(n: untyped): string = (if n < 10: "0" else: "") & $n
   days[ord(t.weekday)] & " " & months[ord(t.month) - 1] & " " &
     two(int(t.monthday)) & " " & two(int(t.hour)) & ":" &
     two(int(t.minute)) & ":" & two(int(t.second)) & " " & $t.year & " UTC"
 
-func hex*(x: uint32): string = toHex(x).toLowerAscii
+func hex*(x: uint32): string =
+  ## Eight lower-case hexadecimal digits, as in the checksums of headers.
+  toHex(x).toLowerAscii

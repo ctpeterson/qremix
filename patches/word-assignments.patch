@@ -1,0 +1,51 @@
+--- a/src/nifler2/nimgrammar.nim
++++ b/src/nifler2/nimgrammar.nim
+@@ -917,6 +917,10 @@
+   # `parseStmtPragma` makes a pragma with a block an `nkPragmaBlock`, which
+   # nifler writes as `(pragmax pragmas body)`.
+ 
++  wordAssigned "asgn[ symbol %at '=' optInd exprBlocks ]"
++  # The assignment after a word, as in `fork trial = u`: a rule of its own,
++  # so that `asgn` wraps from the name and not from the word.
++
+   simpleStmt """(returnStmt | raiseStmt | yieldStmt | discardStmt | breakStmt
+              | continueStmt | pragmaStmt | importStmt | exportStmt | fromStmt
+              | includeStmt | commentStmt) trailComment?"""
+@@ -926,6 +930,11 @@
+   # Not in GRAMMAR.TXT: a word in front of a routine header, as in
+   # `smooth f(x: T): T = body`, is the command `smooth` applied to the
+   # routine. `routineWord` reads the header ahead in the source.
++  simpleStmt "&wordAssignment cmd[ symbol wordAssigned ] trailComment?"
++  # Not in GRAMMAR.TXT: a word in front of an assignment, as in
++  # `fork trial = u`, is the command `fork` applied to the assignment, as
++  # `fork trial := u` is with `:=`. Nim reads it as the command with the
++  # named argument `trial`, which no statement in Nimony's sources writes.
+   simpleStmt "&(exprStart) exprStmt trailComment?"
+   # GRAMMAR.TXT: `/ exprStmt` is guarded by `isExprStart` in parser.nim, and
+   # any other token makes the statement empty: `of x` or `.foo` is not a
+--- a/src/nifler2/parserrt.nim
++++ b/src/nifler2/parserrt.nim
+@@ -817,6 +817,23 @@
+       inc i
+     else: inc i
+ 
++proc wordAssignment*(p: Parser): bool =
++  ## A word in front of an assignment, as in
++  ##
++  ##   fork trial = u
++  ##
++  ## which is the command `fork` with the assignment as its argument, so that
++  ## a template can read it. A name follows the word and then `=` on its own,
++  ## not `==` or `=>`. `echo x == y` and `f x, y = z` are commands as before.
++  if p.tok.kind != tkSymbol or p.inPragma > 0: return false
++  var i = p.lex.pos
++  if p.lex.ch(i) notin {' ', '\t'}: return false
++  while p.lex.ch(i) in {' ', '\t'}: inc i
++  if p.lex.ch(i) notin SymStartChars + {'_'}: return false
++  while p.lex.ch(i) in SymChars + {'_'}: inc i
++  while p.lex.ch(i) in {' ', '\t'}: inc i
++  result = p.lex.ch(i) == '=' and p.lex.ch(i + 1) notin OpChars
++
+ proc inSemiStmtList*(p: Parser): bool {.inline.} =
+   ## `parseStmt`'s `if p.inSemiStmtList > 0: result = simpleStmt(p)`: inside
+   ## a parenthesised statement list a one-line body is the bare statement,

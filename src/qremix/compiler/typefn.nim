@@ -34,15 +34,20 @@ import plugins
 
 import std/strutils
 
-type
-  Arguments = object
-    base, head, element, extent: NifCursor
-    name: string
-  Resolution = object
-    definitions: NifCursor
-    moduleSuffix: string
-    missing: seq[SymId]
-    deferred: bool
+type Arguments = object
+  ## A type, followed through its aliases, and for an instance such as
+  ## Matrix[T, N] its head, the name of that, its element and its extent
+  base, head, element, extent: NifCursor
+  name: string
+
+type Resolution = object
+  ## The definitions of types, the suffix of the tensor module, the symbols
+  ## whose definitions the compiler has to send, and whether a type is still
+  ## a type variable
+  definitions: NifCursor
+  moduleSuffix: string
+  missing: seq[SymId]
+  deferred: bool
 
 proc inspect(state: var Resolution; t: NifCursor): Arguments =
   result = default(Arguments)
@@ -84,11 +89,14 @@ proc transform(
   lanes: NifCursor;
   operation: string
 ) =
-  let shape = state.inspect(t)
+  ## Emit the type that `operation` makes of `t`. scalarType is the type under
+  ## any vectors and matrices; the others keep vectors and matrices and change
+  ## their elements.
+  let
+    shape = state.inspect(t)
+    own =
+      shape.name.len > 0 and shape.head.symText.endsWith(state.moduleSuffix)
   if state.deferred or state.missing.len > 0: return
-
-  let own =
-    shape.name.len > 0 and shape.head.symText.endsWith(state.moduleSuffix)
 
   if operation == "scalarType":
     if own and shape.name in ["Vector", "Matrix"]:

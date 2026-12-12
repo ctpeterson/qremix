@@ -59,8 +59,8 @@ proc checkMilc() =
     8144336,
     5650763,
     14473016
-  ]:
-    require(m.integer() == word and fuel.integer() == word, "MILC v6 sequence")
+  ]: require(m.integer() == word and fuel.integer() == word, "MILC v6 sequence")
+
   fuel.seedIndep(14, 3)
   let
     firstGaussian = fuel.gaussian()
@@ -74,12 +74,15 @@ proc checkMilc() =
   )
 
 proc checkMRG32k3a() =
-  const seed = 9904578032905937'u64
-  const expected = [
-    [0.3268000301845387, 0.1909631348029552, 0.3976696014207036],
-    [0.2491408676889959, 0.8109031896264907, 0.4171423534316965]
-  ]
-  var r = default(MRG32k3a)
+  const
+    seed = 9904578032905937'u64
+    expected = [
+      [0.3268000301845387, 0.1909631348029552, 0.3976696014207036],
+      [0.2491408676889959, 0.8109031896264907, 0.4171423534316965]
+    ]
+  var
+    r = default(MRG32k3a)
+    jumped = default(MRG32k3a)
 
   for s in 0..1:
     r.seed(seed + uint64(worldRank()), s)
@@ -87,7 +90,6 @@ proc checkMRG32k3a() =
       let e = r.uniform() - expected[s][i]
 
       require(e < 1.0e-15 and e > -1.0e-15, "MRG32k3a subsequence")
-  var jumped = default(MRG32k3a)
 
   r.seedIndep(7, 5)
   jumped = r
@@ -111,10 +113,10 @@ proc checkSiteKernel() =
 
     for n in l.sites(Dense):
       let site = uint64(l.globalLinear(n, UnsetParity))
-
       var
         m = default(MilcRng)
         r = default(MRG32k3a)
+
       m.seedIndep(139, site)
       r.seedIndep(91, site)
       require(

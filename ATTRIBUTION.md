@@ -20,8 +20,10 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | Site loops with one body for CPUs and GPUs (`accelerator_for`) | `threads/Accelerator.h` | `compiler/parallel.nim`, `compiler/outline.nim`, `backend/threads.nim` |
 | Loops that handle whole SIMD words on a CPU and single lanes on a GPU (`coalescedRead`) | `tensors/Tensor_SIMT.h` | `compiler/parallel.nim`, `field/fieldaccess.nim` |
 | Whole-field expressions evaluated in one loop | `lattice/Lattice_ET.h` | `field/expressions.nim`, `compiler/pointwise.nim` |
+| Comparisons that give a mask for each site, taking each site's value by a mask as Grid's `where` does, and `LatticeCoordinate` | `lattice/Lattice_comparison.h`, `lattice/Lattice_where.h`, `lattice/Lattice_coordinate.h` | `field/tensors/masks.nim`, `field/expressions.nim`, `compiler/remixstatements.nim` |
 | `sum`, `norm2`, `innerProduct` and `sliceSum` | `lattice/Lattice_reduction.h` | `field/reductions.nim`, `field/slices.nim` |
 | `Cshift` | `cshift` | `comms/neighbours.nim` |
+| Five-dimensional lattices made from four-dimensional ones, coarse lattices whose sites are blocks, and `blockSum`, `blockInnerProduct`, `blockProject` and `blockPromote` | `qcd/utils/SpaceTimeGrid.h`, `lattice/Lattice_transfer.h` | `layout/geometry.nim`, `field/mappedsites.nim`, `field/blockreductions.nim`, `field/blocks.nim` |
 | The configured MT19937, RANLUX48, SITMO and MILC v7 engines | `lattice/Lattice_rng.h`, `sitmo_rng/sitmo_prng_engine.hpp`, `milc_rng/MilcRng.h` | `rng/generators/mt19937.nim`, `rng/generators/ranlux48.nim`, `rng/generators/sitmo.nim`, `rng/generators/milc.nim` |
 | Storing an engine per lattice site and advancing it as tensor components are filled | `lattice/Lattice_rng.h` | `rng/randomfields.nim` |
 | Testing both a single engine and round-robin lattice streams with TestU01 | `tests/testu01/Test_smallcrush.cc` | `tests/rng/testu01/words.nim`, `tests/rng/testu01/battery.c` |

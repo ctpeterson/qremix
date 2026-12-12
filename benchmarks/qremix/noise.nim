@@ -38,10 +38,10 @@ proc main() =
     v = l.newField(Vector[Complex[D]])
     p = l.newGauge()
 
-  bench("real noise"): gaussian(x, rng)
-  bench("vector noise"): gaussian(v, rng)
+  bench("real noise"): rng.gaussian(x)
+  bench("vector noise"): rng.gaussian(v)
   bench("momenta"):
-    gaussian(p, rng)
+    rng.gaussian(p)
     within Accelerator:
       var y = p.view(Write)
 

@@ -40,14 +40,14 @@ type Pair = object
 iterator sites(value: int; kind: int): int = yield value + kind
 
 proc check() =
-  let l = newLattice([8])
-  var f = l.newField(Real[D])
   let
+    l = newLattice([8])
     exDomain = 11
     exSite = 13
     exValue0 = 17
     first = 23
     other = Pair(outputView: 5.0, exValue0: 19)
+  var f = l.newField(Real[D])
 
   within Accelerator:
     var outputView = f.view(WriteDiscard)

@@ -38,14 +38,20 @@ const ModFileMagic = "XXXXQDPLazyDiskMapObjFileXXXX"
 
 type
   ModFileHeader* = object
+    ## The user's data, and where the index starts
     userdata*: string
     mapstart*: int64
   ModFileMap* = OrderedTable[string, int64]
+    ## Where the payload of each record starts, by key
+
+type
   ModFileReader* = object
+    ## The header and the index of a file to read
     hdr*: ModFileHeader
     map*: ModFileMap
     path: string
   ModFileWriter* = ref object
+    ## A file to write. Its index appears at close.
     hdr: ModFileHeader
     map: ModFileMap
     path: string
@@ -60,13 +66,11 @@ proc openFile(path: string; mode: FileMode): File {.raises.} =
   if not open(result, path, mode): raise IOError
 
 func appendBE(s: var string; value: uint64; width: int) =
-  for i in 0..<width:
-    s.add char((value shr (8*(width - 1 - i))) and 255)
+  for i in 0..<width: s.add char((value shr (8*(width - 1 - i))) and 255)
 
 func number(s: string; start, width: int): uint64 =
   result = 0
-  for i in 0..<width:
-    result = (result shl 8) or uint64(ord(s[start + i]))
+  for i in 0..<width: result = (result shl 8) or uint64(ord(s[start + i]))
 
 proc appendString(s: var string; value: string) {.raises.} =
   check(value.len <= high(int32), "QDP string exceeds 32-bit length")
@@ -115,19 +119,24 @@ proc packKey*(values: openArray[int]): string {.raises.} =
     result.appendBE(uint64(cast[uint32](int32(x))), 4)
 
 proc unpackKey*(key: string): seq[int] {.raises.} =
+  ## The components of a key that packKey made.
   check(key.len mod 4 == 0, "invalid QDP integer key length")
   result = @[]
   for i in 0..<(key.len div 4):
     result.add int(cast[int32](uint32(number(key, i*4, 4))))
 
 proc getPos*(index: ModFileMap; key: string): int64 {.raises.} =
+  ## Where the payload of a record starts. Fails on an unknown key.
   check(index.hasKey(key), "unknown QDP record key")
   index[key]
 
 proc getPos*(index: ModFileMap; a, b: int): int64 {.raises.} =
+  ## Where the payload of the record with the key packKey([a, b]) starts.
   index.getPos(packKey([a, b]))
 
 proc newModFileWriter*(path: string; ud = ""): ModFileWriter {.raises.} =
+  ## Create or replace a file that holds only a header with the user's data.
+  ## Records follow it.
   result = ModFileWriter(path: path, hdr: ModFileHeader(userdata: ud))
   let prefix = header(result.hdr)
   store(path, fmWrite, 0, prefix)
@@ -150,6 +159,7 @@ proc reserveRecord*(
   w.hdr.mapstart += size
 
 proc writeRecord*(w: ModFileWriter; key, data: string) {.raises.} =
+  ## Write the payload of a record after the others.
   w.checkRecordSize(data.len)
   store(w.path, fmReadWriteExisting, w.hdr.mapstart, data)
   discard w.reserveRecord(key, data.len)
@@ -167,6 +177,8 @@ proc encode(index: ModFileMap): string {.raises.} =
   result.appendBE(uint64(checksum), 4)
 
 proc close*(w: ModFileWriter) {.raises.} =
+  ## Write the index after the records, then the header that points at it.
+  ## Closing again does nothing.
   if w.closed: return
   let index = encode(w.map)
   store(w.path, fmReadWriteExisting, w.hdr.mapstart, index)
@@ -174,6 +186,8 @@ proc close*(w: ModFileWriter) {.raises.} =
   w.closed = true
 
 proc newModFileReader*(path: string): ModFileReader {.raises.} =
+  ## Read the header and the index of a file, and check the index's CRC-32.
+  ## The payloads stay in the file.
   let f = openFile(path, fmRead)
   defer: close(f)
   f.setFilePos(0, fspEnd)
@@ -192,6 +206,8 @@ proc newModFileReader*(path: string): ModFileReader {.raises.} =
     int64(start) <= size - 8, "invalid QDP index offset")
   result.hdr.mapstart = int64(start)
 
+  # The index: the number of records, the key and offset of each, and the
+  # CRC-32 of those
   f.setFilePos(int64(start))
   let bodySize = size - int64(start) - 4
   check(bodySize <= int64(high(int)), "QDP index exceeds host address space")
@@ -224,7 +240,8 @@ proc readRecord*(
   key: string;
   size: int
 ): string {.raises.} =
-  ## The QDP index stores offsets. The payload format determines its size.
+  ## Read the payload of a record. The QDP index stores offsets. The payload
+  ## format determines its size.
   let offset = reader.map.getPos(key)
   check(size >= 0 and size <= reader.hdr.mapstart - offset,
     "QDP read exceeds the data section")

@@ -37,6 +37,8 @@ import std/strutils
 type
   StencilPattern* = string
     ## Entries, as in `forward,0:1,0;`
+
+type
   PatternLibrary = object
 
 func addDisplacement*(pattern: var string; delta: openArray[int]) =
@@ -62,8 +64,10 @@ func displacements*(pattern: string): seq[seq[int]] =
       delta.add sign*distance
     result.add delta
 
-template describedStencil(library: typedesc; body: untyped): string
-    {.plugin: "../compiler/stencilsyntax".}
+template describedStencil(
+  library: typedesc;
+  body: untyped
+): string {.plugin: "../compiler/stencilsyntax".}
 
 template stencilPattern*(body: untyped): string {.untyped.} =
   ## A pattern with named points and indexed families of them, written as for
@@ -133,10 +137,11 @@ func planarStencil*(dims: int): StencilPattern =
 func hypercubicStencil*(dims: int; radius: int = 1): StencilPattern =
   ## Every site up to radius steps away along each axis. offset[0, 1, -1] is
   ## the one at that displacement in three dimensions.
+  var
+    delta = newSeq[int](dims)
+    more = true
   result = ""
-  var delta = newSeq[int](dims)
   for d in 0..<dims: delta[d] = -radius
-  var more = true
   while more:
     result.add "offset"
     for d in 0..<dims:

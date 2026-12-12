@@ -62,6 +62,8 @@ proc integer(text: string): int {.raises.} =
   int(n)
 
 proc nerscRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
+  ## The one record of a NERSC file, from its text header. Fails unless it
+  ## holds a gauge field of 32- or 64-bit floating-point numbers.
   var
     text = ""
     past = -1
@@ -75,6 +77,7 @@ proc nerscRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
   let
     numbers = value(text, "FLOATING_POINT")
     datatype = value(text, "DATATYPE")
+    digits = value(text, "CHECKSUM")
   check(
     datatype.startsWith("4D_SU") and find(datatype, "_GAUGE") > 5,
     "the file holds " & datatype & " and not a gauge field"
@@ -88,17 +91,17 @@ proc nerscRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
     whole = find(datatype, "x") > 0
     rows = if whole: colors else: colors - 1
     bytes = if numbers.startsWith("IEEE64"): 8 else: 4
-  var r = FieldRecord(
-    format: NERSC,
-    datatype: datatype,
-    offset: past + HeaderEnd.len,
-    siteBytes: 4*rows*colors*2*bytes,
-    bigEndian: numbers.endsWith("BIG"),
-    checks: WordChecks
-  )
+  var
+    r = FieldRecord(
+      format: NERSC,
+      datatype: datatype,
+      offset: past + HeaderEnd.len,
+      siteBytes: 4*rows*colors*2*bytes,
+      bigEndian: numbers.endsWith("BIG"),
+      checks: WordChecks
+    )
+    sum: uint64 = 0
   for d in 1..4: r.dims.add integer(value(text, "DIMENSION_" & $d))
-  var sum: uint64 = 0
-  let digits = value(text, "CHECKSUM")
   check(
     digits.len > 0 and parseHex(digits, sum) == digits.len and
       sum <= 0xffffffff'u64,
@@ -113,6 +116,8 @@ proc nerscTransfer*(
   site: SiteType;
   fields: int
 ): Transfer {.raises.} =
+  ## How to read a NERSC record into a gauge field. Where the file leaves out
+  ## the last row of every matrix, only the others are read.
   let n = gaugeColors(site, fields, l)
   if find(r.datatype, "x") > 0:
     return r.transfer(l, site.fit(fields, r.siteBytes))
@@ -134,7 +139,12 @@ proc readNersc*[T](
   r: FieldRecord;
   fs: var openArray[Field[T]]
 ) {.untyped, raises.} =
+  ## Read a gauge field, and compare the sum of its words. The last row of
+  ## every matrix is worked out if the file leaves it out.
   let t = r.nerscTransfer(fs[0].lattice, siteType(fs[0]), fs.len)
+
+  # Only links can have their last rows worked out.
+  when not isGauge(T): check(find(r.datatype, "x") > 0, NotLinks)
   r.verify(load(file, t, fs))
   when isGauge(T):
     if find(r.datatype, "x") < 0: restoreRows(fs)
@@ -144,6 +154,10 @@ proc writeNersc*[T](
   fs: openArray[Field[T]];
   precision: int
 ) {.untyped, raises.} =
+  ## Write a four-dimensional gauge field as a big-endian NERSC file with all
+  ## rows. The header has the link trace, the plaquette and the date. The
+  ## precision S writes 32-bit numbers and D 64-bit ones. Without a precision,
+  ## only a field of 64-bit numbers is written in 64 bits.
   let
     l = fs[0].lattice
     site = siteType(fs[0])
@@ -157,7 +171,9 @@ proc writeNersc*[T](
     "NERSC files hold four-dimensional gauge fields"
   )
   when isGauge(T):
-    let size = $n & "x" & $n
+    let
+      size = $n & "x" & $n
+      checked = "CHECKSUM = "
     var head = NerscMagic & "HDR_VERSION = 1.0\nDATATYPE = 4D_SU" & $n &
                "_GAUGE_" & size & "\nSTORAGE_FORMAT = 1.0\n"
     for d in 1..4:
@@ -165,7 +181,6 @@ proc writeNersc*[T](
     head.add "LINK_TRACE = " & $linkTrace(fs) & "\n"
     head.add "PLAQUETTE = " & $plaquette(fs) & "\n"
     for d in 1..4: head.add "BOUNDARY_" & $d & " = PERIODIC\n"
-    let checked = "CHECKSUM = "
     var tail = "\nENSEMBLE_ID = QrEmiX\nENSEMBLE_LABEL = QrEmiX\n" &
                "SEQUENCE_NUMBER = 1\nCREATOR = QrEmiX\n" &
                "CREATION_DATE = " & date() & "\nFLOATING_POINT = IEEE" &
@@ -182,3 +197,4 @@ proc writeNersc*[T](
       fs
     )
     file.put(0, head & checked & hex(sums.words) & tail)
+  else: check(false, NotLinks)

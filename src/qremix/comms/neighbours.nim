@@ -36,6 +36,10 @@ import qremix/comms/job
 import qremix/comms/packets
 import qremix/field/private/nativeaccess
 
+# The routes kept for reuse. A lattice has no more than this many neighbours
+# in four dimensions.
+const KeptRoutes = 16
+
 type
   Route = ref object
     sites: SiteRoute
@@ -43,14 +47,17 @@ type
 
 type
   NeighbourPlan* = ref object
+    ## Reusable routes to the neighbours at each of several displacements
     domain: Lattice[RemixLanes]
     sourceParity: int
     routes: seq[Route]
 
   NeighbourPoint* = object
+    ## One displacement of a plan
     owner: NeighbourPlan
     index: int
 
+type
   KnownRoute = object
     lattice, sourceParity: int
     delta: Coordinates
@@ -59,10 +66,7 @@ type
   RouteCache = ref object
     known: seq[KnownRoute] ## The last one used last
 
-# Cshift looks its routes up here. A lattice has no more than this many
-# neighbours in four dimensions.
-const KeptRoutes = 16
-
+# Cshift looks its routes up here.
 let recent = RouteCache(known: @[])
 
 proc routeTo(
@@ -71,18 +75,19 @@ proc routeTo(
   sourceParity: int
 ): Route =
   let g = l.geometry
-
-  require(displacement.len == g.rank, "displacement rank differs from lattice")
-
   var
     delta = default(Coordinates)
     tag = sourceParity
+    signature = uint64(g.rank)
+    owners: seq[int32] = @[]
+    places: seq[int32] = @[]
+
+  require(displacement.len == g.rank, "displacement rank differs from lattice")
   for d in 0..<g.rank:
     delta[d] = displacement[d]
     if g.checker >= 0 and g.mask[d] != 0: tag = tag xor (delta[d] and 1)
 
   # A collective plan must identify the same displacement on every rank.
-  var signature = uint64(g.rank)
   for d in 0..<g.rank:
     for part in [g.globalDims[d], g.rankGrid[d], g.mask[d], delta[d]]:
       signature = (signature xor agreed(part))*1099511628211'u64
@@ -91,6 +96,7 @@ proc routeTo(
     activeJob(), MakingRoute, signature, agreed(sourceParity), always = true
   )
 
+  # Reuse a route that is kept.
   for i in 0..<recent.known.len:
     let known = recent.known[i]
     if known.lattice == g.identity and known.sourceParity == sourceParity and
@@ -99,9 +105,7 @@ proc routeTo(
       recent.known.add known
       return known.route
 
-  var
-    owners: seq[int32] = @[]
-    places: seq[int32] = @[]
+  # Plan a new one and keep it. A full cache drops the least recently used.
   shiftedSites(l, delta, tag, owners, places)
   result = Route(
     sites: newRoute(l, l, @[], owners, places, false), destinationParity: tag
@@ -138,12 +142,14 @@ proc newNeighbourPlan*[V](
 func points*(p: NeighbourPlan): int = p.routes.len
 
 proc point*(p: NeighbourPlan; index: int): NeighbourPoint =
+  ## The plan's displacement of this ordinal, for prepare
   require(index >= 0 and index < p.routes.len, "point outside displacement set")
   NeighbourPoint(owner: p, index: index)
 
 func ordinal(p: NeighbourPoint): int = p.index
 
 proc destinationParity*(p: NeighbourPoint): int =
+  ## The parity of a field shifted by this point
   require(p.owner != nil, "uninitialized neighbour point")
   p.owner.routes[p.index].destinationParity
 
@@ -222,10 +228,9 @@ proc shiftDirection[T](
   target: Location
 ): Field[T] {.untyped.} =
   let l = f.lattice
+  var delta = newSeq[int](l.geometry.rank)
 
   require(mu >= 0 and mu < l.geometry.rank, "invalid Cshift dimension")
-
-  var delta = newSeq[int](l.geometry.rank)
   delta[mu] = displacement
   shiftedBy(f, routeTo(l, delta, f.parity), target)
 

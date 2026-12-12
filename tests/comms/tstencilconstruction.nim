@@ -29,6 +29,7 @@ SOFTWARE.
 import qremix
 
 const Nd = 3
+
 type Offset = array[Nd, int]
 
 func axial(mu, distance: int): Offset =
@@ -40,42 +41,45 @@ func faceDiagonal(mu, nu, a, b: int): Offset =
   result[nu] = b
 
 proc checkConstruction(grid: Lattice[RemixLanes]) =
-  let stencil = grid.newStencil:
-    origin: [0, 0, 0]
-
-    for mu in 0..<Nd:
-      forward[mu]: axial(mu, 1)
-      backward[mu]: axial(mu, -1)
-
-    for mu in 0..<Nd:
-      for sign in [-1, 1]:
-        longHop[mu, sign]: axial(mu, 3*sign)
-
-    for mu in 0..<Nd:
-      for nu in (mu + 1)..<Nd:
-        for a in [-1, 1]:
-          for b in [-1, 1]:
-            diagonal[mu, nu, a, b]: faceDiagonal(mu, nu, a, b)
-
   # Physical displacements in flat declaration order. Keep this independent
   # of the constructors so a swapped axis or sign fails the numerical check.
-  const offsets = [
-    [0, 0, 0],
-    [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
-    [-3, 0, 0], [3, 0, 0], [0, -3, 0], [0, 3, 0], [0, 0, -3], [0, 0, 3],
-    [-1, -1, 0], [-1, 1, 0], [1, -1, 0], [1, 1, 0],
-    [-1, 0, -1], [-1, 0, 1], [1, 0, -1], [1, 0, 1],
-    [0, -1, -1], [0, -1, 1], [0, 1, -1], [0, 1, 1]
-  ]
-  const count = offsets.len
-  require(stencil.points == count, "incorrect number of declared neighbors")
+  const
+    offsets = [
+      [0, 0, 0],
+      [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+      [-3, 0, 0], [3, 0, 0], [0, -3, 0], [0, 3, 0], [0, 0, -3], [0, 0, 3],
+      [-1, -1, 0], [-1, 1, 0], [1, -1, 0], [1, 1, 0],
+      [-1, 0, -1], [-1, 0, 1], [1, 0, -1], [1, 0, 1],
+      [0, -1, -1], [0, -1, 1], [0, 1, -1], [0, 1, 1]
+    ]
+    count = offsets.len
+  let
+    dims = grid.geometry.globalDims
+    stencil = grid.newStencil:
+      origin: [0, 0, 0]
 
+      for mu in 0..<Nd:
+        forward[mu]: axial(mu, 1)
+        backward[mu]: axial(mu, -1)
+
+      for mu in 0..<Nd:
+        for sign in [-1, 1]:
+          longHop[mu, sign]: axial(mu, 3*sign)
+
+      for mu in 0..<Nd:
+        for nu in (mu + 1)..<Nd:
+          for a in [-1, 1]:
+            for b in [-1, 1]:
+              diagonal[mu, nu, a, b]: faceDiagonal(mu, nu, a, b)
   var
     src = grid.newField(Real[D])
     named = grid.newField(Vector[Real[D], count])
     flat = named.newLike()
+
+  require(stencil.points == count, "incorrect number of declared neighbors")
   within Host:
     var p = src.view(WriteDiscard)
+
     parallel for n in grid.sites(Dense):
       p[n] = Real[D](grid.globalLinear(n, UnsetParity))
 
@@ -88,13 +92,14 @@ proc checkConstruction(grid: Lattice[RemixLanes]) =
       var
         d = named.view(WriteDiscard)
         f = flat.view(WriteDiscard)
+
       parallel for n in grid.sites(Packed):
         var k = 1
 
         d[n][0] = p[n -> s.origin]
         for mu in 0..<Nd:
           d[n][k] = p[n -> s.forward[mu]]
-          d[n][k+1] = p[n -> s.backward[mu]]
+          d[n][k + 1] = p[n -> s.backward[mu]]
           k += 2
         for mu in 0..<Nd:
           for sign in [-1, 1]:
@@ -108,13 +113,14 @@ proc checkConstruction(grid: Lattice[RemixLanes]) =
                 inc k
         for i in 0..<count: f[n][i] = p[n -> s[i]]
 
-  let dims = grid.geometry.globalDims
   within Host:
     let
       d = named.view(Read)
       f = flat.view(Read)
+
     for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)
+
       for k in 0..<count:
         let
           delta = offsets[k]
@@ -122,14 +128,17 @@ proc checkConstruction(grid: Lattice[RemixLanes]) =
           ny = (x[1] + delta[1] + dims[1]) mod dims[1]
           nz = (x[2] + delta[2] + dims[2]) mod dims[2]
           expected = Real[D](nx + dims[0]*(ny + dims[1]*nz))
+
         require(d[n][k] == expected,
                 "named stencil entry selected the wrong site")
         require(f[n][k] == expected,
                 "flat stencil ordinal selected the wrong site")
 
 remix.init()
-let ranks = worldSize()
-let grid = newLattice([8*RemixLanes*ranks, 9, 10],
-                      mpi = [ranks, 1, 1], simd = [RemixLanes, 1, 1])
+let
+  ranks = worldSize()
+  grid = newLattice([8*RemixLanes*ranks, 9, 10],
+                    mpi = [ranks, 1, 1], simd = [RemixLanes, 1, 1])
+
 checkConstruction(grid)
 remix.finalize()

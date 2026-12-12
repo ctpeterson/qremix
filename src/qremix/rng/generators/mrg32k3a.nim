@@ -31,17 +31,20 @@ SOFTWARE.
 
 import qremix/backend/devicemath
 
-type
-  State = array[3, uint32]
-  Transition = array[3, State]
-  MRG32k3a* = object
-    first, second: State
-
 const
   M1 = 4294967087'u64
   M2 = 4294944443'u64
   Tau = 6.283185307179586476925286766559
 
+type
+  State = array[3, uint32]
+  Transition = array[3, State]
+
+type
+  MRG32k3a* = object
+    first, second: State
+
+# After Transition, which these use
 const
   A1: Transition = [
     [0'u32, 1, 0],
@@ -82,24 +85,27 @@ func square(a: Transition; m: uint64): Transition =
     for i in 0..<3: result[i][j] = col[i]
 
 func advance(state: var State; m, count: uint64; base: Natural) =
+  let extra = if base >= 76: base - 76 else: base
+  var
+    a = default(Transition)
+    n = count
   if count == 0: return
 
-  var a = default(Transition)
+  # A^(2^base), from A^(2^76) when that is nearer
   if m == M1:
     a = if base >= 76: Sub1 else: A1
   else:
     a = if base >= 76: Sub2 else: A2
-
-  let extra = if base >= 76: base - 76 else: base
   for i in 0..<extra: a = square(a, m)
 
-  var n = count
+  # Apply its power `count`, by repeated squaring
   while n != 0:
     if (n and 1'u64) != 0: state = transform(a, state, m)
     n = n shr 1
     if n != 0: a = square(a, m)
 
 func skip*(r: var MRG32k3a; offset: uint64; base: Natural = 0) =
+  ## Advance by offset * 2^base draws.
   advance(r.first, M1, offset, base)
   advance(r.second, M2, offset, base)
 
@@ -108,6 +114,7 @@ func seedIndep*[I, J: SomeInteger](
   seed: I;
   index: J
 ) {.untyped.} =
+  ## Seed both states from `seed`, then start subsequence `index`.
   let s = uint64(seed)
 
   if s == 0:
@@ -151,9 +158,11 @@ func next*(r: var MRG32k3a): uint = uint(r.draw() - 1)
 func integer*(r: var MRG32k3a): int = int(r.draw() - 1)
 
 func uniform*(r: var MRG32k3a): float64 =
+  ## A real in (0, 1)
   float64(r.draw())*2.328306549295728e-10
 
 func gaussian*(r: var MRG32k3a): float64 =
+  ## A standard normal variate by the Box-Muller transform, from two draws
   let
     u = r.uniform()
     angle = r.uniform()*Tau

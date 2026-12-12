@@ -32,6 +32,7 @@ import qremix/comms/communicator
 import qremix/io/fieldio
 import qremix/io/records
 import qremix/io/regions
+
 import std/cmdline
 import std/files
 import std/paths
@@ -45,25 +46,32 @@ proc run() {.raises.} =
     groups = if ranks mod 2 == 0: 2 else: 1
     grid = newLattice([8, 4*ranks, 4], mpi = [1, ranks div groups, groups],
                       simd = [RemixLanes, 1, 1])
+    box = grid.newFieldRegion([1, 1, 1], [5, 3*ranks, 2])
     external = paramCount() > 0
+    offset = 9
   var
     id = uint64(getpid())
     src = grid.newField(Vector[Real[S], 2], layout = Lexicographic)
     dst = grid.newField(Vector[Real[S], 2])
+    rejected = false
+
   broadcast(id)
   let
     name = if external: paramStr(1) else: "/tmp/remix-timeslice-" & $id
-    offset = 9
+    blockName = name & ".region"
     length = src.timesliceBytes()
+
   if worldRank() == 0:
     writeFile(name, "checksum:" & newString(2*length) & "end")
   barrier()
 
   within Host:
     var v = src.view(WriteDiscard)
+
     for n in grid.sites(Dense):
       let x = grid.globalLinear(n, UnsetParity)
       var sample = default(Vector[Real[S], 2])
+
       sample[0] = Real[S](x)
       sample[1] = Real[S](-x) - Real[S](0.125)
       v[n] = sample
@@ -76,10 +84,13 @@ proc run() {.raises.} =
     readTimeslice(dst, 3, offset + length, bigEndian = true)
   within Host:
     let v = dst.view(Read)
+
     for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)
+
       if x[2] == 1 or x[2] == 3:
         let expected = Real[S](grid.globalLinear(n, UnsetParity))
+
         require(v[n][0] == expected and v[n][1] == -expected - Real[S](0.125),
                 "timeslice value")
       else:
@@ -88,27 +99,29 @@ proc run() {.raises.} =
 
   if worldRank() == 0:
     let data = readFile(name)
+    var damaged = data
+
     require(data.len == offset + 2*length + 3, "record file length")
     require(data[0] == 'c' and data[data.len - 1] == 'd', "record bounds")
-    var damaged = data
     damaged[offset + 5] = char(ord(damaged[offset + 5]) xor 1)
     writeFile(name & ".bad", damaged)
   barrier()
-  var rejected = false
   try:
     sequester IO[Read](name & ".bad", Binary): readTimeslice(dst, 1, offset)
   except ErrorCode as code: rejected = code == ValueError
   require(rejected, "timeslice checksum did not detect corruption")
 
-  let blockName = name & ".region"
-  let box = grid.newFieldRegion([1, 1, 1], [5, 3*ranks, 2])
+  # A rectangular region
   sequester IO[Update](blockName): writeRegion(src, box)
   sequester IO[Read](blockName, Binary): readRegion(dst, box)
   within Host:
     let v = dst.view(Read)
+
     for n in grid.sites(Dense):
-      let x = grid.globalCoords(n, UnsetParity)
-      let inside = x[0] in 1..5 and x[1] in 1..3*ranks and x[2] in 1..2
+      let
+        x = grid.globalCoords(n, UnsetParity)
+        inside = x[0] in 1..5 and x[1] in 1..3*ranks and x[2] in 1..2
+
       if inside or x[2] == 1 or x[2] == 3:
         require(v[n][0] == Real[S](grid.globalLinear(n, UnsetParity)),
                 "rectangular read/write")

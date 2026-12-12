@@ -32,6 +32,8 @@ import qremix/backend/execution
 
 type
   NumberKind* = enum
+    ## The kinds of numbers in memory and in files. Runs and tables use their
+    ## ordinals.
     Float16, Float32, Float64
     Int8, Int16, Int32, Int64
     UInt8, UInt16, UInt32, UInt64
@@ -42,15 +44,20 @@ type
     memory*, stored*: int ## Each the ordinal of a NumberKind.
     count*: int
 
+type
   SiteElement* = enum
     ## What the innermost tensor of a site holds.
     RealElement, ComplexElement, RecordElement
 
   SiteAxis* = object
+    ## One tensor index of a site.
     extent*: int
     square*: bool ## A matrix has two axes of this extent.
 
   SiteType* = object
+    ## One site of a field: its size, its tensor axes and the runs of numbers
+    ## in it. Packed storage keeps the site's components of leaf bytes apart,
+    ## so a run stays inside one.
     bytes*, leaf*: int
     axes*: seq[SiteAxis] ## Starts with the outermost tensor.
     element*: SiteElement
@@ -122,8 +129,7 @@ proc addNumbers[T: object|tuple](
 
 proc addAxes[T: SomeNumber|bool|char|enum](x: T; s: var SiteType) = discard
 
-proc addAxes[T: object|tuple](x: T; s: var SiteType) =
-  s.element = RecordElement
+proc addAxes[T: object|tuple](x: T; s: var SiteType) = s.element = RecordElement
 
 proc addAxes(x: Half; s: var SiteType) = discard
 
@@ -132,24 +138,15 @@ proc addAxes[P: static[int]](x: Real[P]; s: var SiteType) = discard
 proc addAxes[P: static[int]](x: Complex[P]; s: var SiteType) =
   s.element = ComplexElement
 
-proc addAxes[N: static[int]; T](
-  x: array[N, T];
-  s: var SiteType
-) {.untyped.} =
+proc addAxes[N: static[int]; T](x: array[N, T]; s: var SiteType) {.untyped.} =
   s.axes.add SiteAxis(extent: N)
   addAxes(x[0], s)
 
-proc addAxes[T; N: static[int]](
-  x: Vector[T, N];
-  s: var SiteType
-) {.untyped.} =
+proc addAxes[T; N: static[int]](x: Vector[T, N]; s: var SiteType) {.untyped.} =
   s.axes.add SiteAxis(extent: N)
   addAxes(x.data[0], s)
 
-proc addAxes[T; N: static[int]](
-  x: Matrix[T, N];
-  s: var SiteType
-) {.untyped.} =
+proc addAxes[T; N: static[int]](x: Matrix[T, N]; s: var SiteType) {.untyped.} =
   s.axes.add SiteAxis(extent: N, square: true)
   addAxes(x.data[0][0], s)
 
@@ -161,6 +158,8 @@ proc siteType*[T](f: Field[T]): SiteType {.untyped.} =
   addNumbers(x, addr x, result)
 
 func onlyFloats*(s: SiteType): bool =
+  ## Whether a site holds only floating-point numbers, whose precision a file
+  ## may change.
   result = true
   for run in s.numbers: result = result and isFloat(run.memory)
 

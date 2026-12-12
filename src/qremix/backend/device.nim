@@ -36,6 +36,18 @@ import qremix/comms/job
 import std/envvars
 import std/tables
 
+const onGpu* = remixBackend != "cpu"
+  ## Whether the program is built for an accelerator
+
+const
+  OutOfMemory = cint(2)
+  EventNotReady = cint(600) # cudaErrorNotReady / hipErrorNotReady
+  AnyDirection = cint(4)
+  NonBlocking = cuint(1)
+  NoTiming = cuint(2)
+  EnablePeers = cuint(1)
+  GroupSize* = 256 ## Threads that run together
+
 type
   Address* = unchecked pointer
     ## Where something is in memory, or nil
@@ -52,6 +64,7 @@ type
     ## Device memory's name in other processes. The driver takes it by value.
     data: array[8, uint64]
 
+type
   Device = ref object
     open: bool
     index: int
@@ -64,10 +77,11 @@ type
     program: Address
     kernels: Table[uint, Address] ## By the addresses of their names
 
-const onGpu* = remixBackend != "cpu"
-  ## Whether the program is built for an accelerator
-
 let thisDevice = Device(index: -1, kernels: initTable[uint, Address]())
+
+# The link driver embeds the program's kernels under this name.
+when onGpu:
+  let kernelImage {.importc: "remix_kernels".}: uint8
 
 proc exitProcess(code: cint) {.importc: "_exit", noreturn.}
 
@@ -78,10 +92,14 @@ proc fail*(problem: string) {.noreturn.} =
 
 proc missing() {.noreturn.} = fail("a CPU executable has no device")
 
+# Declared ahead: what foreign declares calls it, and it calls GetErrorString.
 proc check(status: cint)
 
-template foreign(prefix, header: static[string]; body: untyped)
-    {.plugin: "../compiler/foreign".}
+template foreign(
+  prefix: static[string],
+  header: static[string];
+  body: untyped
+) {.plugin: "../compiler/foreign".}
 
 template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
   foreign runtime, "":
@@ -113,26 +131,22 @@ template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
     proc ModuleGetFunction(f: ptr Address; m: Address; name: cstring)
   foreign launcher, "":
     proc LaunchKernel(
-      f: Address; groups, groupsY, groupsZ, size, sizeY, sizeZ, shared: cuint;
-      s: Address; arguments: ptr Address; extra: Address
+      f: Address;
+      groups: cuint,
+      groupsY: cuint,
+      groupsZ: cuint,
+      size: cuint,
+      sizeY: cuint,
+      sizeZ: cuint,
+      shared: cuint;
+      s: Address;
+      arguments: ptr Address;
+      extra: Address
     )
 
 when remixBackend == "hip": declareDriver("hip", "hip", "hipModule")
 elif remixBackend == "cuda": declareDriver("cuda", "cu", "cu")
 else: declareDriver("", "", "")
-
-const
-  OutOfMemory = cint(2)
-  EventNotReady = cint(600) # cudaErrorNotReady / hipErrorNotReady
-  AnyDirection = cint(4)
-  NonBlocking = cuint(1)
-  NoTiming = cuint(2)
-  EnablePeers = cuint(1)
-  GroupSize* = 256 ## Threads that run together
-
-# The link driver embeds the program's kernels under this name.
-when onGpu:
-  let kernelImage {.importc: "remix_kernels".}: uint8
 
 proc check(status: cint) =
   if status != 0: fail(fromCString(GetErrorString(status)))
@@ -225,6 +239,7 @@ proc answerSpace*(bytes: int): Address =
   d.answer
 
 proc startCopy*(to, source: Address; bytes: int; stream: Stream) =
+  ## Copy to, from or within the device once the stream gets to it.
   MemcpyAsync(to, source, bytes, AnyDirection, stream.handle)
 
 proc startCopy*(to, source: Address; bytes: int) =
@@ -232,6 +247,7 @@ proc startCopy*(to, source: Address; bytes: int) =
   startCopy(to, source, bytes, opened().main)
 
 proc startFill*(p: Address; value, bytes: int) =
+  ## Set each of the bytes at p to the value, in the main stream.
   MemsetAsync(p, cint(value), bytes, opened().main.handle)
 
 proc exportMemory*(p: Address; name: var MemoryName): bool =
@@ -243,7 +259,9 @@ proc importMemory*(name: MemoryName): Address =
   result = nil
   if IpcOpenMemHandleStatus(addr result, name, EnablePeers) != 0: result = nil
 
-proc releaseMemory*(p: Address) = IpcCloseMemHandle(p)
+proc releaseMemory*(p: Address) =
+  ## Close memory that importMemory opened.
+  IpcCloseMemHandle(p)
 
 # Streams
 
@@ -257,7 +275,9 @@ proc sideStream*(): Stream =
   StreamWaitEvent(d.side.handle, d.ready.handle, 0)
   d.side
 
-proc finish*(s: Stream) = StreamSynchronize(s.handle)
+proc finish*(s: Stream) =
+  ## Wait until all work in the stream is done.
+  StreamSynchronize(s.handle)
 
 proc record*(e: var Event; stream: Stream) =
   ## Let the event stand for all work in the stream so far.
@@ -265,15 +285,20 @@ proc record*(e: var Event; stream: Stream) =
   if e.handle == nil: e = newEvent(d)
   EventRecord(e.handle, stream.handle)
 
-proc record*(e: var Event) = record(e, mainStream())
+proc record*(e: var Event) =
+  ## The same in the main stream.
+  record(e, mainStream())
 
 proc finished*(e: Event): bool =
+  ## Whether the work that the event stands for is done. It does not wait.
   let status = EventQuery(e.handle)
   if status == EventNotReady: return false
   check(status)
   true
 
-proc wait*(e: Event) = EventSynchronize(e.handle)
+proc wait*(e: Event) =
+  ## Wait until the work that the event stands for is done.
+  EventSynchronize(e.handle)
 
 proc release*(e: Event) =
   ## Keep the event for another use.
@@ -291,12 +316,7 @@ proc kernel(d: Device; name: cstring): Address =
     ModuleGetFunction(addr result, d.program, entry.toCString)
     d.kernels[key] = result
 
-proc launchKernel*(
-  s: Stream;
-  name: cstring;
-  env: Address;
-  count: int
-) =
+proc launchKernel*(s: Stream; name: cstring; env: Address; count: int) =
   ## Start a kernel for every index below the count. It gets a copy of its
   ## captures.
   var
@@ -312,8 +332,10 @@ proc launchReduction*(
   s: Stream;
   name: cstring;
   env: Address;
-  count, groups: int;
-  sums, start: Address
+  count: int,
+  groups: int;
+  sums: Address,
+  start: Address
 ) =
   ## Start a kernel that returns something for every index below the count. Each
   ## group of threads combines what its part of them return, beginning with the

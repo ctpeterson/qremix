@@ -42,6 +42,8 @@ const
   BlockSites = 256
   MostBlocks = 256
   Folded = 16 ## Numbers to add at a time in the end
+  Batch = 16 ## The most components that the host adds at once
+  Together = if Folded mod RemixLanes == 0: RemixLanes else: 1
 
 type
   Summation = object
@@ -54,11 +56,7 @@ type
   Folding = object
     partials, sums: Address
 
-func sitesOf(
-  s: ptr Summation;
-  tile: int;
-  first, past: var int
-) {.inline.} =
+func sitesOf(s: ptr Summation; tile: int; first, past: var int) {.inline.} =
   ## Part of a plane, in whole blocks
   var
     start = 0
@@ -126,10 +124,6 @@ proc fold[T](f: ptr Folding; group: int) {.untyped.} =
 # The host adds several components of a tile at once, as they are next to each
 # other. Its sums over blocks have the order of a packed field.
 
-const
-  Batch = 16 ## The most components at once
-  Together = if Folded mod RemixLanes == 0: RemixLanes else: 1
-
 func batches(s: ptr Summation): int {.inline.} =
   (s.components + Batch - 1) div Batch
 
@@ -195,18 +189,22 @@ proc startSumReal(
   s: ptr Summation;
   i: int
 ) {.exportc: "remix_device_start_sum_real", cdecl.} = startSum[float64](s, i)
+
 proc startSumWhole(
   s: ptr Summation;
   i: int
 ) {.exportc: "remix_device_start_sum_whole", cdecl.} = startSum[uint64](s, i)
+
 proc foldReal(
   f: ptr Folding;
   i: int
 ) {.exportc: "remix_device_fold_real", cdecl.} = fold[float64](f, i)
+
 proc foldWhole(
   f: ptr Folding;
   i: int
 ) {.exportc: "remix_device_fold_whole", cdecl.} = fold[uint64](f, i)
+
 proc sumGroupReal(s: ptr Summation; i: int) = sumGroup[float64](s, i)
 proc sumGroupWhole(s: ptr Summation; i: int) = sumGroup[uint64](s, i)
 
@@ -221,10 +219,13 @@ proc sumOnDevice(s: var Summation; groups: int; whole: bool): Address =
       else: "remix_device_start_sum_real"
     folds: cstring =
       if whole: "remix_device_fold_whole" else: "remix_device_fold_real"
+
+  # The partial sums, and then their folds into memory of the host
   s.partials = a.data
   launchKernel(stream, start, addr s, groups*BlockSites)
   var f = Folding(partials: a.data, sums: answerSpace(groups*Number))
   launchKernel(stream, folds, addr f, groups)
+
   if progressing():
     let work = Work()
     started(work, stream)
@@ -245,8 +246,10 @@ proc total[T](s: Summation; sums: Address; output: pointer) {.untyped.} =
 
 proc sumSites*(
   values: SitePlaces;
-  sites, components: int;
-  whole, onDevice: bool;
+  sites: int,
+  components: int;
+  whole: bool,
+  onDevice: bool;
   output: pointer;
   planes = 1;
   largest = 0;
@@ -268,6 +271,8 @@ proc sumSites*(
     groups = planes*components*s.blocks
     space = newScratch(if onDevice: 0 else: groups*sizeof(float64), false)
   var sums = space.data
+
+  # Sum each group, and then the groups of each plane.
   if onDevice: sums = sumOnDevice(s, groups, whole)
   else:
     s.partials = sums

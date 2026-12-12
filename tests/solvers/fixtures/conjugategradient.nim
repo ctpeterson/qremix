@@ -33,10 +33,12 @@ import std/math
 
 type
   Laplacian* = object
+    ## The operator mass² - Δ, with Δ the lattice Laplacian.
     stencil: StencilGeometry
     diagonal: float64
 
   Solution* = object
+    ## What a solve did, and how close it came.
     iterations*: int
     converged*: bool
     residual*: float64 ## Relative to the source
@@ -46,15 +48,21 @@ func axis(mu, distance, rank: int): seq[int] =
   result[mu] = distance
 
 proc newLaplacian*(l: Lattice[RemixLanes]; massSquared: float64): Laplacian =
+  ## The operator massSquared - Δ on l, with periodic boundaries. Its stencil
+  ## holds the 2·rank nearest neighbours.
   let
     rank = l.geometry.rank
     stencil = l.newStencil()
+
   for mu in 0..<rank:
     discard stencil.add(axis(mu, 1, rank))
     discard stencil.add(axis(mu, -1, rank))
   Laplacian(stencil: stencil, diagonal: massSquared + 2.0*float64(rank))
 
 proc apply*[T](op: Laplacian; dst: var Field[T]; src: Field[T]) {.untyped.} =
+  ## dst = (mass² - Δ) src, that is (mass² + 2·rank) src less the sum of src
+  ## at the nearest neighbours. It exchanges the halo of src, so every rank
+  ## calls it together.
   let
     grid = src.lattice
     diagonal = op.diagonal
@@ -85,19 +93,19 @@ proc solve*[Op, T](
   tolerance: float64 = 1.0e-10;
   maxIterations: int = 1000
 ): Solution {.untyped.} =
-  ## Solve op x = b, starting from zero.
-  result = Solution()
+  ## Solve op x = b, starting from zero, for a Hermitian positive definite op
+  ## with apply(op, dst, src). The iterations stop when |r|² <= tolerance²|b|²
+  ## or after maxIterations. The residual reported is the true one,
+  ## |b - op x|/|b|, and converged means it is at most 2·tolerance.
+  fork r := b
+  fork p := b
   var
-    r = b.newLike()
-    p = b.newLike()
     ap = b.newLike()
     size = 0.0
 
+  result = Solution()
   x.fill(default(T))
-  within Accelerator:
-    r = 1.0*b
-    p = 1.0*b
-    size = norm2(b)
+  within Accelerator: size = norm2(b)
   var rho = size
 
   while rho > tolerance*tolerance*size and result.iterations < maxIterations:
@@ -106,8 +114,10 @@ proc solve*[Op, T](
       let alpha = rho/realPart(innerProduct(p, ap))
       x = x + alpha*p
       r = r - alpha*ap
-      let next = norm2(r)
-      let beta = next/rho
+      let
+        next = norm2(r)
+        beta = next/rho
+
       p = r + beta*p
       rho = next
     inc result.iterations

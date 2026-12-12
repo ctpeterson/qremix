@@ -48,6 +48,8 @@ const
 
 type
   SitePartition* = ref object
+    ## Packed sites or words in two parts: `interior` of them whose
+    ## neighbours are all local, then the others
     order*: nil Buffer ## Packed indices: local first, then halo-dependent.
     interior*: int
 
@@ -57,6 +59,8 @@ type
     rows*, entries*: Buffer
 
   StencilRoute* = ref object
+    ## The neighbours of every point of a stencil, and the packets that bring
+    ## those of other ranks
     packets*: Packets
     points, sites: int
     partitions: array[2, nil SitePartition]
@@ -129,15 +133,18 @@ func local(r: StencilRoute; i: int; words: bool): bool =
   true
 
 proc partition*(routes: seq[StencilRoute]; words: bool): SitePartition =
+  ## Split the packed sites, or words, into those with only local neighbours
+  ## for every route, and the others. Each part stays in order. The order is
+  ## nil if either part is empty. A single route keeps its partitions.
   let
     first = routes[0]
     count = if words: first.sites div RemixLanes else: first.sites
     cached = first.partitions[ord(words)]
   if routes.len == 1 and cached != nil: return cached
-  result = SitePartition()
   var
     indices = newSeq[int32](count)
     past = count
+  result = SitePartition()
   for i in 0..<count:
     var inside = true
     for k in 0..<routes.len:
@@ -151,7 +158,7 @@ proc partition*(routes: seq[StencilRoute]; words: bool): SitePartition =
       dec past
       indices[past] = int32(i)
   if past > 0 and past < count:
-    var last = count-1
+    var last = count - 1
     while past < last:
       swap(indices[past], indices[last])
       inc past
@@ -159,10 +166,45 @@ proc partition*(routes: seq[StencilRoute]; words: bool): SitePartition =
     result.order = newTable(indices)
   if routes.len == 1: first.partitions[ord(words)] = result
 
-proc newNeighbourTable(
-  table: seq[int32];
-  points, step: int
-): NeighbourTable =
+proc partition*(
+  routes, mapped: seq[StencilRoute];
+  images: seq[seq[int32]];
+  words: bool;
+  count: int
+): SitePartition =
+  ## As partition, for a loop over `count` sites or words that also reads the
+  ## routes of `mapped` on a coarser lattice, whose sites or words `images`
+  ## has for each of the loop's.
+  var
+    indices = newSeq[int32](count)
+    past = count
+  result = SitePartition()
+  for i in 0..<count:
+    var inside = true
+    for k in 0..<routes.len:
+      if not local(routes[k], i, words):
+        inside = false
+        break
+    if inside:
+      for k in 0..<mapped.len:
+        if not local(mapped[k], int(images[k][i]), words):
+          inside = false
+          break
+    if inside:
+      indices[result.interior] = int32(i)
+      inc result.interior
+    else:
+      dec past
+      indices[past] = int32(i)
+  if past > 0 and past < count:
+    var last = count - 1
+    while past < last:
+      swap(indices[past], indices[last])
+      inc past
+      dec last
+    result.order = newTable(indices)
+
+proc newNeighbourTable(table: seq[int32]; points, step: int): NeighbourTable =
   ## A table of [point, site], where a site's own entry would be `step` times
   ## its number. Rows have entries less that, which many sites share.
   let n = table.len div points
@@ -211,24 +253,28 @@ proc newStencilRoute*(
     j = activeJob()
     n = l.localSites
     points = offsets.len
+  var
+    packed = newSeq[int32](n)
+    dense = newSeq[int32](n)
+    owners = newSeq[seq[int32]](points)
+    places = newSeq[seq[int32]](points)
+    among = newSeq[seq[int32]](j.size) # Where a slot's site is among those
+    wanted = newSeq[seq[int32]](j.size)
+    words: seq[int32] = @[]
+    mixed: seq[int32] = @[]
+    lane = default(array[RemixLanes, int])
+    several = false
   agree(j, MakingStencil, agreed(n), agreed(points), signature, true)
   # Entries less a site's own stay within 32 bits.
   if n > (1 shl 28) div points: endJob("too many sites for a stencil")
 
-  var
-    packed = newSeq[int32](n)
-    dense = newSeq[int32](n)
+  # Packed slots by site, and sites by packed slot
   for i in 0..<n:
     packed[i] = int32(l.packedSlot(i))
     dense[packed[i]] = int32(i)
 
   # A rank asks for a site once, whichever points lead to it. In the order of
   # their packed slots, whole words stay together.
-  var
-    owners = newSeq[seq[int32]](points)
-    places = newSeq[seq[int32]](points)
-    among = newSeq[seq[int32]](j.size) # Where a slot's site is among those
-    wanted = newSeq[seq[int32]](j.size)
   for k in 0..<points:
     var
       owner: seq[int32] = @[]
@@ -248,12 +294,9 @@ proc newStencilRoute*(
           among[r][slot] = int32(wanted[r].len)
           wanted[r].add dense[slot]
 
+  # The entry of every point and word
   let packets = newPackets(l, wanted, newSlots(l))
   finish(packets)
-  var
-    words: seq[int32] = @[]
-    mixed: seq[int32] = @[]
-    lane = default(array[RemixLanes, int])
   for k in 0..<points:
     for word in 0..<n div lanes:
       for i in 0..<lanes:
@@ -266,7 +309,6 @@ proc newStencilRoute*(
           else: not (receivedFrom(packets, owner) + int(among[owner][slot]))
       words.add wordEntry(lane, mixed)
 
-  var several = false
   for parity in parities: several = several or parity != parities[0]
   StencilRoute(
     packets: packets, points: points, sites: n, denseSlots: dense,
@@ -279,9 +321,10 @@ proc newStencilRoute*(
 proc slotTable*(r: StencilRoute; packed: bool): NeighbourTable =
   ## The slots of all neighbours, for fields of one or the other layout.
   ## Loops over words do not need it.
-  let made = r.slotTables[ord(packed)]
+  let
+    made = r.slotTables[ord(packed)]
+    n = r.sites
   if made != nil: return made
-  let n = r.sites
   var slots = newSeq[int32](n*r.points)
   for k in 0..<r.points:
     for slot in 0..<n:

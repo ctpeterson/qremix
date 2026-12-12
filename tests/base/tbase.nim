@@ -43,6 +43,7 @@ proc checkTiming() {.raises.} =
   nested()
   thawTimers()
   toc("end")
+
   require(getElapsedTime() >= 0.0, "monotonic elapsed time")
   let stage = timerStats("stage")
   require(stage.count == 2 and stage.flops == 16.0, "timer totals")
@@ -52,6 +53,7 @@ proc checkTiming() {.raises.} =
 
 proc checkGrid() =
   let shape = [4, 3, 2]
+
   require(product(shape) == 24, "shape volume")
   for i in 0..<product(shape):
     var coord = [0'i16, 0'i16, 0'i16]

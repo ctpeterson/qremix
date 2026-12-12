@@ -56,8 +56,9 @@ proc main() =
       let x = grid.globalCoords(n, UnsetParity)
 
       v[n] = Real[D]((3*x[0] + x[1]*x[0] + 2*x[1]) mod 19 - 9)
-  op.apply(source, exact)
+
   # Check the operator against an independently indexed scalar stencil.
+  op.apply(source, exact)
   within Host:
     let b = source.view(Read)
 
@@ -66,6 +67,7 @@ proc main() =
       var y = 0.0
 
       for d in -1..3:
+        let factor = if d < 0: 6.0 else: -1.0
         var
           a = x[0]
           c = x[1]
@@ -74,8 +76,6 @@ proc main() =
         if d == 1: a = (a + 15) mod 16
         if d == 2: c = (c + 1) mod 8
         if d == 3: c = (c + 7) mod 8
-        let factor = if d < 0: 6.0 else: -1.0
-
         y += factor*float64((3*a + c*a + 2*c) mod 19 - 9)
       assert b[n] == Real[D](y)
 
@@ -89,6 +89,7 @@ proc main() =
   # An operator with one eigenvalue takes one iteration.
   let diagonal = Diagonal(coefficient: Real[D](2))
   var x = exact.newLike()
+
   let solved = diagonal.solve(x, exact)
   assert solved.converged and solved.iterations == 1 and solved.residual == 0.0
 
@@ -96,6 +97,7 @@ proc main() =
   assert not capped.converged and capped.iterations == 1
 
   var zero = source.newLike()
+
   zero.fill(Real[D](0))
   let trivial = op.solve(result, zero)
   assert trivial.converged and trivial.iterations == 0 and norm2(result) == 0.0

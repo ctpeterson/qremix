@@ -37,10 +37,10 @@ import std/paths
 import std/strutils
 import std/syncio
 
-type
-  Precision = enum single, double
-  Options = object
-    steps: int
+type Precision = enum single, double
+
+type Options = object
+  steps: int
 
 proc getpid(): cint {.importc: "getpid", header: "<unistd.h>".}
 
@@ -55,12 +55,17 @@ template invalid(body: untyped) {.untyped.} =
     check(rejected, "invalid setting was accepted")
 
 proc checkParameters*() {.raises.} =
+  ## Round-trip settings through Parameters objects, parameter files and XML
+  ## input, and check that invalid input is rejected without changing them.
   let
     filename = "/tmp/remix-params-" & $getpid()
     special = "  a#b\t\n\r\"\\ "
+  var
+    p = default(Parameters)
+    other = default(Parameters)
+
   writeFile(filename, "i 23 # comment\nprec double\n")
   defer: removeFile(path(filename))
-  var p = default(Parameters)
   p.parseArguments(["arg", "-i:9", "-loadParams:" & filename, "-seq:1,2 4",
                     "-verbose", "-scale:0.125", "-name:" & special, "-unused"])
   check(p.getParam("i", 0) == 23, "file precedence")
@@ -74,7 +79,6 @@ proc checkParameters*() {.raises.} =
   check(p.paramReport(true).contains("Unknown argument 'unused'"), "report")
   p.saveParams(filename)
 
-  var other = default(Parameters)
   other.parseArguments(["-loadParams:" & filename, "-i:-8"])
   check(other.getParam("i", 0) == -8, "command line precedence")
   check(other.getParam("name", "") == special, "saved string")
@@ -113,16 +117,19 @@ proc checkParameters*() {.raises.} =
 proc positive(value: int32): bool = value > 0
 
 proc checkProcessParameters*() =
+  ## Read the process options and print them. -h prints the help and exits;
+  ## -saveParams writes the options to a file.
+  var
+    options = Options(steps: 1)
+    changed = false
+
   installStandardParams()
   letParam:
     i = 0
     f = 0.0
     repeats: int32 = 1
   assertParam(repeats, positive)
-  var options = Options(steps: 1)
-  var changed = false
-  CLIset(options, steps, "job"):
-    changed = true
+  CLIset(options, steps, "job"): changed = true
   check(changed == (options.steps != 1), "member change callback")
   processHelpParam()
   print "i=", i, " f=", f, " repeats=", repeats, " jobsteps=", options.steps

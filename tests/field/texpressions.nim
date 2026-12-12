@@ -45,6 +45,7 @@ proc main() =
   var
     state = State(x: grid.newField(Real[D]))
     b = grid.newField(Real[D], layout = Lexicographic)
+    assigned = grid.newField(Real[D])
 
   within Host:
     var
@@ -54,6 +55,7 @@ proc main() =
     parallel for i in grid.sites(Dense):
       x[i] = Real[D](grid.globalLinear(i, UnsetParity))
       y[i] = Real[D](1)
+
   within Accelerator:
     state.x = 2.0*state.x + b
 
@@ -70,9 +72,9 @@ proc main() =
       assert x[i] == Real[D](v)
       assert y[i] == Real[D](v*v)
 
-  var assigned = grid.newField(Real[D])
-
   within Accelerator:
+    var calls = 0
+
     assigned = b
     b = Real[D](3)
     # Cshift reads the old source at all sites before the destination changes.
@@ -80,7 +82,6 @@ proc main() =
     assert sum(b).toDouble == float64(grid.globalSites)*6.0
     assert norm2(assigned) > norm2(b)
 
-    var calls = 0
     assigned = 2.0*b + updateSource(b, calls)
     assert calls == 1
     assert sum(assigned).toDouble == float64(grid.globalSites)*17.0
@@ -109,6 +110,7 @@ proc testUnary() =
       m[1, 1] = Complex[D](1.0, -2.0)
       m[0, 1] = Complex[D](2.0, 3.0)
       writer[n] = m
+
   within Accelerator:
     let gramTrace = trace(adj(a)*a)
 
@@ -122,14 +124,15 @@ proc testUnary() =
       assert v[n] == Complex[D](k + 1.0 - (k*k + 19.0), -1.0)
 
 # Fields and execution contexts draw their identities from one counter.
-
 proc update(x: var Field[Real[D]]; y: Field[Real[D]]): int =
   let first = newIdentity()
+
   within Accelerator: x = 2.0*x + y
   newIdentity() - first
 
 proc updateGeneric[T](x: var Field[T]; y: Field[T]): int {.untyped.} =
   let first = newIdentity()
+
   within Accelerator: x = 2.0*x + y
   newIdentity() - first
 
@@ -144,6 +147,7 @@ proc testGeneric() =
   y.fill(Real[D](5.0))
 
   let made = update(x, y)
+
   assert updateGeneric(x, y) == made
   assert sum(x).toDouble == float64(grid.globalSites)*27.0
 
@@ -152,13 +156,16 @@ func near(a, b: Complex[D]): bool =
 
 proc testDivision() =
   ## Fields by fields and numbers, and numbers by fields
-  let l = newLattice([8, 4, 4, 8])
+  let
+    l = newLattice([8, 4, 4, 8])
+    w = 2
   var
     r = l.newField(Real[D])
     r2 = l.newField(Real[D], layout = Lexicographic)
     z = l.newField(Complex[D])
     v = l.newField(Vector[Complex[D], 3])
     m = l.newField(Matrix[Complex[D], 3])
+
   within Accelerator:
     var
       a = r.view(WriteDiscard)
@@ -169,13 +176,14 @@ proc testDivision() =
 
     parallel for n in l.sites(Dense):
       let k = float64(l.globalLinear(n, UnsetParity))
+
       a[n] = Real[D](k + 3.0)
       a2[n] = Real[D](k + 7.0)
       b[n] = Complex[D](k + 2.0, 1.0 - k)
       for i in 0..<3:
         c[n][i] = Complex[D](k, float64(i))
         for j in 0..<3: d[n][i, j] = Complex[D](k - float64(j), float64(i))
-  let w = 2
+
   within Accelerator:
     let
       p = r/3.0
@@ -218,8 +226,10 @@ proc testDivision() =
         h2 = s2.view(Read)
         i1 = t.view(Read)
         i2 = t2.view(Read)
+
       for n in l.sites(Dense):
         let k = float64(l.globalLinear(n, UnsetParity))
+
         assert f1[n] == Real[D]((k + 3.0)/3.0)
         assert f2[n] == Real[D]((k + 7.0)/3.0)
         assert f3[n] == Real[D]((k + 3.0)/(k + 7.0))
@@ -247,6 +257,7 @@ proc testPreciseDivision[P: static[int]]() {.untyped.} =
   var
     x = l.newField(Real[P])
     z = l.newField(Vector[Complex[P], 3])
+
   within Accelerator:
     var
       a = x.view(WriteDiscard)
@@ -254,8 +265,10 @@ proc testPreciseDivision[P: static[int]]() {.untyped.} =
 
     parallel for n in l.sites(Dense):
       let k = float64(l.globalLinear(n, UnsetParity) mod 64)
+
       a[n] = Real[P](k + 1.0)
       for i in 0..<3: b[n][i] = Complex[P](k + 1.0, float64(i) - k)
+
   within Accelerator:
     let
       third = x/3.0

@@ -41,10 +41,20 @@ import std/cpuinfo
 import std/envvars
 import std/monotimes
 
+const
+  Patience = 1 shl 15 ## Looks at a signal before going to sleep
+  CrowdedPatience = 1 shl 6 ## The same with more threads than processors
+  Courtesy = 16 ## Looks at a signal before others may use the processor
+  Absence = 1000 ## Nanoseconds that only another thread's turn takes
+  Company = 2 ## Such turns before moving to another processor
+
 type
   Progress* = proc() {.nimcall.}
+    ## Called now and then while a loop runs or waits for threads
   RangeBody* = proc(env: pointer; first, past: int) {.cdecl.}
+    ## The body of a loop, for the indices first..<past and what it needs
 
+type
   Signal = object
     ## A number that threads wait to see changed. It has cache lines of its
     ## own.
@@ -66,15 +76,10 @@ type
     ## Where threads stay: anywhere, next to each other, or far apart
     Free, Close, Spread
 
+type
   Processors = object
+    ## A set of processors, as the system's affinity calls take it
     bits: array[16, uint64]
-
-const
-  Patience = 1 shl 15 ## Looks at a signal before going to sleep
-  CrowdedPatience = 1 shl 6 ## The same with more threads than processors
-  Courtesy = 16 ## Looks at a signal before others may use the processor
-  Absence = 1000 ## Nanoseconds that only another thread's turn takes
-  Company = 2 ## Such turns before moving to another processor
 
 {.passC: "-pthread".}
 {.passL: "-pthread".}
@@ -85,6 +90,7 @@ proc createThread(
   body: proc(argument: pointer): nil pointer {.cdecl.};
   argument: pointer
 ): cint {.importc: "pthread_create".}
+
 proc detachThread(thread: culong): cint {.importc: "pthread_detach".}
 
 proc sysconf(name: cint): clong {.importc: "sysconf".}
@@ -109,6 +115,7 @@ when defined(linux):
 
   proc sleep(value: ptr uint32; old: uint32) =
     discard futex(futexNumber, value, 128, old, nil)
+
   proc wake(value: ptr uint32) =
     discard futex(futexNumber, value, 129, uint32(high(int32)), nil)
 else:
@@ -143,10 +150,17 @@ proc await(s: ptr Signal; old: uint32; patience: int) =
 # Places
 
 when defined(linux):
-  proc allowed(thread: cint; bytes: csize_t; p: ptr Processors): cint {.
-    importc: "sched_getaffinity".}
-  proc allow(thread: cint; bytes: csize_t; p: ptr Processors): cint {.
-    importc: "sched_setaffinity".}
+  proc allowed(
+    thread: cint;
+    bytes: csize_t;
+    p: ptr Processors
+  ): cint {.importc: "sched_getaffinity".}
+
+  proc allow(
+    thread: cint;
+    bytes: csize_t;
+    p: ptr Processors
+  ): cint {.importc: "sched_setaffinity".}
 
   proc bindThread(t: ptr Team; worker: int) =
     ## Keep this thread on one of the processors that it may use now.
@@ -178,7 +192,11 @@ proc binding(): Binding =
 # The team
 
 proc workRange(
-  body: RangeBody; env: pointer; first, past: int; progress: nil Progress
+  body: RangeBody;
+  env: pointer;
+  first: int,
+  past: int;
+  progress: nil Progress
 ) =
   if progress == nil: body(env, first, past)
   else:
@@ -201,8 +219,8 @@ proc serve(team: pointer): nil pointer {.cdecl.} =
   let
     t = cast[ptr Team](team)
     worker = atomicFetchAdd(t.joined, 1) + 1
-  bindThread(t, worker)
   var loops = 0'u32
+  bindThread(t, worker)
   while true:
     await(addr t.begun, loops, t.patience)
     inc loops
@@ -248,22 +266,27 @@ proc shareProcessors*(ranks: int) =
   team.ranks = ranks
 
 proc hostThreads*(): int =
+  ## Threads that run this rank's host loops. The first call starts them.
   if team.size == 0: open(team)
   team.size
 
 proc shareRange*(
-  count: int; env: pointer; body: RangeBody; least = 1;
+  count: int;
+  env: pointer;
+  body: RangeBody;
+  least = 1;
   progress: nil Progress = nil
 ) =
   ## Divide 0..<count among the threads. A range shorter than `least` is not
   ## worth dividing.
-  if count <= 0: return
   let t = team
+  if count <= 0: return
   if count < least or count == 1 or hostThreads() == 1 or
       atomicExchange(t.busy, true):
     # A loop within another one's body stays on its thread.
     workRange(body, env, 0, count, progress)
     return
+
   t.body = body
   t.env = env
   t.count = count
@@ -271,6 +294,8 @@ proc shareRange*(
   atomicInc(t.begun.value)
   announce(addr t.begun)
   work(t, 0, progress)
+
+  # Wait for the other threads to finish their parts.
   var left = atomicLoad(t.working.value, moAcquire)
   while left != 0:
     if progress == nil: await(addr t.working, left, t.patience)

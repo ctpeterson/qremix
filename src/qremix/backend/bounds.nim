@@ -40,7 +40,11 @@ func componentIndex*(i, upper: int): int {.inline.} =
 
 proc shadowAccess*(
   flags: pointer;
-  offset, bytes, leaf, lanes, lane: int;
+  offset: int,
+  bytes: int,
+  leaf: int,
+  lanes: int,
+  lane: int;
   writing: bool
 ) =
   ## Record that bytes of a site are written, or check that they have been.

@@ -44,6 +44,7 @@ template axialStencil(grid: untyped): untyped {.untyped.} =
       for sign in [-1, 1]:
         longHop[mu, sign]: axial(mu, 3*sign)
 
+# After axialStencil, whose result type this names
 type AxialStencil* = typeof(axialStencil(default(Lattice[RemixLanes])))
 
 proc newAxialStencil*(grid: Lattice[RemixLanes]): AxialStencil =

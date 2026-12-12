@@ -41,6 +41,9 @@ import qremix/layout/geometry
 
 export sitemoves
 
+# Bytes of the smallest device mailbox
+const SmallestMailbox = 1 shl 16
+
 type
   Slots* = object
     ## Sites of a lattice, as the slots of their storage
@@ -53,7 +56,9 @@ type
     count, first: seq[int]
     total: int
 
+type
   Packets* = ref object
+    ## Which sites each rank sends to each other one, and where they go
     id: int
     sending, receiving: Share
     theirFirst: seq[int] ## Where this rank's sites are in each rank's packet
@@ -66,6 +71,7 @@ type
     source, target: Slots ## The sites which stay on this rank
     whole*: bool ## Whether all sites of this rank's target change
 
+type
   Notice = object
     ## What one rank of a node is about to send
     length: int
@@ -92,6 +98,8 @@ type
     busy: bool
 
   PendingFetch* = ref object
+    ## A fetch that overlaps with computation. Its data can be read once it is
+    ## ready.
     packets: Packets
     exchange: Exchange
     data*: Buffer
@@ -103,19 +111,21 @@ type
 var mailboxes {.threadvar.}: seq[Mailbox]
 var transfers {.threadvar.}: seq[PendingFetch]
 
-const SmallestMailbox = 1 shl 16
-
 proc product*(a, b: int): int =
+  ## The product of two sizes. The job ends if it overflows.
   if b > 0 and a > high(int) div b: endJob("halo size overflow")
   a*b
 
 # Tables of slots
 
 proc newSlots*(l: Lattice[RemixLanes]): Slots =
+  ## An empty table of sites of a lattice. The job ends if a rank has more
+  ## than int32 can number.
   if l.localSites > int(high(int32)): endJob("too many sites on one rank")
   Slots(lattice: l, dense: @[], tables: [nil, nil])
 
 proc add*(s: var Slots; slot: int) =
+  ## Append one of this rank's sites. The job ends for any other number.
   if slot < 0 or slot >= s.lattice.localSites:
     endJob("invalid site of a transfer")
   s.dense.add int32(slot)
@@ -139,14 +149,14 @@ proc arrange(source, target: var Slots) =
   ## Put pairs of sites in the order of the second ones' packed slots. Whole
   ## words can then be copied at once.
   let l = target.lattice
-  var pair = newSeq[int32](l.localSites) # One more than where the pair is
+  var
+    pair = newSeq[int32](l.localSites) # One more than where the pair is
+    sources: seq[int32] = @[]
+    targets: seq[int32] = @[]
   for i in 0..<target.len:
     let slot = l.packedSlot(target[i])
     if pair[slot] != 0: return # Not an order, and an error
     pair[slot] = int32(i + 1)
-  var
-    sources: seq[int32] = @[]
-    targets: seq[int32] = @[]
   for i in pair:
     if i != 0:
       sources.add source.dense[i - 1]
@@ -233,24 +243,31 @@ func idle*(p: Packets): bool =
   ## Whether neither this rank nor its node takes part
   not p.withinNode and p.sending.total == 0 and p.receiving.total == 0
 
-func identity*(p: Packets): uint64 = agreed(p.id)
+func identity*(p: Packets): uint64 =
+  ## The plan's number, the same on every rank, for agree
+  agreed(p.id)
 
 proc newRoute*(
-  local, remote: Lattice[RemixLanes];
+  local: Lattice[RemixLanes],
+  remote: Lattice[RemixLanes];
   sites: seq[int32];
-  owners, places: seq[int32];
+  owners: seq[int32],
+  places: seq[int32];
   scatter: bool
 ): SiteRoute =
   ## Collectively plan to copy sites of a remote lattice to local ones, or
   ## the other way around for a scatter. A remote site is a slot on the rank
   ## that owns it. If no local sites are given, they are all in order.
-  let j = activeJob()
+  let
+    j = activeJob()
+    targets = (if scatter: remote else: local).localSites
   var
     wanted = newSeq[seq[int32]](j.size)
     here = newSeq[seq[int32]](j.size)
     source = newSlots(remote)
     target = newSlots(local)
     incoming = newSlots(local)
+    seen = newSeq[bool](targets)
   for i in 0..<owners.len:
     let
       owner = int(owners[i])
@@ -274,15 +291,11 @@ proc newRoute*(
     swap(result.source, result.target)
 
   # Two sites that write the same one can be on different ranks.
-  let
-    targets = (if scatter: remote else: local).localSites
-    kept = result.target.len
-  var seen = newSeq[bool](targets)
+  let kept = result.target.len
   for i in 0..<kept + packets.incoming.len:
     let site =
       if i < kept: result.target[i] else: packets.incoming[i - kept]
-    if seen[site]:
-      endJob("two coordinate transfers write the same destination")
+    if seen[site]: endJob("two coordinate transfers write the same destination")
     seen[site] = true
   result.whole = kept + packets.receiving.total == targets
   finish(packets)
@@ -295,22 +308,24 @@ proc newLocalRoute*(source, target: Slots): SiteRoute =
 
 proc reserve(m: Mailbox; j: Job; bytes: int) =
   ## Collectively make all mailboxes of the node this large.
+  type Name = object
+    memory: MemoryName
+    valid: bool
+  var
+    name = default(Name)
+    reached = 0
   if m.bytes >= bytes: return
   for i in 0..<m.peers.len:
     if m.peers[i] != nil: releaseMemory(m.peers[i])
   barrier(j.node)
 
-  type Name = object
-    memory: MemoryName
-    valid: bool
-  var name = default(Name)
+  # A new mailbox, named for the other ranks
   m.memory = Scratch()
   m.bytes = max(bytes, SmallestMailbox)
   m.memory = newScratch(m.bytes, true)
   name.valid = exportMemory(m.memory.data, name.memory)
 
   let names = gathered(j.node, name)
-  var reached = 0
   m.peers = newSeq[Address](j.nodeSize)
   for i in 0..<j.nodeSize:
     if i != j.nodeRank and names[i].valid:
@@ -329,15 +344,15 @@ proc viaPeer(e: Exchange; j: Job; rank: int): bool =
 proc prepare(e: var Exchange; j: Job; length: int) =
   ## Collectively find space for the packets of this node's ranks. Some may
   ## be on the host and others on their devices.
+  var
+    longest = 0
+    devices = 0
   while e.slot < mailboxes.len and mailboxes[e.slot].busy: inc e.slot
   if e.slot == mailboxes.len:
     mailboxes.add Mailbox(memory: Scratch(), peers: @[])
   let mailbox = mailboxes[e.slot]
   mailbox.busy = true
   e.notices = gathered(j.node, Notice(length: length, onDevice: e.onDevice))
-  var
-    longest = 0
-    devices = 0
   for i in 0..<j.nodeSize:
     longest = max(longest, e.notices[i].length)
     if e.notices[i].onDevice: inc devices
@@ -368,6 +383,11 @@ proc start(
     width = shape.bytes
     length = product(p.sending.total, width)
     expected = product(p.receiving.total, width)
+    staged = onDevice and not j.gpuAware
+  var
+    sends = false
+    receives = false
+    boxed = false
   result = Exchange(
     shape: shape, onDevice: onDevice, notices: @[], packet: nil,
     ours: Scratch(), inbox: Scratch(), hostPacket: Scratch(),
@@ -386,11 +406,6 @@ proc start(
     # Messages do not wait for kernels that use the memory they go to.
     finish(mainStream())
 
-  let staged = onDevice and not j.gpuAware
-  var
-    sends = false
-    receives = false
-    boxed = false
   for r in 0..<j.size:
     if not viaNode(j, r):
       sends = sends or p.sending.count[r] > 0
@@ -479,8 +494,9 @@ proc unpackAll(p: Packets; e: Exchange; target: SitePlaces) =
       start = p.receiving.first[r]*width
     if n == 0 or viaNode(j, r): continue
     if e.hostInbox.data != nil:
-      startCopy(after(e.inbox.data, start), after(e.hostInbox.data, start),
-                n, e.stream)
+      startCopy(
+        after(e.inbox.data, start), after(e.hostInbox.data, start), n, e.stream
+      )
     unpack(p, e, after(e.inbox.data, start), r, target)
     j.received[GlobalMpi] += n
 
@@ -498,7 +514,8 @@ proc finish(p: Packets; e: var Exchange; target: SitePlaces) =
 
 proc apply*(
   t: SiteRoute;
-  source, target: SitePlaces;
+  source: SitePlaces,
+  target: SitePlaces;
   shape: SiteShape;
   onDevice: bool
 ) =
@@ -536,16 +553,17 @@ proc fetch*(
   p: Packets;
   source: SitePlaces;
   shape: SiteShape;
-  packed, onDevice: bool
+  packed: bool,
+  onDevice: bool
 ): Buffer =
   ## Collectively receive sites into a new buffer.
+  let
+    lanes = if packed: RemixLanes else: 1
+    words = (p.receiving.total + lanes - 1) div lanes
   agree(
     activeJob(), Exchanging, identity(p), agreed(shape.bytes),
     agreed(shape.leaf)
   )
-  let
-    lanes = if packed: RemixLanes else: 1
-    words = (p.receiving.total + lanes - 1) div lanes
   result = newBuffer(product(words*lanes, shape.bytes))
   let sites = places(open(result, onDevice, Overwriting), packed)
   if not idle(p):
@@ -557,22 +575,31 @@ proc startFetch*(
   p: Packets;
   source: SitePlaces;
   shape: SiteShape;
-  packed, onDevice: bool
+  packed: bool,
+  onDevice: bool
 ): PendingFetch =
-  agree(activeJob(), StartingExchange, identity(p), agreed(shape.bytes),
-        agreed(shape.leaf))
+  ## Collectively start to receive sites into a new buffer. Computation can
+  ## go on meanwhile; finishFetch ends the exchange.
   let
     lanes = if packed: RemixLanes else: 1
     words = (p.receiving.total + lanes - 1) div lanes
     data = newBuffer(product(words*lanes, shape.bytes))
-  result = PendingFetch(packets: p, data: data, onDevice: onDevice,
+  agree(
+    activeJob(), StartingExchange, identity(p), agreed(shape.bytes),
+    agreed(shape.leaf)
+  )
+  result = PendingFetch(
+    packets: p, data: data, onDevice: onDevice,
     target: places(open(data, onDevice, Overwriting), packed),
-    work: Work(), unpacked: idle(p))
+    work: Work(), unpacked: idle(p)
+  )
   if not result.unpacked:
     result.exchange = start(p, source, shape, onDevice, true)
     transfers.add result
 
-proc progressing*(): bool = transfers.len > 0
+proc progressing*(): bool =
+  ## Whether this thread has fetches whose messages are still on their way
+  transfers.len > 0
 
 proc receiveHalo(t: PendingFetch) =
   unpackAll(t.packets, t.exchange, t.target)
@@ -595,8 +622,13 @@ proc waitWithProgress*(work: Work) =
   wait(work)
 
 proc computeWithProgress*(
-  count: int; env: pointer; body: RangeBody; least = 1
+  count: int;
+  env: pointer;
+  body: RangeBody;
+  least = 1
 ) =
+  ## Divide 0..<count among the threads as shareRange does, and progress
+  ## pending fetches while they work.
   if progressing(): shareRange(count, env, body, least, progressTransfers)
   else: shareRange(count, env, body, least)
 
@@ -612,10 +644,13 @@ proc makeReady*(t: PendingFetch) =
   t.ready = true
 
 proc available*(t: PendingFetch): bool =
+  ## Whether the fetched data can be read, without waiting for them.
   if t.unpacked and finished(t.work): makeReady(t)
   t.ready
 
 proc finishFetch*(t: PendingFetch) =
+  ## Collectively end the exchange: wait for its data, and release its
+  ## mailbox.
   if t.retired: return
   agree(activeJob(), ClosingExchange, identity(t.packets))
   makeReady(t)

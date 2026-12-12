@@ -36,18 +36,31 @@ import std/posix/posix
 const EndsEarly* = -1
   ## The problem of reading past the end of a file
 
+const Piece = 1 shl 22
+  ## Bytes that one call of pread or pwrite moves at most
+
+type MoveJob = object
+  ## What the threads share while they move pieces of a file
+  file: cint
+  data: uint
+  count, offset: int
+  writing: bool
+  problem: int
+
 proc pread(
   file: cint;
   data: pointer;
   count: csize_t;
   offset: Off
 ): int {.importc: "pread".}
+
 proc pwrite(
   file: cint;
   data: pointer;
   count: csize_t;
   offset: Off
 ): int {.importc: "pwrite".}
+
 proc mkstemp(name: cstring): cint {.importc: "mkstemp".}
 proc fchmod(file: cint; mode: Mode): cint {.importc: "fchmod".}
 proc umask(mode: Mode): Mode {.importc: "umask".}
@@ -71,6 +84,7 @@ proc openFile*(path: string; writing, creating: bool): int =
 proc closeFile*(file: int): bool = close(cint(file)) == 0
 
 proc fileSize*(file: int): int =
+  ## Bytes in a file, or zero when the system cannot tell.
   var info = default(Stat)
   if fstat(cint(file), info) == 0: int(info.st_size) else: 0
 
@@ -98,18 +112,9 @@ proc removeFile*(path: string) =
   var name = path
   discard unlink(name.toCString)
 
-type MoveJob = object
-  file: cint
-  data: uint
-  count, offset: int
-  writing: bool
-  problem: int
-
-const Piece = 1 shl 22
-
 proc movePieces(job: ptr MoveJob; first, past: int) {.cdecl.} =
-  var at = first*Piece
   let stop = min(job.count, past*Piece)
+  var at = first*Piece
   while at < stop:
     let
       p = cast[pointer](job.data + uint(at))
@@ -128,17 +133,18 @@ proc movePieces(job: ptr MoveJob; first, past: int) {.cdecl.} =
 proc moveBytes*(
   file: int;
   data: pointer;
-  count, offset: int;
+  count: int,
+  offset: int;
   writing: bool;
   shared = true
 ): int =
   ## Copy bytes between memory and a file, and return the problem. The
   ## threads share the work, unless one of them asks for it.
+  let pieces = (count + Piece - 1) div Piece
   var job = MoveJob(
     file: cint(file), data: cast[uint](data), count: count, offset: offset,
     writing: writing, problem: 0
   )
-  let pieces = (count + Piece - 1) div Piece
   if shared: shareRange(pieces, addr job, cast[RangeBody](movePieces))
   elif pieces > 0: movePieces(addr job, 0, pieces)
   job.problem

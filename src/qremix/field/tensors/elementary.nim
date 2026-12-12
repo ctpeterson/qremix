@@ -54,6 +54,8 @@ template binaryWord(fn, x, y: untyped) {.untyped.} =
 func reciprocal(x: float64): float64 = 1.0/x
 func reciprocalSqrt(x: float64): float64 = 1.0/deviceSqrt(x)
 
+# Lane by lane, each evaluated in double precision and rounded back to its own.
+
 func abs*[T: SomeFloat|Half|Real; L: static[int]](
   x: Word[T, L]
 ): Word[T, L] {.untyped.} =
@@ -254,7 +256,10 @@ func sqrt*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
   else: Complex[P](abs(y)/(2.0*t), deviceCopySign(t, y))
 
 func scaledQuotient(
-  a, b, c, d: float64;
+  a: float64,
+  b: float64,
+  c: float64,
+  d: float64;
   norm: float64;
   exponent: int32
 ): float64 =
@@ -264,18 +269,16 @@ func scaledQuotient(
     p = a != 0.0 and b != 0.0
     q = c != 0.0 and d != 0.0
 
-  if not p and not q: return (a*b+c*d)/norm
+  if not p and not q: return (a*b + c*d)/norm
   let
     ea = if p: deviceIlogb(a) else: 0'i32
     eb = if p: deviceIlogb(b) else: 0'i32
     ec = if q: deviceIlogb(c) else: 0'i32
     ed = if q: deviceIlogb(d) else: 0'i32
     e = if not p: ec+ed elif not q: ea+eb else: max(ea+eb, ec+ed)
-    x = if p:
-      deviceScalbn(deviceScalbn(a, -ea)*deviceScalbn(b, -eb), ea+eb-e)
+    x = if p: deviceScalbn(deviceScalbn(a, -ea)*deviceScalbn(b, -eb), ea+eb-e)
     else: a*b
-    y = if q:
-      deviceScalbn(deviceScalbn(c, -ec)*deviceScalbn(d, -ed), ec+ed-e)
+    y = if q: deviceScalbn(deviceScalbn(c, -ec)*deviceScalbn(d, -ed), ec+ed-e)
     else: c*d
 
   deviceScalbn((x+y)/norm, e-exponent)
@@ -298,12 +301,12 @@ func `/`*[P: static[int]](a, b: Complex[P]): Complex[P] {.untyped.} =
     let
       x = deviceCopySign(float64(abs(ar) == Inf), ar)
       y = deviceCopySign(float64(abs(ai) == Inf), ai)
-    return Complex[P](Inf*(x*br+y*bi), Inf*(y*br-x*bi))
+    return Complex[P](Inf*(x*br + y*bi), Inf*(y*br - x*bi))
   if nb == Inf and na < Inf:
     let
       x = deviceCopySign(float64(abs(br) == Inf), br)
       y = deviceCopySign(float64(abs(bi) == Inf), bi)
-    return Complex[P](0.0*(ar*x+ai*y), 0.0*(ai*x-ar*y))
+    return Complex[P](0.0*(ar*x + ai*y), 0.0*(ai*x - ar*y))
 
   if not (na < Inf and nb < Inf): return Complex[P](NaN, NaN)
   let
@@ -323,6 +326,8 @@ func `/`*[P: static[int]](a: float64; b: Complex[P]): Complex[P] {.untyped.} =
 
 func inv*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
   Complex[P](1.0)/z
+
+# Packed complex numbers, one lane at a time
 
 func sqrt*[P, L: static[int]](
   z: PackedComplex[P, L]
@@ -376,4 +381,6 @@ template redot*[T: SomeNumber|Real|Complex|Word|PackedComplex|Vector|Matrix](
 
 template norm2*[T: SomeNumber|Real|Word|PackedComplex|Vector|Matrix](
   x: T
-): untyped {.untyped.} = redot(x, x)
+): untyped {.untyped.} =
+  ## The sum of the squared moduli of the components, lane by lane
+  redot(x, x)

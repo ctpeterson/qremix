@@ -34,13 +34,25 @@ SOFTWARE.
 
 import qremix/backend/devicemath
 
+const
+  Mask24 = 0xffffff'u32
+  Tau = 6.283185307179586476925286766559
+
 type
   RngMilcKind* = enum rmkV6, rmkFuel
+
+type
   RngMilcV*[K: static[RngMilcKind]] = object
+    ## MILC v6, or FUEL's variant, which keeps a spare Gaussian variate
     feedback: array[7, uint32]
     congruential, multiplier: uint32
     cached: bool
     spare: float64
+  RngMilcV7* = object
+    ## MILC v7, whose congruential state has 64 bits
+    feedback: array[7, uint32]
+    congruential: uint64
+    multiplier: uint32
 
 type
   RngMilcV6* = RngMilcV[rmkV6]
@@ -51,21 +63,9 @@ when defined(FUELCompat):
 else:
   type RngMilc6* = RngMilcV6
 
-type
-  MilcRng* = RngMilc6
-  RngMilcV7* = object
-    feedback: array[7, uint32]
-    congruential: uint64
-    multiplier: uint32
+type MilcRng* = RngMilc6
 
-const
-  Mask24 = 0xffffff'u32
-  Tau = 6.283185307179586476925286766559
-
-func seedRegister(
-  feedback: var array[7, uint32];
-  seed, index: uint32
-): uint32 =
+func seedRegister(feedback: var array[7, uint32]; seed, index: uint32): uint32 =
   let a = 69607'u32 + 8'u32*index
   var s = seed
   for i in 0..<7:
@@ -78,6 +78,7 @@ func seedIndep*[K: static[RngMilcKind]; I, J: SomeInteger](
   seed: I;
   index: J
 ) {.untyped.} =
+  ## Seed the generator of `index` from `seed`, as MILC does.
   let sub = uint32(index)
   r.congruential = seedRegister(r.feedback, uint32(seed), sub)
   r.multiplier = 100005'u32 + 8'u32*sub
@@ -102,6 +103,7 @@ func stepRegister(feedback: var array[7, uint32]): uint32 =
   feedback[0] = result
 
 func next*[K: static[RngMilcKind]](r: var RngMilcV[K]): uint {.untyped.} =
+  ## The register's output xor the top 24 bits of the congruential state
   let t = stepRegister(r.feedback)
   r.congruential = r.congruential*r.multiplier + 12345'u32
   uint(t xor (r.congruential shr 8))
@@ -116,11 +118,15 @@ func skip*[K: static[RngMilcKind]](
   for i in 0..<count: discard r.next()
 
 func uniform*[K: static[RngMilcKind]](r: var RngMilcV[K]): float32 {.untyped.} =
+  ## One draw as a real in [0, 1)
   float32(r.next())*(1'f32/16777216'f32)
 
 func gaussian*[K: static[RngMilcKind]](
   r: var RngMilcV[K]
 ): float32 {.untyped.} =
+  ## A standard normal variate. v6 takes the Box-Muller transform of two
+  ## draws. FUEL uses Marsaglia's polar method, and keeps the other variate of
+  ## the pair for the next call.
   when K == rmkV6:
     let
       u = float64(r.uniform())
@@ -156,6 +162,7 @@ func seedIndep*[I, J: SomeInteger](
 func high*(r: typedesc[RngMilcV7]): uint = uint(Mask24)
 
 func next*(r: var RngMilcV7): uint =
+  ## The register's output xor the top 24 bits of the congruential state
   let t = stepRegister(r.feedback)
   r.congruential = r.congruential*uint64(r.multiplier) + 12345'u64
   uint(t xor uint32(r.congruential shr 40))
@@ -164,10 +171,12 @@ func integer*(r: var RngMilcV7): int = int(r.next())
 func uniform*(r: var RngMilcV7): float64 = float64(r.next())/16777216.0
 
 func gaussian*(r: var RngMilcV7): float64 =
+  ## A standard normal variate by Marsaglia's polar method, which uses one
+  ## variate of each pair
   while true:
     let
-      x = 2.0*r.uniform()-1.0
-      y = 2.0*r.uniform()-1.0
+      x = 2.0*r.uniform() - 1.0
+      y = 2.0*r.uniform() - 1.0
       radius = x*x + y*y
     if radius > 0.0 and radius < 1.0:
       return y*deviceSqrt(-2.0*deviceLog(radius)/radius)

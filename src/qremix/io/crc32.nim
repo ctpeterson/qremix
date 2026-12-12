@@ -28,13 +28,13 @@ SOFTWARE.
 ## IEEE CRC-32 in wire-byte order. A chunk computed with initial value zero
 ## can be combined by advancing its remainder to the end of the payload.
 
-type Crc32* = uint32
-
 const
   InitCrc32* = 0xffffffff'u32
   polynomial = 0xedb88320'u32
 
-type CrcTables = array[16, array[256, Crc32]]
+type
+  Crc32* = uint32
+  CrcTables = array[16, array[256, Crc32]]
 
 func crcTables(): CrcTables =
   ## The remainders of a byte which 0 to 15 zero bytes follow
@@ -50,9 +50,11 @@ func crcTables(): CrcTables =
       let r = result[j-1][i]
       result[j][i] = (r shr 8) xor result[0][int(r and 255)]
 
+# After crcTables, which computes it at compile time
 const tables = crcTables()
 
 func updateCrc32*(crc: Crc32; b: uint8): Crc32 =
+  ## Add a byte to a raw remainder.
   (crc shr 8) xor tables[0][(crc xor uint32(b)) and 255'u32]
 
 func updateCrc32*(crc: Crc32; c: char): Crc32 = updateCrc32(crc, uint8(ord(c)))
@@ -62,10 +64,11 @@ func updateCrc32*(crc: Crc32; bytes: openArray[uint8]): Crc32 =
   for b in bytes: result = updateCrc32(result, b)
 
 func updateCrc32*(crc: Crc32; data: pointer; count: int): Crc32 =
-  ## Sixteen bytes at a time
-  result = crc
+  ## Add the bytes at data to a raw remainder, sixteen at a time on a
+  ## little-endian machine.
   let bytes = cast[ptr UncheckedArray[uint8]](data)
   var i = 0
+  result = crc
   when not defined(bigEndian):
     while i + 16 <= count:
       var words = default(array[2, uint64])
@@ -82,13 +85,18 @@ func updateCrc32*(crc: Crc32; data: pointer; count: int): Crc32 =
     result = updateCrc32(result, bytes[i])
     inc i
 
-func finishCrc32*(crc: Crc32): Crc32 = not crc
+func finishCrc32*(crc: Crc32): Crc32 =
+  ## The checksum of a raw remainder that started from InitCrc32.
+  not crc
 
 func crc32Raw*(s: string; init: Crc32 = InitCrc32): Crc32 =
+  ## The raw remainder of a string, before finishCrc32.
   result = init
   for c in s: result = updateCrc32(result, c)
 
-func crc32*(s: string): Crc32 = finishCrc32(crc32Raw(s))
+func crc32*(s: string): Crc32 =
+  ## The CRC-32 of a string, the same as zlib's.
+  finishCrc32(crc32Raw(s))
 
 func mulRem(a, b: Crc32): Crc32 =
   var

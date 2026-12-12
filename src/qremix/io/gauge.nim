@@ -25,7 +25,7 @@ SOFTWARE.
 ]#
 
 ## Gauge fields as files see them: one matrix on every link, in the order of
-## the lattice's dimensions. A gauge field is one field of Lorentz vectors of
+## the lattice's dimensions. A gauge field is one field of vectors of
 ## matrices, or an array of matrix fields.
 
 import qremix/field/expressions
@@ -36,13 +36,16 @@ import qremix/io/regions
 import qremix/io/sharedfile
 import qremix/io/sitetypes
 
+const NotLinks* = "this format holds gauge fields as fields of Matrix " &
+                  "sites, one for each direction, or one field of " &
+                  "Vector[Matrix, d] sites"
+
 template holdsLinks[T](site: T): bool = false
 
-template holdsLinks[P, N: static[int]](site: Matrix[Complex[P], N]): bool =
-  true
+template holdsLinks[P, N: static[int]](site: Matrix[Complex[P], N]): bool = true
 
 template holdsLinks[P, N, K: static[int]](
-  site: Lorentz[Matrix[Complex[P], N], K]
+  site: Vector[Matrix[Complex[P], N], K]
 ): bool =
   true
 
@@ -77,9 +80,10 @@ proc link*[P, N: static[int]](
   copyField(result, u[mu])
 
 proc link*[P, N, K: static[int]](
-  u: openArray[Field[Lorentz[Matrix[Complex[P], N], K]]];
+  u: openArray[Field[Vector[Matrix[Complex[P], N], K]]];
   mu: int
 ): Field[Matrix[Complex[P], N]] {.untyped.} =
+  ## The links in one direction, copied out of the vectors.
   let l = u[0].lattice
   result = l.newField(Matrix[Complex[P], N])
   within Accelerator:
@@ -99,10 +103,11 @@ proc setLink*[P, N: static[int]](
   copyField(u[mu], x)
 
 proc setLink*[P, N, K: static[int]](
-  u: var openArray[Field[Lorentz[Matrix[Complex[P], N], K]]];
+  u: var openArray[Field[Vector[Matrix[Complex[P], N], K]]];
   mu: int;
   x: Field[Matrix[Complex[P], N]]
 ) {.untyped.} =
+  ## Replace the links in one direction inside the vectors.
   let
     l = u[0].lattice
     started = u[0].storageReady
@@ -111,7 +116,7 @@ proc setLink*[P, N, K: static[int]](
     var target = fusionWrite(executionContext, u[0], started)
 
     parallel for n in l.sites(Dense):
-      var site = default(Lorentz[Matrix[Complex[P], N], K])
+      var site = default(Vector[Matrix[Complex[P], N], K])
       if started: site = target[n].value
       site[mu] = source[n]
       target[n] = site
@@ -131,13 +136,14 @@ proc traceSum[T](u: Field[T]): float64 {.untyped.} =
     let x = u.view(Read)
     var y = traces.view(WriteDiscard)
 
-    parallel for n in l.sites(Dense):
-      y[n] = Real[D](widen(trace(x[n])).re)
+    parallel for n in l.sites(Dense): y[n] = Real[D](widen(trace(x[n])).re)
   sum(traces).toDouble
 
 proc planeSum[T](
-  u, v: Field[T];
-  mu, nu: int;
+  u: Field[T],
+  v: Field[T];
+  mu: int,
+  nu: int;
   ahead: StencilGeometry
 ): float64 {.untyped.} =
   let l = u.lattice
@@ -183,9 +189,7 @@ proc plaquette*[T](u: openArray[Field[T]]): float64 {.untyped.} =
       scale += colors(x)*l.globalSites
   result = result/float64(scale)
 
-func restoreRow[P, N: static[int]](
-  u: var Matrix[Complex[P], N]
-) {.untyped.} =
+func restoreRow[P, N: static[int]](u: var Matrix[Complex[P], N]) {.untyped.} =
   when N == 2:
     u[1, 0] = -conj(u[0, 1])
     u[1, 1] = conj(u[0, 0])
@@ -197,7 +201,7 @@ func restoreRow[P, N: static[int]](
       u[2, j] = conj(u[0, k]*u[1, m] - u[0, m]*u[1, k])
 
 func restoreRow[P, N, K: static[int]](
-  u: var Lorentz[Matrix[Complex[P], N], K]
+  u: var Vector[Matrix[Complex[P], N], K]
 ) {.untyped.} =
   for mu in 0..<K: restoreRow(u.data[mu])
 

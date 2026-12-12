@@ -37,6 +37,10 @@ const
   Planes = planarStencil(Dims)
   Cube = hypercubicStencil(Dims)
 
+# A stencil kept as part of an object
+type Keeper = object
+  near: Stencil[Near]
+
 func step(mu, distance: int): array[Dims, int] =
   result = default(array[Dims, int])
   result[mu] = distance
@@ -49,18 +53,20 @@ func own(dims, distance: int): StencilPattern =
       if mu > 0:
         far[mu]: step(mu, distance)
 
+# After own, which this calls
 const Own = own(Dims, 2)
 
-# A function's result, an argument and part of an object
+# A stencil as a function's result and as an argument
 proc newNear(l: Lattice[RemixLanes]): Stencil[Near] = l.newStencil(Near)
 
-type Keeper = object
-  near: Stencil[Near]
-
 proc difference(
-  y: var Field[Real[D]]; x: Field[Real[D]]; s: Stencil[Near]; mu: int
+  y: var Field[Real[D]];
+  x: Field[Real[D]];
+  s: Stencil[Near];
+  mu: int
 ) =
   let l = x.lattice
+
   sequester Halo(s):
     x.exchange()
     within Accelerator:
@@ -81,13 +87,18 @@ proc number(l: Lattice[RemixLanes]; x: Coordinates; delta: seq[int]): float64 =
     result = result*float64(dims[d]) + float64(at)
 
 template check(
-  l: Lattice[RemixLanes]; x: Field[Real[D]]; pattern, h: untyped;
-  wanted: openArray[int]; entry: untyped
+  l: Lattice[RemixLanes];
+  x: Field[Real[D]];
+  pattern: untyped,
+  h: untyped;
+  wanted: openArray[int];
+  entry: untyped
 ) {.untyped.} =
   ## A named entry must read the site at the wanted displacement.
   block:
     let s = l.newStencil(pattern)
     var y = l.newField(Real[D])
+
     sequester Halo(s):
       x.exchange()
       within Accelerator:
@@ -99,8 +110,10 @@ template check(
         parallel for n in l.sites(Packed): q[n] = p[n -> entry]
     within Host:
       let seen = y.view(Read)
+
       for n in l.sites(Dense):
         let at = l.globalCoords(n, UnsetParity)
+
         require(seen[n].toDouble == number(l, at, @wanted),
                 "a pattern's entry read the wrong site")
 
@@ -112,6 +125,7 @@ proc main() =
   var
     x = l.newField(Real[D])
     y = l.newField(Real[D])
+
   within Accelerator:
     var p = x.view(WriteDiscard)
 
@@ -132,6 +146,7 @@ proc main() =
   check(l, x, hypercubicStencil(Dims, 2), h, [-2, 1, 2], h.offset[-2, 1, 2])
 
   let keeper = Keeper(near: newNear(l))
+
   for mu in 0..<Dims:
     difference(y, x, keeper.near, mu)
     require(abs(sum(y).toDouble) == 0.0, "a difference must sum to zero")
@@ -147,6 +162,7 @@ proc main() =
   var
     a = half.newField(Real[D])
     b = half.newField(Real[D])
+
   pickCheckerboard(Odd, a, x)
   b.setParity(Even)
   sequester Halo(fromOdd):
@@ -160,8 +176,10 @@ proc main() =
       parallel for n in half.sites(Packed): q[n] = p[n -> h.forward[1]]
   within Host:
     let q = b.view(Read)
+
     for n in half.sites(Dense):
       let at = half.globalCoords(n, Even)
+
       require(q[n].toDouble == number(l, at, @[0, 1, 0]),
               "a pattern read the wrong site of a checkerboard")
 

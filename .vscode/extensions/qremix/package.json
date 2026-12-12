@@ -1,8 +1,8 @@
 {
   "name": "qremix",
   "displayName": "QrEmiX",
-  "description": "Highlights QrEmiX idioms such as within, parallel and sequester as keywords of Nim.",
-  "version": "0.2.0",
+  "description": "Highlights QrEmiX idioms such as within, parallel, sequester, smooth, fork and stash as keywords of Nim, and the tangent and cotangent of smooth procedures.",
+  "version": "0.4.0",
   "publisher": "qremix",
   "license": "MIT",
   "engines": { "vscode": "^1.89.0" },
@@ -21,6 +21,10 @@
           {
             "scope": "keyword.control.qremix",
             "settings": { "foreground": "#4EC9B0" }
+          },
+          {
+            "scope": "variable.language.qremix",
+            "settings": { "foreground": "#9CDCFE", "fontStyle": "italic" }
           }
         ]
       }

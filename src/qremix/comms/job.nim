@@ -51,12 +51,14 @@ type
     OpeningFile, MovingBytes, MovingSites, ClosingFile, Finishing,
     StartingExchange, ClosingExchange
 
+type
   SharedWindow = object
     handle: Window
     base: nil pointer
     bytes: int
 
   Job* = ref object
+    ## The ranks of the job, their communicators and their shared options
     everyone*, node*: Comm
     rank*, size*, nodeRank*, nodeSize*: int
     members*: seq[int] ## The ranks on this node
@@ -83,12 +85,7 @@ proc symbol(
   name: cstring
 ): nil pointer {.importc: "dlsym".}
 
-proc agree*(
-  j: Job;
-  operation: Operation;
-  a, b, c: uint64 = 0;
-  always = false
-) =
+proc agree*(j: Job; operation: Operation; a, b, c: uint64 = 0; always = false) =
   ## Check that all ranks enter the same operation with the same arguments.
   ## REMIX_CHECK_COLLECTIVES checks those that need not always be.
   if j.size == 1 or not (always or j.checking): return
@@ -100,6 +97,8 @@ proc agree*(
 func agreed*(x: int): uint64 = cast[uint64](x)
 
 proc finishJob*() =
+  ## Collectively free the job's shared memory and communicators, and finalize
+  ## MPI if the job started it. Nothing happens if the job is not open.
   let j = thisJob
   if not j.open: return
   if not ended():
@@ -141,17 +140,17 @@ proc checkSize(size: int) =
 proc gpuAware(): bool =
   ## Whether device buffers can be handed to MPI
   let option = getEnv("REMIX_GPU_AWARE_MPI", "auto")
+  var
+    supported = -1
+    name =
+      if remixBackend == "cuda": "MPIX_Query_cuda_support"
+      else: "MPIX_Query_rocm_support"
   if option == "0" or remixBackend == "cpu": return false
   if option != "1" and option != "auto":
     endJob("REMIX_GPU_AWARE_MPI requires auto, 0 or 1")
 
   # Some MPI libraries have no capability query. An explicit choice is needed
   # before passing a device allocation to one of them.
-  var
-    supported = -1
-    name =
-      if remixBackend == "cuda": "MPIX_Query_cuda_support"
-      else: "MPIX_Query_rocm_support"
   let query = symbol(nil, name.toCString)
   if query != nil: supported = int(cast[proc(): cint {.cdecl.}](query)())
   if option == "1" and supported == 0:
@@ -164,6 +163,7 @@ proc open(j: Job) =
   j.open = true
   mainThread = true
 
+  # The communicators of the job and of this node
   j.everyone = duplicate(world)
   j.rank = rank(j.everyone)
   j.size = size(j.everyone)
@@ -177,6 +177,7 @@ proc open(j: Job) =
   for i in 0..<j.nodeSize: j.onNode[j.members[i]] = i
   shareProcessors(j.nodeSize)
 
+  # Options, which every rank must share
   let transport = getEnv("REMIX_LOCAL_TRANSPORT", "auto")
   if transport notin ["auto", "shared", "mpi"]:
     endJob("REMIX_LOCAL_TRANSPORT requires auto, shared or mpi")
@@ -196,8 +197,7 @@ proc activeJob*(): Job =
   result = thisJob
   if result.closed: endJob("communicator used after finalization")
   if not result.open: open(result)
-  elif not mainThread:
-    endJob("MPI operation outside its initializing thread")
+  elif not mainThread: endJob("MPI operation outside its initializing thread")
   elif ended(): endJob("communicator used after external MPI finalization")
 
 proc ownMemory*(j: Job; slot = 0): pointer =

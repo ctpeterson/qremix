@@ -37,8 +37,11 @@ const
   Batches = 7
 
 type Timer* = object
+  ## What bench keeps between calls. Warmup seconds of calls come first, then
+  ## Batches batches of reps calls each, or three for code that takes more
+  ## than half a second.
   name: string
-  reps*: int
+  reps*: int ## Calls in a batch: about Batch seconds of them, at least one
   calls, batch: int
   begun, start: float64
 
@@ -86,19 +89,31 @@ proc argument(i: int): string =
 
 proc numbers(text: string): seq[int] =
   ## The numbers of 16.16.16.32
+  var
+    number = 0
+    digits = 0
+    valid = true
   result = @[]
-  var number = 0
   for c in text & ".":
     if c == '.':
+      valid = valid and digits > 0
       result.add number
       number = 0
-    else: number = 10*number + ord(c) - ord('0')
+      digits = 0
+    else:
+      valid = valid and c in '0'..'9'
+      number = 10*number + ord(c) - ord('0')
+      inc digits
+  require(valid, "LATTICE and RANKS are numbers such as 16.16.16.32")
 
 proc lattice*(): Lattice[RemixLanes] =
+  ## The lattice of the first argument, on the grid of ranks of the second
   newLattice(numbers(argument(1)), mpi = numbers(argument(2)))
 
-proc path*(name: string): string = argument(3) & "/" & name
+proc path*(name: string): string =
   ## A file for the benchmarks to read or write
+  argument(3) & "/" & name
 
-proc configuration*(): string = path("links" & argument(1))
+proc configuration*(): string =
   ## Where the gauge field is, without the ending
+  path("links" & argument(1))

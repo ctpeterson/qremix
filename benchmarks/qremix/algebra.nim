@@ -50,12 +50,12 @@ proc main() =
     product = Complex[D](0)
     total = default(Su3)
 
-  gaussian(x, rng)
-  gaussian(y, rng)
-  gaussian(p, rng)
-  gaussian(q, rng)
-  gaussian(a, rng)
-  gaussian(b, rng)
+  rng.gaussian(x)
+  rng.gaussian(y)
+  rng.gaussian(p)
+  rng.gaussian(q)
+  rng.gaussian(a)
+  rng.gaussian(b)
 
   bench("real axpy"):
     within Accelerator: z = 0.75*x + y

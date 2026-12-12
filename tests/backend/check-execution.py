@@ -58,6 +58,10 @@ domains = {
     'lanes':'SIMD grid product',
     'mask':'halved dimension must be masked',
     'oddaxis':'odd periodic extent',
+    'family':'a map needs a coarser lattice of the same family',
+    'finer':'a lattice maps only to one whose sites are as large or larger',
+    'block':'a block has to divide the sites that each SIMD lane of a rank holds',
+    'blockTarget':'a block sum goes to a field on the lattice of the reduce',
     'mismatch':'field assignment requires the same lattice',
     'parity':'field assignment requires the same parity',
     'source':'neighbour source domain mismatch',
@@ -96,6 +100,24 @@ compile_failures = {
     'badHostGlobal':'host/global storage is unsupported',
     'badExternal':'external procedure needs a device implementation',
     'badRecursion':'recursive dependency is unsupported',
+    'badStash':'cannot pass kept to var/out',
+    'badCopy':'`:=` copies a field of the same type',
+    'badFork':'fork copies with `:=`',
+    'badDeclaration':'stash declares a new field with the values of another',
+    'badMappedWrite':'sites of a coarser lattice hold many of the loop',
+    'badTwoLattices':'a view is read or written at the sites of one lattice',
+    'badMappedMode':'a view read at `n -> lattice` has to be a Read view',
+    'badBlockLattice':'a reduction is a sum, min or max, or by the blocks',
+    'badBlockTuple':'a sum by block is of one value',
+    'badBlockSites':'name the lattice of `sites` with a variable',
+}
+# An if or a case on fields or masks, whose branches are computed at every site
+choice_failures = {
+    'badMaskCall':'branches of an if or a case on fields or masks assign',
+    'badMaskPart':'reads b[n] after assigning a part of it',
+    'badMaskElse':'that has a value needs an else',
+    'badMaskType':'give values of one type',
+    'badMaskLanes':'give values of one type',
 }
 with tempfile.TemporaryDirectory() as temp:
     binary=Path(temp)/'domaincontracts.exe'
@@ -119,4 +141,10 @@ with tempfile.TemporaryDirectory() as temp:
                            capture_output=True,text=True,timeout=120)
         if run.returncode==0 or diagnostic not in run.stdout+run.stderr:
             raise SystemExit(f'{mode} failed: exit={run.returncode}\n{run.stdout}{run.stderr}')
-print(f'{len(domains)+len(cases)} runtime and {len(compile_failures)} compiler contract checks passed ({args.backend})')
+    for mode,diagnostic in choice_failures.items():
+        run=subprocess.run(build(fixtures/'choicecontracts.nim',binary,f'-d:{mode}'),
+                           capture_output=True,text=True,timeout=120)
+        if run.returncode==0 or diagnostic not in run.stdout+run.stderr:
+            raise SystemExit(f'{mode} failed: exit={run.returncode}\n{run.stdout}{run.stderr}')
+compiled=len(compile_failures)+len(choice_failures)
+print(f'{len(domains)+len(cases)} runtime and {compiled} compiler contract checks passed ({args.backend})')

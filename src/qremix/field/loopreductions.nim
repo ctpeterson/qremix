@@ -45,9 +45,13 @@ type
     env, results: pointer
     words, tiles: int
   Slots[W] = array[Places, W]
+
+type
   ReduceSum = object
   ReduceMin = object
   ReduceMax = object
+
+type LaneCount[L: static[int]] = object
 
 # What a site returns becomes 64-bit numbers. On the host, a packed site has
 # those of every lane, even if it returns the same for all of them.
@@ -92,7 +96,10 @@ func wide[T: SomeInteger; L: static[int]](
   result = default(Word[int, L])
   for lane in 0..<L: result.data[lane] = int(x.data[lane])
 
-type LaneCount[L: static[int]] = object
+func wide[L: static[int]](x: Word[bool, L]): Word[int, L] {.untyped.} =
+  ## A mask counts the lanes where it is true.
+  result = default(Word[int, L])
+  for lane in 0..<L: result.data[lane] = ord(x.data[lane])
 
 func inLanes[T: SomeNumber; L: static[int]](
   x: T;
@@ -136,6 +143,7 @@ template contribution(x: untyped; lanes: static[int]): untyped {.untyped.} =
 
 func oneLane[T](x: T): T {.untyped.} = x
 func oneLane[T; L: static[int]](x: Word[T, L]): T {.untyped.} = x.data[0]
+
 func oneLane[P, L: static[int]](
   x: PackedComplex[P, L]
 ): Complex[P] {.untyped.} =
@@ -243,15 +251,10 @@ proc join[H; T; N: static[int]](
   for i in 0..<N:
     for j in 0..<N: join(how, a.data[i][j], b.data[i][j])
 
-proc join[H; T: tuple](
-  how: typedesc[H];
-  a: var T;
-  b: T
-) {.untyped, inline.} =
+proc join[H; T: tuple](how: typedesc[H]; a: var T; b: T) {.untyped, inline.} =
   for x, y in fields(a, b): join(how, x, y)
 
-template joinSite(how, a, x: untyped) {.untyped.} =
-  join(how, a[], x)
+template joinSite(how, a, x: untyped) {.untyped.} = join(how, a[], x)
 
 template joinShares(how, a, b: untyped) {.untyped.} = join(how, a[], b[])
 
@@ -264,13 +267,19 @@ func tilesOf(words, lanes: int): int =
 
 proc addSlots[H, W, S](
   how: typedesc[H];
-  lanes, span: int;
+  lanes: int,
+  span: int;
   slots: ptr W;
   sum: ptr S
 ) {.untyped.} =
   ## Join what is in the places of a tile.
-  let values = cast[ptr UncheckedArray[W]](slots)
+  const Number = sizeof(float64)
+  let
+    values = cast[ptr UncheckedArray[W]](slots)
+    count = sizeof(S) div Number
+    numbers = cast[pointer](slots)
   var half = span div 2
+
   while half > 0:
     for i in 0..<half:
       let value = values[half + i]
@@ -279,9 +288,6 @@ proc addSlots[H, W, S](
 
   # What a word has differs from what the loop returns only in the lanes of
   # every number.
-  const Number = sizeof(float64)
-  let count = sizeof(S) div Number
-  let numbers = cast[pointer](slots)
   start(how, sum[])
   for lane in 0..<lanes:
     var x = default(S)
@@ -298,11 +304,7 @@ func placesFor(lanes: int): int =
 
 proc captured(r: ptr TileRun): pointer = r.env
 
-proc openTile(
-  r: ptr TileRun;
-  lanes, tile: int;
-  first, past: var int
-) =
+proc openTile(r: ptr TileRun; lanes, tile: int; first, past: var int) =
   ## The words of a tile
   let
     most = max(1, TileSites div lanes)
@@ -313,21 +315,22 @@ proc openTile(
 proc closeTile[H, W, S](
   r: ptr TileRun;
   how: typedesc[H];
-  lanes, tile, span: int;
+  lanes: int,
+  tile: int,
+  span: int;
   slots: ptr W;
   sum: typedesc[S]
 ) {.untyped.} =
   let results = cast[ptr UncheckedArray[S]](r.results)
   addSlots(how, lanes, span, slots, addr results[tile])
 
-template tileBody(
-  C, W, S, kernel, how, lanes: untyped
-): RangeBody {.untyped.} =
+template tileBody(C, W, S, kernel, how, lanes: untyped): RangeBody {.untyped.} =
   ## A procedure that reduces tiles of what the kernel returns
   block:
     proc reduceTiles(r: ptr TileRun; first, past: int) {.cdecl.} =
-      let env = cast[ptr C](captured(r))
-      let span = placesFor(lanes)
+      let
+        env = cast[ptr C](captured(r))
+        span = placesFor(lanes)
       var slots {.noinit, align: 64.}: Slots[W]
       for tile in first..<past:
         var
@@ -357,8 +360,10 @@ proc launchTiles(
   ctx: Context;
   name: cstring;
   env: pointer;
-  words, tiles: int;
-  results, start: pointer;
+  words: int,
+  tiles: int;
+  results: pointer,
+  start: pointer;
   body: RangeBody
 ) =
   if words == 0: return
@@ -375,6 +380,7 @@ proc launchTiles(
 
 func wholeNumbers[T](x: T): int {.untyped.} = 0
 func wholeNumbers[T: SomeInteger](x: T): int = 1
+
 func wholeNumbers[T: tuple](x: T): int {.untyped.} =
   result = 0
   for a, b in fields(x, x): result += wholeNumbers(a)
@@ -387,6 +393,7 @@ func reductionOf[H](how: typedesc[H]): Reduction {.untyped.} =
 proc joinRanks[T](how: Reduction; x: var T) {.untyped.}
 
 proc joinParts[T](how: Reduction; x: var T) {.untyped.} = discard
+
 proc joinParts[T: tuple](how: Reduction; x: var T) {.untyped.} =
   for a, b in fields(x, x): joinRanks(how, a)
 
@@ -405,17 +412,27 @@ proc finishTiles[H, S](
   tiles: int;
   sum: var S
 ) {.untyped.} =
-  let scope = active(ctx)
+  let
+    scope = active(ctx)
+    values = cast[ptr UncheckedArray[S]](results)
+
   if scope.onDevice:
     if progressing(): waitWithProgress(scope.work)
     else: finish(mainStream())
-  let values = cast[ptr UncheckedArray[S]](results)
   start(how, sum)
   for tile in 0..<tiles: join(how, sum, values[tile])
   joinRanks(reductionOf(how), sum)
 
 template launchLoop(
-  ctx, name, env, count, body, how, lanes, share, sum: untyped
+  ctx: untyped,
+  name: untyped,
+  env: untyped,
+  count: untyped,
+  body: untyped,
+  how: untyped,
+  lanes: untyped,
+  share: untyped,
+  sum: untyped
 ) {.untyped.} =
   block:
     let
@@ -432,7 +449,16 @@ template launchLoop(
     finishTiles(ctx, how, results, tiles, sum)
 
 template launchStencilLoop(
-  ctx, name, env, count, plan, body, bindBoundary, how, lanes, share,
+  ctx: untyped,
+  name: untyped,
+  env: untyped,
+  count: untyped,
+  plan: untyped,
+  body: untyped,
+  bindBoundary: untyped,
+  how: untyped,
+  lanes: untyped,
+  share: untyped,
   sum: untyped
 ) {.untyped.} =
   block:

@@ -40,10 +40,12 @@ proc run(which: string) =
     sequester Async: discard
   of "pendingWrite", "pendingRefresh":
     let g = full.newStencil()
+    var
+      src = full.newField(Real[D])
+      dst = src.newLike()
+
     discard g.add([1, 0])
-    var src = full.newField(Real[D])
     src.fill(Real[D](1))
-    var dst = src.newLike()
     sequester Halo(g), Async:
       src.exchange()
       within Accelerator:
@@ -58,10 +60,12 @@ proc run(which: string) =
   of "missingHalo", "staleHalo", "wrongStencil", "expiredStencil", "noHalo",
      "editedStencil":
     let g = full.newStencil()
+    var
+      src = full.newField(Real[D])
+      dst = src.newLike()
+
     discard g.add([1, 0])
     finishStencil(g)
-    var src = full.newField(Real[D])
-    var dst = src.newLike()
     src.fill(Real[D](1.0))
     if which == "noHalo": g.exchange(src)
     sequester Halo(g):
@@ -82,26 +86,38 @@ proc run(which: string) =
                 elif which == "wrongStencil": other.view(Read)
                 else: g.view(Read)
         parallel for n in full.sites(Packed): d[n] = p[n -> s[0]]
-  of "period":
-    discard newLattice([0, 8])
-  of "mpisize":
-    discard newLattice([8, 8], mpi = [2, 1])
-  of "lanes":
-    discard newLattice([16, 8], simd = [1, 1])
-  of "mask":
-    discard full.newCheckerboardLattice(mask = [0, 1], checkerDim = 0)
-  of "oddaxis":
-    discard newLattice([16, 5]).newCheckerboardLattice()
-  of "mismatch", "parity", "source", "point", "held":
-    let another = newLattice([16, 8])
-    var src = full.newField(Real[D])
-
-    src.fill(Real[D](2.0))
-    var wrong = another.newField(Real[D])
+  of "period": discard newLattice([0, 8])
+  of "mpisize": discard newLattice([8, 8], mpi = [2, 1])
+  of "lanes": discard newLattice([16, 8], simd = [1, 1])
+  of "mask": discard full.newCheckerboardLattice(mask = [0, 1], checkerDim = 0)
+  of "oddaxis": discard newLattice([16, 5]).newCheckerboardLattice()
+  of "family": discard latticeMap(full, newLattice([16, 8]))
+  of "finer": discard latticeMap(full.coarsen([2, 1]), full)
+  of "block": discard full.coarsen([3, 1])
+  of "blockTarget":
     let
+      coarse = full.coarsen([2, 1])
+      other = full.coarsen([1, 2])
+    var
+      u = full.newField(Real[D])
+      c = other.newField(Real[D])
+    within Host:
+      var w = u.view(WriteDiscard)
+      parallel for n in full.sites(Packed): w[n] = Real[D](1.0)
+    within Host:
+      let r = u.view(Read)
+      c := reduce(coarse) for n in full.sites(Packed):
+        return r[n]
+  of "mismatch", "parity", "source", "point", "held":
+    let
+      another = newLattice([16, 8])
       plan = full.newNeighbourPlan([[1, 0]])
       k = plan.point(0)
+    var
+      src = full.newField(Real[D])
+      wrong = another.newField(Real[D])
 
+    src.fill(Real[D](2.0))
     if which == "mismatch":
       within Accelerator: wrong = src
     elif which == "parity":

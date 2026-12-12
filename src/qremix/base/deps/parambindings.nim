@@ -36,6 +36,9 @@ proc beginBinding(o: var NifBuilder; name: NifCursor) =
   o.addSubtree name
   o.addEmptyNode3()
 
+# A let for each assignment in the body. A host parameter reads setParam, and
+# an XML one readElement or readAttribute, below the path of the sections
+# around it.
 proc bindings(
   o: var NifBuilder;
   body: NifCursor;
@@ -89,8 +92,9 @@ proc bindings(
       skip value
       let attr = xml and value.exprKind == CallX and
                  firstChild(value).eqIdent("attr")
-      var attribute = value
-      var fallback = value
+      var
+        attribute = value
+        fallback = value
       if attr:
         var args = firstChild(value)
         skip args
@@ -147,9 +151,10 @@ proc bindings(
     skip n
 
 proc main() =
-  let input = loadPluginInput()
-  let name = pluginName(input)
-  let xml = name == "xmlBindings"
+  let
+    input = loadPluginInput()
+    name = pluginName(input)
+    xml = name == "xmlBindings"
   var arg = callArgs(input)
   let module = symText(arg.symId).split('.')[^1]
   skip arg

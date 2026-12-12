@@ -45,43 +45,21 @@ proc check[R](r: var R; a, b, c: uint64) {.untyped.} =
   r.skip(709)
   assert r.next() == c
 
-var
-  mt = default(Mt19937)
-  luxury = default(Ranlux48)
-  sitmoEngine = default(Sitmo)
-  milc7 = default(RngMilcV7)
-
-mt.seedScalar(1234)
-check(mt, 822569775, 2137449171, 994871144)
-mt.seedIndep(Seed, Site)
-check(mt, 3622333553'u64, 3251354924'u64, 1852755142)
-luxury.seedScalar(1234)
-check(luxury,
-  56483459407032'u64, 86439866794787'u64, 165635992314617'u64
-)
-luxury.seedIndep(Seed, Site)
-check(luxury,
-  279311299535591'u64, 264138713988785'u64, 278649401488920'u64
-)
-sitmoEngine.seedScalar(1234)
-check(sitmoEngine, 3259085099'u64, 3379913517'u64, 3710958491'u64)
-sitmoEngine.seedIndep(Seed, Site)
-check(sitmoEngine, 116653746, 21219050, 3383856893'u64)
-milc7.seedIndep(Seed, Site)
-check(milc7, 6689071, 13297674, 10987021)
-
 proc checkAdapter[R](kind: typedesc[R]) {.untyped.} =
   var
     base = default(R)
     control = default(R)
+
   base.seedIndep(17, 4)
   control.seedIndep(17, 4)
   var
     seeded = concatGenerator[R](17, 4)
     owned = concatGenerator(base)
     borrowed = concatGenerator(addr base)
-  let first = control.next()
-  let pair = first*(R.high+1) + control.next()
+  let
+    first = control.next()
+    pair = first*(R.high + 1) + control.next()
+
   assert owned.next() == pair and base.getCount == 0
   assert seeded.next() == pair and seeded.getCount == 1
   assert borrowed.next() == pair and base.getCount == 2
@@ -94,7 +72,35 @@ proc checkAdapter[R](kind: typedesc[R]) {.untyped.} =
   borrowed.setCount(13)
   borrowed.incCount(2)
   assert borrowed.getCount == 15 and base.getCount == 30
-  assert typeof(owned).high == R.high*(R.high+2'u)
+  assert typeof(owned).high == R.high*(R.high + 2'u)
+
+var
+  mt = default(Mt19937)
+  luxury = default(Ranlux48)
+  sitmoEngine = default(Sitmo)
+  milc7 = default(RngMilcV7)
+
+mt.seedScalar(1234)
+check(mt, 822569775, 2137449171, 994871144)
+mt.seedIndep(Seed, Site)
+check(mt, 3622333553'u64, 3251354924'u64, 1852755142)
+
+luxury.seedScalar(1234)
+check(luxury,
+  56483459407032'u64, 86439866794787'u64, 165635992314617'u64
+)
+luxury.seedIndep(Seed, Site)
+check(luxury,
+  279311299535591'u64, 264138713988785'u64, 278649401488920'u64
+)
+
+sitmoEngine.seedScalar(1234)
+check(sitmoEngine, 3259085099'u64, 3379913517'u64, 3710958491'u64)
+sitmoEngine.seedIndep(Seed, Site)
+check(sitmoEngine, 116653746, 21219050, 3383856893'u64)
+
+milc7.seedIndep(Seed, Site)
+check(milc7, 6689071, 13297674, 10987021)
 
 checkAdapter(Milc6Generator)
 checkAdapter(Mrg32k3aGenerator)
@@ -102,6 +108,7 @@ checkAdapter(Mrg32k3aGenerator)
 var
   countedMilc = milc6Generator(17, 4)
   countedMrg = mrg32k3aGenerator(17, 4)
+
 assert countedMilc.getCount == 0 and countedMrg.getCount == 0
 
 var countedMt = default(CountedGenerator[Mt19937])

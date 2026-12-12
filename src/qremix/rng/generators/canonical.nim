@@ -30,14 +30,17 @@ SOFTWARE.
 import qremix/backend/devicemath
 
 func canonicalUniform*[R](r: var R): float64 {.untyped.} =
+  ## Two draws, the first the less significant, as a real in [0, 1)
   let
-    base = float64(R.high)+1.0
+    base = float64(R.high) + 1.0
     low = float64(r.next())
     high = float64(r.next())
   result = (low/base + high)/base
   if result >= 1.0: result = deviceNextAfter(1.0, 0.0)
 
 func canonicalGaussian*[R](r: var R): float64 {.untyped.} =
+  ## A standard normal variate by the Box-Muller transform, from two canonical
+  ## uniform reals
   let
     u = canonicalUniform(r)
     angle = canonicalUniform(r)*6.283185307179586476925286766559

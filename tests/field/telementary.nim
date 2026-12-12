@@ -37,7 +37,7 @@ func combo[L: static[int]](w: Word[float64, L]): Word[float64, L] {.untyped.} =
     a = sqrt(w) + rsqrt(w) + inv(w) + cos(w) + sin(w) + acos(w) + tanh(w)
     b = exp(w) + expm1(w) + ln(w) + ln1p(w) + erfc(w) + arctan(w) + trunc(w)
 
-  a+b+atan2(w, -w)+min(w, -w)+max(w, -w)+copySign(w, -w)+abs(-w)
+  a + b + atan2(w, -w) + min(w, -w) + max(w, -w) + copySign(w, -w) + abs(-w)
 
 proc testPacked() =
   let grid = newLattice([8*worldSize(), 4])
@@ -57,8 +57,7 @@ proc testPacked() =
         a = broadcast(Complex[D](3.0e250, -4.0e250), RemixLanes)
         b = broadcast(Complex[D](1.0e250, 1.0e250), RemixLanes)
         w = splat(Word[float64, RemixLanes], 0.25)
-
-      let lane = n.slot mod RemixLanes
+        lane = n.slot mod RemixLanes
 
       r[n] = Real[D](combo(w)[lane])
       s[n] = laneValue(sqrt(a), lane)

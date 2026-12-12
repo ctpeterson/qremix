@@ -27,6 +27,7 @@ SOFTWARE.
 ## Compiler rejection fixtures for unsupported kernel captures and operations.
 
 import qremix/field/private/nativeaccess
+import qremix/field/transfers
 import qremix/backend/execution
 import unsafemath
 
@@ -88,6 +89,7 @@ elif defined(badRecursion):
 elif defined(badWriteHelper):
   proc touch(v: FieldView[Real[D], WriteDiscard]; n: LaneIndex[RemixLanes]) =
     v[n] = Real[D](3.0)
+
   within Accelerator:
     var w = f.view(WriteDiscard)
 
@@ -135,6 +137,68 @@ elif defined(badStencilArity):
   let st = grid.newStencil:
     for k in [-1, 1]:
       jump[k]: [k]
+
   within Host:
     let s = st.view(Read)
     discard s.jump[0, 1]
+elif defined(badStash):
+  stash kept := f
+
+  within Host:
+    let w = kept.view(WriteDiscard)
+
+    discard viewBuffer(w)
+elif defined(badCopy):
+  var g = grid.newField(Real[D])
+
+  within Host: g := 2.0*f
+elif defined(badFork):
+  fork g = f
+elif defined(badDeclaration):
+  stash g
+elif defined(badMappedWrite):
+  let five = grid.extend(2)
+
+  within Host:
+    var w = f.view(Write)
+
+    parallel for n in five.sites(Dense): w[n -> grid] = Real[D](1.0)
+elif defined(badTwoLattices):
+  let five = grid.extend(2)
+  var
+    g = five.newField(Real[D])
+    h = five.newField(Real[D])
+
+  within Host:
+    let r = g.view(Read)
+    var w = h.view(WriteDiscard)
+
+    parallel for n in five.sites(Dense): w[n] = r[n] + r[n -> grid]
+elif defined(badMappedMode):
+  let five = grid.extend(2)
+  var g = five.newField(Real[D])
+
+  within Host:
+    var
+      r = f.view(Write)
+      w = g.view(WriteDiscard)
+
+    parallel for n in five.sites(Dense): w[n] = r[n -> grid]
+elif defined(badBlockLattice):
+  within Host:
+    let r = f.view(Read)
+    let sums = reduce(2) for n in grid.sites(Dense):
+      return r[n]
+elif defined(badBlockTuple):
+  let coarse = grid.coarsen([2])
+
+  within Host:
+    let r = f.view(Read)
+    let sums = reduce(coarse) for n in grid.sites(Dense):
+      return (r[n], r[n])
+elif defined(badBlockSites):
+  within Host:
+    var w = f.view(WriteDiscard)
+
+    parallel for x in grid.coarsen([2]).sites(Dense):
+      for n in grid.coarsen([2]).sites(x): w[n] = Real[D](1.0)

@@ -40,9 +40,10 @@ func threefryBlock*(
     [14, 16], [52, 57], [23, 40], [5, 37],
     [25, 33], [46, 12], [58, 22], [32, 32]
   ]
-  let parity =
-    key[0] xor key[1] xor key[2] xor key[3] xor 0x1bd11bdaa9fc1a22'u64
-  let keys = [key[0], key[1], key[2], key[3], parity]
+  let
+    parity =
+      key[0] xor key[1] xor key[2] xor key[3] xor 0x1bd11bdaa9fc1a22'u64
+    keys = [key[0], key[1], key[2], key[3], parity]
 
   result = counter
   for i in 0..<4: result[i] += key[i]
@@ -58,12 +59,9 @@ func threefryBlock*(
 
     if (round and 3) == 3:
       let s = (round + 1) div 4
-      for i in 0..<4: result[i] += keys[(s+i) mod 5]
+      for i in 0..<4: result[i] += keys[(s + i) mod 5]
       result[3] += uint64(s)
 
-func threefryBlock*(
-  counter: array[4, uint64];
-  seed: uint64
-): array[4, uint64] =
+func threefryBlock*(counter: array[4, uint64]; seed: uint64): array[4, uint64] =
   ## QEX places the scalar seed in the first key word.
   threefryBlock(counter, [seed, 0'u64, 0'u64, 0'u64])

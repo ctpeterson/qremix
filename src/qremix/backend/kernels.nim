@@ -37,7 +37,7 @@ const Grain* = 1024
   ## Fewer indices than this are not worth several threads.
 
 template rangeOf*(T: typedesc; kernel: untyped): RangeBody {.untyped.} =
-  ## A procedure that runs the kernel over a range of indices
+  ## A procedure that runs the kernel over a range of indices.
   block:
     proc runRange(env: ptr T; first, past: int) {.cdecl.} =
       var i = first

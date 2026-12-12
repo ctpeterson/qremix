@@ -47,16 +47,19 @@ export Checks, SiteSums
 
 type
   FileAccess* = enum
+    ## What ranks do with a shared file
     ReadFile   ## Open an existing file.
     CreateFile ## Make a new file, or replace one.
     UpdateFile ## Write parts of a file in place.
 
   SharedFile* = ref object
+    ## A file that all ranks open, read and write together
     path, temporary: string
     access: FileAccess
     descriptor: int ## Negative while the file is closed
     length: int
 
+type
   Transfer* = object
     ## Where and how the values of some fields lie in a file.
     offset*: int
@@ -64,6 +67,18 @@ type
     numbers*: seq[NumberRun]
     bigEndian*: bool
     checks*: Checks
+
+type
+  Box = object
+    ## One rank's part of a region
+    start, local: Coordinates
+
+  StreamJob = object
+    ## What the threads share while they move this rank's adjacent sites
+    images: ptr SiteImages
+    sums: ptr SiteSums
+    file, offset, step, problem: int
+    writing: bool
 
 proc check*(ok: bool; message: string) {.raises.} =
   ## Raise ValueError unless a file has the expected contents.
@@ -88,6 +103,7 @@ proc succeed(problem, path: string) {.raises.} =
     raise IOError
 
 proc fail*(message: string) {.raises.} =
+  ## Raise ValueError with this message.
   exc = newException(Exception, message)
   raise ValueError
 
@@ -104,6 +120,7 @@ func size*(file: SharedFile): int =
   file.length
 
 func mixed(key: uint64; x: uint64): uint64 =
+  ## A step of the FNV-1a hash, taking a whole word
   (key xor x)*1099511628211'u64
 
 proc open(file: SharedFile): string =
@@ -112,10 +129,10 @@ proc open(file: SharedFile): string =
   let
     writing = file.access != ReadFile
     first = worldRank() == 0
+  var name = file.path
   if first:
     file.descriptor =
-      if file.access == CreateFile:
-        createTemporary(file.path, file.temporary)
+      if file.access == CreateFile: createTemporary(file.path, file.temporary)
       else: openFile(file.path, writing, writing)
     if file.descriptor < 0: result = lastProblem()
     else: result = ""
@@ -123,7 +140,6 @@ proc open(file: SharedFile): string =
   result = agreed(result)
   if result.len > 0: return
 
-  var name = file.path
   if file.access == CreateFile:
     broadcast(file.temporary, 0)
     name = file.temporary
@@ -131,9 +147,12 @@ proc open(file: SharedFile): string =
   result = agreed(if file.descriptor < 0: lastProblem() else: "")
 
 proc beginSequestration*(file: SharedFile): SharedFile {.raises.} =
+  ## Open the file on every rank, and learn its size from the first rank. A
+  ## new file has a temporary name next to its own. Fails on every rank if
+  ## any rank cannot open the file.
+  var key = 14695981039346656037'u64
   require(file.descriptor < 0, "the file is already open")
   check(file.path.len > 0, "empty file name")
-  var key = 14695981039346656037'u64
   for c in file.path:
     check(c != '\0', "null byte in a file name")
     key = mixed(key, uint64(ord(c)))
@@ -145,8 +164,7 @@ proc beginSequestration*(file: SharedFile): SharedFile {.raises.} =
   if problem.len > 0:
     if file.descriptor >= 0: discard closeFile(file.descriptor)
     file.descriptor = -1
-    if file.temporary.len > 0 and worldRank() == 0:
-      removeFile(file.temporary)
+    if file.temporary.len > 0 and worldRank() == 0: removeFile(file.temporary)
     file.temporary = ""
   succeed(problem, file.path)
 
@@ -174,14 +192,17 @@ proc finish(file: SharedFile; publish: bool): string =
   if result.len == 0: result = problem
 
 proc completeSequestration*(file: SharedFile) {.raises.} =
+  ## Close the file at the end of a scope that was not left early. A new file
+  ## takes its name.
   succeed(finish(file, true), file.path)
 
 proc endSequestration*(file: SharedFile) =
-  # Leaving early abandons a new file.
+  ## Close the file if the scope was left early. That abandons a new file.
   if file.descriptor >= 0: discard finish(file, false)
 
 proc get*(file: SharedFile; offset, count: int): string {.raises.} =
-  ## Read bytes on every rank.
+  ## Read bytes on every rank. The first rank reads them and sends them to the
+  ## others.
   require(file.descriptor >= 0, "reading a file needs sequester")
   check(
     offset >= 0 and count >= 0 and count <= file.size - offset,
@@ -224,10 +245,6 @@ proc bytes*(t: Transfer): int =
   t.region.sites*size
 
 # One rank's part of a region, in rows along the first axis
-
-type
-  Box = object
-    start, local: Coordinates
 
 func rowsBefore(b: Box; r: FieldRegion; row: int): int =
   ## How many of its rows come before this row of the file
@@ -301,8 +318,11 @@ proc trade(
   while done < part:
     # The rows that a rank in charge of them moves in this turn
     template firstOf(rank: int): int = min(rows, rank*part + done)
+
     template pastOf(rank: int): int =
       min(rows, rank*part + min(part, done + step))
+
+    # What this rank trades with each rank in this turn, and room for it
     let
       begin = firstOf(j.rank)
       past = max(begin, pastOf(j.rank))
@@ -336,6 +356,7 @@ proc trade(
             rowsBefore(mine, region, firstOf(r)),
             rowsBefore(mine, region, pastOf(r)), sums
           )
+
     template arrange() =
       for r in 0..<j.size:
         let
@@ -353,6 +374,7 @@ proc trade(
           if writing: copyMem(b, a, width)
           else: copyMem(a, b, width)
           inc i
+
     template moveStretch() =
       if result == 0 and past > begin:
         result = moveBytes(
@@ -381,12 +403,6 @@ proc trade(
 # This rank's sites are adjacent in the file. Every thread moves its own
 # pieces, small enough to stay in its cache.
 
-type StreamJob = object
-  images: ptr SiteImages
-  sums: ptr SiteSums
-  file, offset, step, problem: int
-  writing: bool
-
 proc streamPieces(job: ptr StreamJob; first, past: int) {.cdecl.} =
   let
     width = job.images.rowBytes
@@ -396,8 +412,7 @@ proc streamPieces(job: ptr StreamJob; first, past: int) {.cdecl.} =
     let
       a = piece*job.step
       b = min(job.images.rows, a + job.step)
-    if job.writing:
-      copyRows(job.images, after(image.data, 0), a, b, job.sums)
+    if job.writing: copyRows(job.images, after(image.data, 0), a, b, job.sums)
     let problem = moveBytes(
       job.file, after(image.data, 0), (b - a)*width, job.offset + a*width,
       job.writing, shared = false
@@ -407,7 +422,8 @@ proc streamPieces(job: ptr StreamJob; first, past: int) {.cdecl.} =
       copyRows(job.images, after(image.data, 0), a, b, job.sums)
 
 proc stream(
-  file, offset: int;
+  file: int,
+  offset: int;
   images: var SiteImages;
   writing: bool;
   sums: var SiteSums
@@ -453,12 +469,13 @@ proc move(
     j, MovingSites, key, uint64(ord(writing)), uint64(ord(t.checks)), true
   )
 
-  var images = newSiteImages(
-    r, t.numbers, storage, t.bigEndian != defined(bigEndian), t.checks,
-    writing
-  )
   let interleaved = not contiguous and count > 0
-  var problem = 0
+  var
+    images = newSiteImages(
+      r, t.numbers, storage, t.bigEndian != defined(bigEndian), t.checks,
+      writing
+    )
+    problem = 0
   result = default(SiteSums)
   if reduced(j.everyone, ord(interleaved), Greatest) == 1:
     problem = trade(

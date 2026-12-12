@@ -36,6 +36,8 @@ proc check() =
   let
     rank = worldRank()
     threads = remix.threads
+    onHost = remix.backend == "cpu"
+  var transport = getEnv("REMIX_LOCAL_TRANSPORT")
 
   require(
     remix.worldRank == rank and remix.worldSize == worldSize(), "world ranks"
@@ -44,8 +46,6 @@ proc check() =
     remix.nodeRank == nodeRank() and remix.nodeSize == nodeSize(), "node ranks"
   )
   require(threads > 0 and remix.threads == threads, "host threads")
-
-  let onHost = remix.backend == "cpu"
 
   require((remix.device < 0) == onHost, "device index")
   require((remix.deviceName.len == 0) == onHost, "device name")
@@ -60,7 +60,6 @@ proc check() =
   )
   require(not (onHost and remix.gpuAwareMpi), "device MPI buffers on the host")
 
-  var transport = getEnv("REMIX_LOCAL_TRANSPORT")
   if transport.len == 0: transport = "auto"
   require(remix.localTransport == transport, "local transport")
   require(

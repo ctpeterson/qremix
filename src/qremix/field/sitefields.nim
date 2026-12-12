@@ -31,17 +31,20 @@ import qremix/backend/execution
 
 type
   SpinorSite*[P, spins: static[int]] = Vector[Vector[Complex[P]], spins]
-  Lorentz*[T; N: static[int] = 4] = Vector[T, N]
-    ## One value for each direction, such as the links of a gauge field.
+    ## A color vector for each spin, at precision P
 
 proc DiracFermion*(l: Lattice[RemixLanes]): Field[SpinorSite[D, 4]] =
+  ## A new packed field of four-spin spinors at double precision
   l.newField(SpinorSite[D, 4])
 
 proc HalfFermion*(l: Lattice[RemixLanes]): Field[SpinorSite[D, 2]] =
+  ## A new packed field of two-spin spinors at double precision
   l.newField(SpinorSite[D, 2])
 
 proc ColorVector*(l: Lattice[RemixLanes]): Field[Vector[Complex[D]]] =
+  ## A new packed field of color vectors at double precision
   l.newField(Vector[Complex[D]])
 
 proc ColorMatrix*(l: Lattice[RemixLanes]): Field[Matrix[Complex[D]]] =
+  ## A new packed field of color matrices at double precision
   l.newField(Matrix[Complex[D]])

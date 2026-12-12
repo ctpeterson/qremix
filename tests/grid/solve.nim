@@ -39,17 +39,19 @@ proc run() =
     exact = grid.newField(Site)
     rhs = grid.newField(Site)
     solution = grid.newField(Site)
+    samples = newSeq[float64](8*grid.globalSites)
 
   within Accelerator:
     var v = exact.view(WriteDiscard)
+
     parallel for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)
       var s = default(Site)
 
       for c in 0..<2:
         s[c] = Complex[D](
-          float64((3*x[0]+x[0]*x[1]+2*x[1]+c) mod 19-9),
-          float64((2*x[0]+x[1]*x[1]+3*c) mod 13-6)
+          float64((3*x[0] + x[0]*x[1] + 2*x[1] + c) mod 19 - 9),
+          float64((2*x[0] + x[1]*x[1] + 3*c) mod 13 - 6)
         )
       v[n] = s
 
@@ -57,7 +59,6 @@ proc run() =
   let cg = op.solve(solution, rhs)
   require(cg.converged, "CG failed to converge")
 
-  var samples = newSeq[float64](8*grid.globalSites)
   within Host:
     let
       b = rhs.view(Read)
@@ -65,11 +66,12 @@ proc run() =
 
     for i in grid.sites(Dense):
       let g = grid.globalLinear(i, UnsetParity)
+
       for c in 0..<2:
-        samples[8*g+4*c] = b[i][c].re
-        samples[8*g+4*c+1] = b[i][c].im
-        samples[8*g+4*c+2] = z[i][c].re
-        samples[8*g+4*c+3] = z[i][c].im
+        samples[8*g + 4*c] = b[i][c].re
+        samples[8*g + 4*c + 1] = b[i][c].im
+        samples[8*g + 4*c + 2] = z[i][c].re
+        samples[8*g + 4*c + 3] = z[i][c].im
 
   globalSumInPlace(samples)
   for i in 0..<samples.len: print "sample ", i, " ", samples[i]

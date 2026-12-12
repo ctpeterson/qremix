@@ -40,9 +40,6 @@ proc checkShift(
   tag: int;
   layout: FieldLayout
 ) {.untyped.} =
-  var f = l.fieldWithLayout(Vector[Real[D], 2], layout)
-
-  if tag != UnsetParity: f.setParity(tag)
   let
     width = l.geometry.globalDims[0]
     height = l.geometry.globalDims[1]
@@ -50,8 +47,18 @@ proc checkShift(
     plan = l.newNeighbourPlan(offsets, tag)
     diagonalPoint = plan.point(0)
     diagonalParity = diagonalPoint.destinationParity
+    axialPoint = plan.point(1)
+    axialParity = axialPoint.destinationParity
+    expectedTag = if tag == UnsetParity: tag else: tag xor 1
+  var f = l.fieldWithLayout(Vector[Real[D], 2], layout)
 
+  if tag != UnsetParity: f.setParity(tag)
   for epoch in 0..<2:
+    var
+      sample = newLike(f, diagonalParity)
+      reduced = l.fieldWithLayout(Real[D], layout)
+
+    if tag != UnsetParity: reduced.setParity(axialParity)
     within Host:
       var v = f.view(WriteDiscard)
 
@@ -62,10 +69,9 @@ proc checkShift(
         value[0] = Real[D](x[0] + width*x[1] + 100000*epoch)
         value[1] = -value[0] - Real[D](1)
         v[n] = value
+
     # The map is reusable after changing the source. Field lifetimes include
     # completed transfers inside the context that consumes a prepared value.
-    var sample = newLike(f, diagonalParity)
-
     within Accelerator:
       let shifted = plan.prepare(f, diagonalPoint)
       var outp = sample.view(WriteDiscard)
@@ -85,12 +91,7 @@ proc checkShift(
           view[n][0] == expected and view[n][1] == -expected - Real[D](1),
           "prepared neighbour mismatch"
         )
-    let
-      axialPoint = plan.point(1)
-      axialParity = axialPoint.destinationParity
 
-    var reduced = l.fieldWithLayout(Real[D], layout)
-    if tag != UnsetParity: reduced.setParity(axialParity)
     within Accelerator:
       let projected = plan.prepare(f, axialPoint, Real[D], component)
       var outp = reduced.view(WriteDiscard)
@@ -108,8 +109,8 @@ proc checkShift(
           view[n] == -expected - Real[D](1),
           "point-dependent projection mismatch"
         )
+
     var shifted = Cshift(f, 0, 1 - width)
-    let expectedTag = if tag == UnsetParity: tag else: tag xor 1
 
     require(shifted.parity == expectedTag, "Cshift parity mismatch")
     within Host:
@@ -141,17 +142,19 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
       src = l.fieldWithLayout(Real[D], layout)
       dest = newLike(src)
 
-    within Host:
-      var v = src.view(WriteDiscard)
-
-      for n in l.sites(Dense):
-        v[n] = Real[D](l.globalLinear(n, UnsetParity) + 10000*epoch)
     template copyShift(location: static[Location]) {.untyped.} =
       within location:
         let halo = plan.prepare(src, point)
         var outp = dest.view(WriteDiscard)
 
         parallel for n in l.sites(Dense): outp[n] = halo[n]
+
+    within Host:
+      var v = src.view(WriteDiscard)
+
+      for n in l.sites(Dense):
+        v[n] = Real[D](l.globalLinear(n, UnsetParity) + 10000*epoch)
+
     # The same plan binds on different ranks to different storage layouts
     # and memory locations. Subsequent calls reverse the choices.
     if packed: copyShift(Host)
@@ -199,6 +202,7 @@ if expectedRoute == "mixed":
 
     for n in grid.sites(Dense):
       v[n] = Real[D](grid.globalLinear(n, UnsetParity))
+
   let
     mixedPlan = grid.newNeighbourPlan([[-1, 1]])
     priorShared = transportBytes(SharedMemory)
@@ -214,6 +218,7 @@ if expectedRoute == "mixed":
         v[n] == Real[D]((x[0] + 15) mod 16 + 16*((x[1] + 1) mod 16)),
         "mixed route site mismatch"
       )
+
   # Sixteen is the global extent. An 8x8 local box has seven same-node
   # samples on the same-node face and eight on the off-node face/corner.
   require(
@@ -224,6 +229,7 @@ if expectedRoute == "mixed":
     transportBytes(GlobalMpi) - priorMpi == 8*8,
     "mixed global byte count"
   )
+
 let
   shared = globalSum(transportBytes(SharedMemory))
   peer = globalSum(transportBytes(DevicePeer))

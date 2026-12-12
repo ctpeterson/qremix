@@ -33,11 +33,11 @@ func projector(x: SpinorSite[D, 4]; point: int): SpinorSite[D, 2] =
   result = default(SpinorSite[D, 2])
   if point == 0:
     let i = Complex[D](0.0, 1.0)
-    result[0] = x[0]+i*x[3]
-    result[1] = x[1]+i*x[2]
+    result[0] = x[0] + i*x[3]
+    result[1] = x[1] + i*x[2]
   else:
-    result[0] = x[0]+x[3]
-    result[1] = x[1]-x[2]
+    result[0] = x[0] + x[3]
+    result[1] = x[1] - x[2]
 
 proc run() =
   let
@@ -49,6 +49,7 @@ proc run() =
 
   within Accelerator:
     var w = src.view(WriteDiscard)
+
     parallel for n in grid.sites(Dense):
       let g = grid.globalLinear(n, UnsetParity)
       var site = default(SpinorSite[D, 4])
@@ -56,8 +57,8 @@ proc run() =
       for spin in 0..<4:
         for color in 0..<nc:
           site[spin][color] = Complex[D](
-            float64((g+2*spin+3*color) mod 19),
-            float64((3*g+spin-color+7) mod 11-5)
+            float64((g + 2*spin + 3*color) mod 19),
+            float64((3*g + spin - color + 7) mod 11 - 5)
           )
       w[n] = site
 
@@ -68,17 +69,20 @@ proc run() =
     within Accelerator:
       let neighbour = plan.prepare(src, token, SpinorSite[D, 2], projector)
       var w = dst.view(WriteDiscard)
+
       parallel for n in grid.sites(Packed): w[n] = neighbour[n]
 
     within Host:
       let v = dst.view(Read)
+
       for n in grid.sites(Dense):
-        let base = 24*grid.globalLinear(n, UnsetParity)+12*leg
+        let base = 24*grid.globalLinear(n, UnsetParity) + 12*leg
+
         for spin in 0..<2:
           for color in 0..<nc:
             let z = v[n][spin][color]
-            samples[base+6*spin+2*color] = z.re
-            samples[base+6*spin+2*color+1] = z.im
+            samples[base + 6*spin + 2*color] = z.re
+            samples[base + 6*spin + 2*color + 1] = z.im
 
   globalSumInPlace(samples)
   for i in 0..<samples.len: print "sample ", i, " ", samples[i]

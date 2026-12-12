@@ -36,6 +36,10 @@ import qremix/field/partialsums
 import qremix/field/private/nativeaccess
 import expressions
 
+# Sets of planes kept: those of the Euclidean time direction, or of every
+# direction once.
+const KeptPlanes = 4
+
 type
   Planes = ref object
     lattice, axis, parity: int
@@ -46,16 +50,9 @@ type
   PlaneCache = ref object
     known: seq[Planes] ## The oldest first
 
-# Those of the Euclidean time direction, or of every direction once.
-const KeptPlanes = 4
-
 let recent = PlaneCache(known: @[])
 
-proc planesOf(
-  l: Lattice[RemixLanes];
-  axis, parity: int;
-  packed: bool
-): Planes =
+proc planesOf(l: Lattice[RemixLanes]; axis, parity: int; packed: bool): Planes =
   let g = l.geometry
   for known in uncheckedBorrow(recent.known):
     if known.lattice == g.identity and known.axis == axis and
@@ -69,14 +66,17 @@ proc planesOf(
   var
     plane = newSeq[int32](sites)
     map = newSeq[int32](planes + 1 + sites)
+    cursor = newSeq[int32](planes)
     largest = 0
+
   for slot in 0..<sites:
     plane[slot] = int32(l.globalCoords(slot, parity)[axis] - g.origin[axis])
     inc map[plane[slot] + 1]
   for p in 0..<planes:
     largest = max(largest, int(map[p+1]))
     map[p+1] += map[p]
-  var cursor = newSeq[int32](planes)
+
+  # The members of each plane, after where every plane starts
   for p in 0..<planes: cursor[p] = map[p]
   for slot in 0..<sites:
     let p = plane[slot]
@@ -125,10 +125,10 @@ proc sliceAt[T](
   axis: int;
   target: Location
 ): seq[wideType(T)] {.untyped.} =
+  type W = wideType(T)
   let l = f.lattice
 
   require(axis >= 0 and axis < l.geometry.rank, "sliceSum axis out of range")
-  type W = wideType(T)
   when T is W: result = sliceWide(f, axis, target)
   else:
     var wide = l.fieldWithLayout(W, f.fieldLayout)
@@ -142,4 +142,6 @@ proc sliceAt[T](
     result = sliceWide(wide, axis, target)
 
 template sliceSum*[T](f: Field[T]; axis: int): untyped {.untyped.} =
+  ## The sums of f over the planes perpendicular to axis, as wideType(T), by
+  ## global coordinate along it. Every rank has to call it, and gets them all.
   sliceAt(f, axis, operationLocation())

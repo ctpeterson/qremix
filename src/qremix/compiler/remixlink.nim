@@ -44,11 +44,19 @@ import std/strutils
 
 const nimonyBin {.strdefine.} = ""
 
+# What the kernels of reductions and their ways to join two results are called
+const
+  Reducing = "remix_device_reduce_"
+  Joining = "remix_device_join_"
+
 type
   LinkFile = object
+    ## An object, with flags of its own
     path: string
     flags: seq[string]
   Program = object
+    ## What the link manifest says. `backend` (cpu, hip or cuda) and `arch`
+    ## come from its --remixBackend and --remixArch flags.
     apptype, linker, output: string
     objects: seq[LinkFile]
     flags: seq[string]
@@ -135,11 +143,6 @@ proc link(p: Program; manifest: string) =
   b.close()
   run quoteShell(nimonyBin / "niflink"), manifest, p.output
 
-# What the kernels of reductions and their ways to join two results are called
-const
-  Reducing = "remix_device_reduce_"
-  Joining = "remix_device_join_"
-
 proc reduction(site, join: string): string =
   ## C++ that runs a kernel for sites next to each other in a group of threads,
   ## and joins what they return in pairs.
@@ -215,6 +218,7 @@ template<class T, class R> struct Captures<void(*)(T*, int64_t, R*)> {
   using result = R;
 };
 """
+
   for name in kernels:
     if name.startsWith(Joining): continue
     if name.startsWith(Reducing):
@@ -249,16 +253,18 @@ proc compilerFlags(p: Program): seq[string] =
 
 proc driverFlags(p: Program): seq[string] =
   ## Link the driver of the GPU.
-  let (root, folder, libraries) =
-    if p.backend == "hip":
-      let found = execCmdEx("hipconfig --rocmpath 2>/dev/null")
-      (getEnv("ROCM_PATH",
-              if found.exitCode == 0: found.output.strip else: "/opt/rocm"),
-       "lib", @["-lamdhip64"])
-    else:
-      (getEnv("CUDA_HOME", p.compiler.parentDir.parentDir), "lib64",
-       @["-lcudart", "-lcuda"])
-  let path = root / folder
+  let
+    (root, folder, libraries) =
+      if p.backend == "hip":
+        let found = execCmdEx("hipconfig --rocmpath 2>/dev/null")
+        (getEnv("ROCM_PATH",
+                if found.exitCode == 0: found.output.strip else: "/opt/rocm"),
+         "lib", @["-lamdhip64"])
+      else:
+        (getEnv("CUDA_HOME", p.compiler.parentDir.parentDir), "lib64",
+         @["-lcudart", "-lcuda"])
+    path = root / folder
+
   if dirExists(path): @["-L" & path, "-Wl,-rpath," & path] & libraries
   else: libraries
 
@@ -269,7 +275,7 @@ proc addKernels(p: var Program; kernels: seq[string]; work: string) =
     source = work / "kernels.cpp"
     text = entryPoints(kernels)
     args = p.compilerFlags & @[source]
-    inputs = [p.compiler, args.join("\0"), text, readFile(work/"device.cpp")]
+    inputs = [p.compiler, args.join("\0"), text, readFile(work / "device.cpp")]
     key = toHex(hash(inputs.join("\0")))
     image = work / "kernels-" & key
     assembly = work / "kernels.s"
@@ -293,10 +299,10 @@ remix_kernels:
 
 proc main() =
   if paramCount() != 2: fail "usage: remixlink <manifest> <executable>"
-  var p = readManifest(paramStr(1))
   let
     manifest = absolutePath(paramStr(1))
     work = manifest.parentDir / "remix"
+  var p = readManifest(paramStr(1))
 
   p.output = paramStr(2)
   createDir(work)
@@ -304,13 +310,13 @@ proc main() =
   # Nimony also links the programs that evaluate constants. They run on the
   # host while the application is still being compiled and have no runtime.
   if ".eval" & DirSep notin manifest:
-    var objects: seq[string] = @[]
-    for file in p.objects: objects.add file.path
-
     let
       main = manifest.replace(".linkmanifest.nif", ".c.nif")
       device = work / "device.c.nif"
-      kernels = writeDeviceClosure(main, device, objects, p.backend == "cuda")
+    var objects: seq[string] = @[]
+
+    for file in p.objects: objects.add file.path
+    let kernels = writeDeviceClosure(main, device, objects, p.backend == "cuda")
 
     p.linker = getEnv("MPICC", "mpicc")
     p.flags.add ["-lm", "-ldl"]
@@ -318,6 +324,7 @@ proc main() =
       run quoteShell(nimonyBin / "lengc"), "cpp", "--compileOnly",
         "--nimcache:" & work, device
       p.addKernels(kernels, work)
+
   link(p, work / "link.nif")
 
 main()

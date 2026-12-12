@@ -110,12 +110,14 @@ proc declare(o: var NifBuilder; n: NifCursor; prefix, header: string) =
   if checks: o.checked(r, name, status)
 
 proc main() =
-  var a = callArgs(loadPluginInput())
+  var
+    a = callArgs(loadPluginInput())
+    o = createTree()
   let prefix = a.stringValue
   skip a
   let header = a.stringValue
   skip a
-  var o = createTree()
+
   o.openTree("stmts")
   if a.stmtKind == StmtsS:
     for n in children(a): o.declare(n, prefix, header)

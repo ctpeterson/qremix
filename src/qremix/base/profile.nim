@@ -35,8 +35,11 @@ import std/monotimes
 
 type
   TicType* = distinct int64
+    ## A moment on the monotonic clock, in nanoseconds
 
+type
   PerfInfo* = object
+    ## Intervals measured under one label: how many, their FLOPs and seconds
     count*: int
     flops*, secs*: float64
 
@@ -48,13 +51,13 @@ type
     start, last: TicType
     parent: string
 
+type Usage {.importc: "struct rusage", header: "<sys/resource.h>".} = object
+  ru_maxrss: clong
+
 var
   records {.threadvar.}: seq[TimerEntry]
   currentPath {.threadvar.}: string
   frozen {.threadvar.}: bool
-
-type Usage {.importc: "struct rusage", header: "<sys/resource.h>".} = object
-  ru_maxrss: clong
 
 let ownUsage {.importc: "RUSAGE_SELF", header: "<sys/resource.h>",
                nodecl.}: cint
@@ -66,10 +69,10 @@ proc getUsage(
 
 proc maxRssMiB*(): float64 {.raises.} =
   ## Peak resident memory for the calling process, in mebibytes.
-  var usage = default(Usage)
-  if getUsage(ownUsage, addr usage) != 0: raise IOError
   # macOS counts bytes, and other systems kibibytes.
   let unit = if defined(macosx): 1048576.0 else: 1024.0
+  var usage = default(Usage)
+  if getUsage(ownUsage, addr usage) != 0: raise IOError
   float64(usage.ru_maxrss)/unit
 
 proc getTics*(): TicType = TicType(getMonoTime().ticks)
@@ -102,13 +105,15 @@ proc startTimer(label: string): Timer =
   currentPath = childPath(currentPath, label)
 
 proc mark(t: var Timer; label: string; flops: float64) =
-  let now = getTics()
-  let elapsed = ticDiffSecs(now, t.last)
+  let
+    now = getTics()
+    elapsed = ticDiffSecs(now, t.last)
   t.last = now
   if frozen: return
 
-  let path = childPath(currentPath, label)
-  let interval = PerfInfo(count: 1, secs: elapsed, flops: flops)
+  let
+    path = childPath(currentPath, label)
+    interval = PerfInfo(count: 1, secs: elapsed, flops: flops)
   for i in 0..<records.len:
     if records[i].path == path and records[i].label == label:
       records[i].stats += interval
@@ -126,13 +131,17 @@ template tic*(s = "") {.untyped.} =
   defer: endTimer(localTimer)
 
 template toc*(s = ""; flops: SomeNumber = 0) {.untyped.} =
+  ## Record the time since the last tic or toc of this block under the label,
+  ## or the file and line, with a count of FLOPs if there is one.
   let remixTocSite = instantiationInfo()
   mark(localTimer, labelOrLocation(s, remixTocSite.filename, remixTocSite.line),
        float64(flops))
 
 template getElapsedTime*(): float64 {.untyped.} =
+  ## Seconds since the tic of this block
   ticDiffSecs(getTics(), localTimer.start)
 
+# While timers are frozen on a thread, tocs there record nothing.
 proc freezeTimers*() = frozen = true
 proc thawTimers*() = frozen = false
 proc timersFrozen*(): bool = frozen
@@ -148,11 +157,13 @@ proc timerStats*(label: string): PerfInfo =
     if entry.label == label: result += entry.stats
 
 proc timerReport*(): string =
+  ## What this thread has measured, one line for each path of labels
   result = "Timers:"
-  for entry in records:
-    result &= "\n  " & entry.path & ": " & $entry.stats
+  for entry in records: result &= "\n  " & entry.path & ": " & $entry.stats
 
-proc printTimers*() = print timerReport()
+proc printTimers*() =
+  ## Print timerReport on the master rank.
+  print timerReport()
 
 proc printHotspots*() =
   ## Group by interval label and print the most expensive labels first.
@@ -165,6 +176,7 @@ proc printHotspots*() =
         found = true
         break
     if not found: totals.add(entry)
+
   print "Hotspots:"
   for i in 0..<totals.len:
     var largest = i
@@ -174,5 +186,6 @@ proc printHotspots*() =
     print "  ", totals[i].label, ": ", $totals[i].stats
 
 proc printProf*(def = 0) =
+  ## Print the hotspots if def is 1, or else every timer.
   if def == 1: printHotspots()
   else: printTimers()

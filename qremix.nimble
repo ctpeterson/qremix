@@ -55,12 +55,13 @@ proc compile(source, exe: string; variant = "default"; options = "") =
     [cache, backend, options, exe, source]
 
 proc mpi(exe: string; setup = "") =
-  exec "env $1 REMIX_EXPECT_RANKS=$3 $2 -n $3 $4" % [setup, launcher, ranks, exe]
+  exec "env $1 REMIX_EXPECT_RANKS=$3 $2 -n $3 $4" %
+    [setup, launcher, ranks, exe]
 
 proc toolchainId(): string =
   ## What the toolchain is built from. The `remix` script compares it as well.
-  result = nimonyCommit & "\n"
   var patches = listFiles(thisDir() / "patches")
+  result = nimonyCommit & "\n"
   patches.sort()
   for patch in patches: result.add readFile(patch)
 
@@ -77,13 +78,17 @@ task toolchain, "Build the pinned Nimony compiler with the fixes in patches/":
     # Restoring the pinned sources first makes the task repeatable.
     exec "git checkout --quiet --force " & nimonyCommit
     exec "git submodule --quiet update --init"
-    for patch in listFiles(thisDir() / "patches"):
-      exec "git apply " & quoteShell(patch)
+
+    # In the order of their names, as toolchainId reads them
+    var patches = listFiles(thisDir() / "patches")
+    patches.sort()
+    for patch in patches: exec "git apply " & quoteShell(patch)
     exec "nim c --hints:off -r src/hastur/hastur build all"
   writeFile(stamp, toolchainId())
   echo "Nimony is ready. To call it directly:"
   echo "  export PATH=", toolchainDir / "bin", ":$PATH"
 
+# After the toolchain task, which this calls.
 proc useNimony() =
   ## Run a task with the Nimony in NIMONY_ROOT, or else with the pinned one,
   ## which is built when it is missing or its pin or patches have changed.
@@ -104,7 +109,9 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
   putEnv("HWLOC_COMPONENTS", getEnv("HWLOC_COMPONENTS", "-pci"))
 
   let bin = "build/tests" / backend
-  var failures: seq[string] = @[]
+  var
+    failures: seq[string] = @[]
+    programs: seq[string] = @[]
 
   template check(label: string; body: untyped) =
     echo "Testing ", label, " (", backend, ")"
@@ -112,7 +119,6 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
     except OSError: failures.add label
 
   mkDir bin
-  var programs: seq[string] = @[]
   for area in listDirs("tests"):
     for source in listFiles(area):
       let name = source.extractFilename
@@ -153,6 +159,13 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
             "-d:remixNoFusion")
     exec bin / "eager"
 
+  # The same choices through the eager operators, which open their targets
+  # to be overwritten.
+  check "tchoices, eager":
+    compile("tests/field/tchoices.nim", bin / "choices", "choices",
+            "-d:remixNoFusion -d:remixCheckDiscard")
+    exec bin / "choices"
+
   for width in ["1", "8"]:
     let lanes = "-d:RemixLanes=" & width
 
@@ -162,7 +175,12 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
         "nc5-lanes" & width, lanes & " -d:nc=5"
       )
       mpi bin / "packing" & width
-    for source in ["tests/backend/tdense.nim", "tests/comms/tstencil.nim"]:
+    for source in [
+      "tests/backend/tdense.nim",
+      "tests/comms/tstencil.nim",
+      "tests/field/tblocks.nim",
+      "tests/field/tchoices.nim"
+    ]:
       let name = source.extractFilename.changeFileExt("")
       check name & ", " & width & " lanes":
         compile(source, bin / name & width, "lanes" & width, lanes)

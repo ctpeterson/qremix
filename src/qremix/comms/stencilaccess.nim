@@ -44,12 +44,17 @@ type
     route: nil StencilRoute
 
 type
+  ExchangeMode* = enum
+    ## How `sequester` runs the exchanges in it. Sync completes each one at
+    ## once. Async lets kernels compute interior sites while halos arrive.
+    Sync, Async
+
+type
   HaloBinding = object
     stencil: StencilGeometry
     field, revision, version: int
     data: Buffer
     pending: nil PendingFetch
-  ExchangeMode* = enum Sync, Async
   HaloExchangeScope = ref object
     mode: ExchangeMode
     holds: seq[HaloHold]
@@ -63,12 +68,24 @@ type
     words: bool
     sites: SitePartition
 
+  MappedRoute = object
+    ## A route read at the sites of a coarser lattice than the loop's
+    route: StencilRoute
+    map: LatticeMap[RemixLanes]
+
+  MappedPartition = object
+    routes, mapped: seq[StencilRoute]
+    source, target: seq[int]
+    words: bool
+    sites: SitePartition
+
   HaloScope* = ref object
     ## Owns the exchanged buffers of fields. See Halo.
     stencils: seq[StencilGeometry]
     bindings: seq[HaloBinding]
     exchanges: seq[HaloExchangeScope]
     partitions: seq[CombinedPartition]
+    mappedPartitions: seq[MappedPartition]
 
 type
   StencilCore* = object
@@ -80,6 +97,8 @@ type
   ShiftedSite[I] = object
     site: I
     point: StencilPoint
+
+type
   Numbers[T] = unchecked ptr UncheckedArray[T]
   StencilInput[T, K] {.view.} = object
     local: pointer
@@ -90,6 +109,14 @@ type
     points, outputParity: int
     order: FieldLayout
 
+type
+  StencilSchedule = object
+    routes: seq[StencilRoute]
+    mapped: seq[MappedRoute]
+    pending: seq[PendingFetch]
+    interior: int
+    order: unchecked ptr UncheckedArray[int32]
+
 var haloScopes {.threadvar.}: seq[HaloScope]
 
 proc beginSequestration*(s: HaloScope): HaloScope =
@@ -99,15 +126,19 @@ proc beginSequestration*(s: HaloScope): HaloScope =
 proc endSequestration*(s: HaloScope) = discard haloScopes.pop()
 
 proc beginSequestration*(mode: ExchangeMode): HaloExchangeScope =
+  ## Enter `sequester Sync` or `sequester Async` within a Halo scope.
   require(haloScopes.len > 0, "exchange modes require sequester Halo(stencil)")
   result = HaloExchangeScope(mode: mode, holds: @[])
   haloScopes[haloScopes.len-1].exchanges.add result
 
 proc endSequestration*(s: HaloExchangeScope) =
+  ## Collectively finish the scope's pending exchanges, and release the fields
+  ## that they read.
   let halo = haloScopes[haloScopes.len-1]
   for i in 0..<s.holds.len:
-    let hold = s.holds[i]
-    let pending = halo.bindings[hold.binding].pending
+    let
+      hold = s.holds[i]
+      pending = halo.bindings[hold.binding].pending
     if pending != nil: finishFetch(pending)
     halo.bindings[hold.binding].pending = nil
     close(hold.source, hold.onDevice, Reading)
@@ -117,6 +148,8 @@ proc newStencilGeometry*(
   l: Lattice[RemixLanes];
   sourceParity: int = UnsetParity
 ): StencilGeometry =
+  ## A stencil without entries. On a checkerboard it takes the parity of its
+  ## source fields; a full lattice has none.
   if l.geometry.checker < 0:
     require(sourceParity == UnsetParity, "full lattice has no stencil parity")
   else:
@@ -137,17 +170,26 @@ proc newStencil*(l: Lattice[RemixLanes]): StencilGeometry =
 func points*(g: StencilGeometry): int = g.offsets.len
 
 proc addStencilEntry*(g: StencilGeometry; delta: openArray[int]): int =
-  let grid = g.grid.geometry
+  ## Append a displacement and return its flat ordinal. A finished stencil
+  ## gets a new identity, and its route is built again when it is next
+  ## finished or exchanged. On an extended lattice, a displacement without
+  ## the dimensions in front moves within the others, as a stencil of the
+  ## lattice it was extended from would.
+  let
+    grid = g.grid.geometry
+    missing = grid.rank - delta.len
   var
     offset = default(Coordinates)
     parity = g.srcParity
 
   require(
-    delta.len == grid.rank, "stencil displacement rank differs from lattice"
+    missing >= 0 and missing <= grid.extension,
+    "stencil displacement rank differs from lattice"
   )
   for d in 0..<grid.rank:
-    offset[d] = delta[d]
-    if grid.checker >= 0: parity = parity xor (grid.mask[d] and delta[d] and 1)
+    offset[d] = if d < missing: 0 else: delta[d - missing]
+    if grid.checker >= 0:
+      parity = parity xor (grid.mask[d] and offset[d] and 1)
 
   if g.route != nil:
     g.route = nil
@@ -169,6 +211,7 @@ proc finishStencil*(g: StencilGeometry) =
   let
     grid = g.grid.geometry
     points = g.points
+  var signature = uint64(grid.rank)
   agree(
     activeJob(), DeclaringPlan, agreed(points), agreed(g.srcParity),
     always = true
@@ -178,7 +221,7 @@ proc finishStencil*(g: StencilGeometry) =
     "invalid stencil size"
   )
 
-  var signature = uint64(grid.rank)
+  # A collective route must identify the same stencil on every rank.
   for d in 0..<grid.rank:
     for part in [grid.globalDims[d], grid.rankGrid[d], grid.mask[d]]:
       signature = (signature xor agreed(part))*1099511628211'u64
@@ -196,7 +239,10 @@ proc compiled(g: StencilGeometry): StencilRoute =
   route
 
 proc fetchBuffer(
-  scope: HaloScope; g: StencilGeometry; source: Buffer; shape: SiteShape;
+  scope: HaloScope;
+  g: StencilGeometry;
+  source: Buffer;
+  shape: SiteShape;
   packed: bool
 ) =
   # Exchange where the source is current. Only the compact halo needs to
@@ -206,38 +252,43 @@ proc fetchBuffer(
     packets = compiled(g).packets
     asynchronous = scope.exchanges.len > 0 and
       scope.exchanges[scope.exchanges.len-1].mode == Async
-  var i = 0
+  var
+    i = 0
+    pending: nil PendingFetch = nil
+
+  # The field's binding to this stencil, if it has one
   while i < scope.bindings.len:
     if scope.bindings[i].field == identity(source) and
         scope.bindings[i].stencil == g: break
     inc i
   if i < scope.bindings.len:
-    require(scope.bindings[i].pending == nil,
-            "halo exchange already pending for this field and stencil")
-  let sites = places(open(source, device, Reading), packed)
-  var pending: nil PendingFetch = nil
-  let data =
-    if asynchronous:
-      let transfer = startFetch(packets, sites, shape, packed, device)
-      pending = transfer
-      scope.exchanges[scope.exchanges.len-1].holds.add(
-        HaloHold(source: source, onDevice: device, binding: i))
-      transfer.data
-    else:
-      let buffer = fetch(packets, sites, shape, packed, device)
-      close(source, device, Reading)
-      buffer
-  let binding = HaloBinding(stencil: g, field: identity(source),
-    revision: version(source), version: g.identity, data: data,
-    pending: pending)
+    require(
+      scope.bindings[i].pending == nil,
+      "halo exchange already pending for this field and stencil"
+    )
+
+  let
+    sites = places(open(source, device, Reading), packed)
+    data =
+      if asynchronous:
+        let transfer = startFetch(packets, sites, shape, packed, device)
+        pending = transfer
+        scope.exchanges[scope.exchanges.len-1].holds.add(
+          HaloHold(source: source, onDevice: device, binding: i)
+        )
+        transfer.data
+      else:
+        let buffer = fetch(packets, sites, shape, packed, device)
+        close(source, device, Reading)
+        buffer
+    binding = HaloBinding(
+      stencil: g, field: identity(source), revision: version(source),
+      version: g.identity, data: data, pending: pending
+    )
   if i == scope.bindings.len: scope.bindings.add binding
   else: scope.bindings[i] = binding
 
-proc fetch[T](
-  scope: HaloScope;
-  g: StencilGeometry;
-  f: Field[T]
-) {.untyped.} =
+proc fetch[T](scope: HaloScope; g: StencilGeometry; f: Field[T]) {.untyped.} =
   require(
     g.grid.geometry.identity == f.lattice.geometry.identity and
       g.srcParity == f.parity,
@@ -245,9 +296,10 @@ proc fetch[T](
   )
   finishStencil(g)
 
-  fetchBuffer(scope, g, f.owner.buffer,
-              SiteShape(bytes: sizeof(T), leaf: componentBytes(f)),
-              f.order == AoSoA)
+  fetchBuffer(
+    scope, g, f.owner.buffer,
+    SiteShape(bytes: sizeof(T), leaf: componentBytes(f)), f.order == AoSoA
+  )
 
 proc newHaloScope*[S](s: S): HaloScope {.untyped.} =
   ## Part of Halo.
@@ -258,8 +310,10 @@ proc including*[S](scope: HaloScope; s: S): HaloScope {.untyped.} =
   scope.stencils.add(s.geometry)
   scope
 
-template Halo*(stencil: untyped; others: varargs[untyped]): untyped
-    {.plugin: "../compiler/stencilsyntax".}
+template Halo*(
+  stencil: untyped;
+  others: varargs[untyped]
+): untyped {.plugin: "../compiler/stencilsyntax".}
   ## Name the stencils to sequester. `sequester Halo(near, far)` keeps the
   ## halos that its exchanges fetch until the scope ends.
 
@@ -287,12 +341,20 @@ proc exchange*[T, U](f: Field[T]; g: Field[U]) {.untyped.} =
 
 # What exchanges the other arguments of an exchange with three or more.
 proc exchanger*[S](s: S): StencilGeometry {.untyped.} = s.geometry
+
 proc exchanger*[T](f: Field[T]): HaloScope {.untyped.} =
   exchange(f)
   haloScope()
 
-template exchange*(stencil, first, second: untyped; others: varargs[untyped])
-    {.plugin: "../compiler/stencilsyntax".}
+template exchange*(
+  stencil: untyped,
+  first: untyped,
+  second: untyped;
+  others: varargs[untyped]
+) {.plugin: "../compiler/stencilsyntax".}
+  ## Exchange three or more fields. If the first argument is a stencil, the
+  ## fields are exchanged for it, else for every stencil of the innermost
+  ## Halo scope.
 
 proc refresh*[T](f: Field[T]) {.untyped.} =
   ## Refresh every stencil bound to this field in the current Halo scope.
@@ -318,8 +380,9 @@ proc acquireRead(ctx: Context; g: StencilGeometry): StencilCore =
   openStencil(ctx, g)
 
 func core*(s: StencilCore): StencilCore = s
+
 func `[]`*(s: StencilCore; k: int): StencilPoint =
-  StencilPoint(ordinal: componentIndex(k, s.count-1))
+  StencilPoint(ordinal: componentIndex(k, s.count - 1))
 
 func stencilOrdinal(k: int): StencilPoint = StencilPoint(ordinal: k)
 
@@ -327,14 +390,8 @@ func `->`*[I](n: I; entry: StencilPoint): ShiftedSite[I] =
   ## Select the neighbor of this site when indexing a field in a kernel.
   ShiftedSite[I](site: n, point: entry)
 
-type
-  StencilSchedule = object
-    routes: seq[StencilRoute]
-    pending: seq[PendingFetch]
-    interior: int
-    order: unchecked ptr UncheckedArray[int32]
-
 func newStencilSchedule(): StencilSchedule = StencilSchedule()
+
 func interiorOrder(plan: StencilSchedule): unchecked ptr UncheckedArray[int32] =
   plan.order
 
@@ -342,16 +399,23 @@ func stencilIndex(order: unchecked ptr UncheckedArray[int32]; i: int): int =
   if order == nil: i else: int(order[i])
 
 proc needHalo[T, S, K; L: static[int]](
-  plan: var StencilSchedule; field: FieldView[T, Read]; stencil: S;
-  ctx: Context; d: Domain[K, L]
+  plan: var StencilSchedule;
+  field: FieldView[T, Read];
+  stencil: S;
+  ctx: Context;
+  d: Domain[K, L]
 ) {.untyped.} =
   if haloScopes.len == 0: return # bindStencil diagnoses a missing scope.
   let scope = haloScopes[haloScopes.len-1]
   if scope.exchanges.len == 0: return
-  require(field.identity == d.lattice.geometry.identity,
-          "field and loop lattice identities differ")
-  require(stencil.core.context == active(ctx).identity,
-          "stencil view belongs to a different execution context")
+  require(
+    field.identity == d.lattice.geometry.identity,
+    "field and loop lattice identities differ"
+  )
+  require(
+    stencil.core.context == active(ctx).identity,
+    "stencil view belongs to a different execution context"
+  )
   let id = identity(leased(field.lease, ctx))
   for i in 0..<scope.bindings.len:
     let
@@ -364,32 +428,141 @@ proc needHalo[T, S, K; L: static[int]](
         if t notin plan.pending: plan.pending.add t
       return
 
+proc needMappedHalo[T, S, K; L: static[int]](
+  plan: var StencilSchedule;
+  field: FieldView[T, Read];
+  stencil: S;
+  ctx: Context;
+  d: Domain[K, L];
+  m: LatticeMap[L]
+) {.untyped.} =
+  ## As needHalo, for a field of a coarser lattice than the loop's, read at
+  ## the neighbours of the sites that hold the loop's.
+  if haloScopes.len == 0: return
+  let scope = haloScopes[haloScopes.len-1]
+  if scope.exchanges.len == 0: return
+  require(
+    field.identity == m.target.identity,
+    "a field read at `n -> lattice` has to be on that lattice"
+  )
+  require(
+    stencil.core.context == active(ctx).identity,
+    "stencil view belongs to a different execution context"
+  )
+  let id = identity(leased(field.lease, ctx))
+  for i in 0..<scope.bindings.len:
+    let
+      b = scope.bindings[i]
+      t = b.pending
+    if b.version == stencil.core.stencil and b.field == id and t != nil:
+      if not available(t):
+        let route = compiled(b.stencil)
+        var known = false
+        for k in 0..<plan.mapped.len:
+          if plan.mapped[k].route == route and
+              plan.mapped[k].map.source.identity == m.source.identity:
+            known = true
+        if not known: plan.mapped.add MappedRoute(route: route, map: m)
+        if t notin plan.pending: plan.pending.add t
+      return
+
+proc awaitHalo[T, S](
+  field: FieldView[T, Read];
+  stencil: S;
+  ctx: Context
+) {.untyped.} =
+  ## Wait for a halo that a loop reads at the sites of an inner loop.
+  if haloScopes.len == 0: return
+  let
+    scope = haloScopes[haloScopes.len-1]
+    id = identity(leased(field.lease, ctx))
+  for i in 0..<scope.bindings.len:
+    let
+      b = scope.bindings[i]
+      t = b.pending
+    if b.version == stencil.core.stencil and b.field == id and t != nil:
+      if not available(t): makeReady(t)
+      return
+
+proc mappedCombined(
+  scope: HaloScope;
+  plan: StencilSchedule;
+  words: bool;
+  count: int
+): SitePartition =
+  ## The partition of a loop that reads halos at the sites of coarser
+  ## lattices too
+  var
+    mapped: seq[StencilRoute] = @[]
+    source: seq[int] = @[]
+    target: seq[int] = @[]
+  for k in 0..<plan.mapped.len:
+    mapped.add plan.mapped[k].route
+    source.add plan.mapped[k].map.source.identity
+    target.add plan.mapped[k].map.target.identity
+  for i in 0..<scope.mappedPartitions.len:
+    let cached = scope.mappedPartitions[i]
+    if cached.words == words and cached.routes == plan.routes and
+        cached.mapped == mapped and cached.source == source and
+        cached.target == target:
+      return cached.sites
+
+  # Where each site or word of the loop is on the coarser lattices
+  var images: seq[seq[int32]] = @[]
+  for k in 0..<plan.mapped.len:
+    let m = plan.mapped[k].map
+    var image = newSeq[int32](count)
+    for i in 0..<count:
+      image[i] =
+        if words: int32(targetOuter(m, i))
+        else:
+          int32(targetOuter(m, i div RemixLanes)*RemixLanes + i mod RemixLanes)
+    images.add image
+  result = partition(plan.routes, mapped, images, words, count)
+  scope.mappedPartitions.add MappedPartition(
+    routes: plan.routes, mapped: mapped, source: source, target: target,
+    words: words, sites: result
+  )
+
 proc combined(
-  scope: HaloScope; routes: seq[StencilRoute]; words: bool
+  scope: HaloScope;
+  routes: seq[StencilRoute];
+  words: bool
 ): SitePartition =
   if routes.len == 1: return partition(routes, words)
   for i in 0..<scope.partitions.len:
     let cached = scope.partitions[i]
     if cached.words == words and cached.routes == routes: return cached.sites
   result = partition(routes, words)
-  scope.partitions.add CombinedPartition(routes: routes, words: words,
-                                         sites: result)
+  scope.partitions.add CombinedPartition(
+    routes: routes, words: words, sites: result
+  )
 
 proc scheduleSites(
-  plan: var StencilSchedule; ctx: Context; words: bool; count: int
+  plan: var StencilSchedule;
+  ctx: Context;
+  words: bool;
+  count: int
 ) =
   plan.interior = count
   if plan.pending.len == 0: return
   let
-    sites = combined(haloScopes[haloScopes.len-1], plan.routes, words)
+    scope = haloScopes[haloScopes.len-1]
+    sites =
+      if plan.mapped.len == 0: combined(scope, plan.routes, words)
+      else: mappedCombined(scope, plan, words, count)
     indices = sites.order
   plan.interior = sites.interior
   if indices != nil:
     plan.order = cast[unchecked ptr UncheckedArray[int32]](
-      reading(ctx, indices))
+      reading(ctx, indices)
+    )
 
 proc schedule[K; L: static[int]](
-  plan: var StencilSchedule; ctx: Context; d: var Domain[K, L]; count: int
+  plan: var StencilSchedule;
+  ctx: Context;
+  d: var Domain[K, L];
+  count: int
 ) {.untyped.} =
   scheduleSites(plan, ctx, K is PackedWord, count)
   # The partition numbers scalar sites in packed order for every layout.
@@ -401,10 +574,18 @@ proc finishBoundary(plan: StencilSchedule) =
 func boundaryOrder(plan: StencilSchedule): unchecked ptr UncheckedArray[int32] =
   if plan.order == nil: return nil
   cast[unchecked ptr UncheckedArray[int32]](
-    cast[uint](plan.order) + uint(plan.interior*sizeof(int32)))
+    cast[uint](plan.order) + uint(plan.interior*sizeof(int32))
+  )
 
-template launchStencil(ctx, name, env, count, plan, body, bindBoundary: untyped)
-    {.untyped.} =
+template launchStencil(
+  ctx: untyped,
+  name: untyped,
+  env: untyped,
+  count: untyped,
+  plan: untyped,
+  body: untyped,
+  bindBoundary: untyped
+) {.untyped.} =
   launch(ctx, name, addr env, plan.interior, body)
   if plan.interior < count:
     finishBoundary(plan)
@@ -412,8 +593,11 @@ template launchStencil(ctx, name, env, count, plan, body, bindBoundary: untyped)
     env.order = boundaryOrder(plan)
     launch(ctx, name, addr env, count - plan.interior, body)
 
-proc haloData(ctx: Context; binding: HaloBinding; plan: StencilSchedule):
-    pointer =
+proc haloData(
+  ctx: Context;
+  binding: HaloBinding;
+  plan: StencilSchedule
+): pointer =
   let pending = binding.pending
   if pending != nil and not pending.ready:
     require(pending in plan.pending, "unplanned read of a pending halo")
@@ -493,7 +677,8 @@ func partAt[C](base: pointer; offset: int): ptr C {.untyped, inline.} =
 
 proc readPhysical[C, T, K; L: static[int]](
   v: StencilInput[T, K];
-  slot, offset: int
+  slot: int,
+  offset: int
 ): C {.untyped.} =
   # There is one base, whose memory a GPU then knows. With a choice of two,
   # compilers may load either from an address on the stack.
@@ -506,11 +691,12 @@ proc readPhysical[C, T, K; L: static[int]](
 
 func neighbour[T, K](
   v: StencilInput[T, K];
-  site, step: int;
+  site: int,
+  step: int;
   point: StencilPoint
 ): int {.untyped, inline.} =
   ## The entry of a site for a point of the stencil
-  let k = componentIndex(point.ordinal, v.points-1)
+  let k = componentIndex(point.ordinal, v.points - 1)
   if v.parities != nil:
     let tag = v.parities[k]
     discard componentIndex(ord(tag != v.outputParity), 0)
@@ -525,7 +711,7 @@ proc readShifted[T, K, C; L: static[int]](
 ): C {.untyped.} =
   when K is PackedLane:
     readPhysical[C, T, K, L](
-      v, neighbour(v, n.outer*L+n.lane, 1, entry), offset
+      v, neighbour(v, n.outer*L + n.lane, 1, entry), offset
     )
   else:
     if v.order == Lexicographic:
@@ -537,13 +723,14 @@ proc readShifted[T, K, C; L: static[int]](
       partAt[C](v.local, at + (received and v.apart))[]
     else:
       readPhysical[C, T, K, L](
-        v, neighbour(v, n.outer*L+n.lane, 1, entry), offset
+        v, neighbour(v, n.outer*L + n.lane, 1, entry), offset
       )
 
 proc gather[T, K, C, Q; L: static[int]](
   v: StencilInput[T, K];
   n: PackedIndex[L];
-  entry, offset: int;
+  entry: int,
+  offset: int;
   part: typedesc[C];
   room: var Q
 ) {.untyped, noinline.} =
@@ -617,7 +804,8 @@ template stencilPart[T, K, I; N: static[int]](
   v: StencilInput[Matrix[T, N], K];
   n: I;
   entry: StencilPoint;
-  i, j: int
+  i: int,
+  j: int
 ): untyped {.untyped.} =
   readShifted(
     v, n, entry,

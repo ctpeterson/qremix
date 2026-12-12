@@ -41,6 +41,9 @@ proc binaryTransfer*(
   fields: int;
   precision: int = 0
 ): Transfer =
+  ## How the values of some fields lie in a region of a file without a header,
+  ## in the machine's byte order. The precision H, S or D converts
+  ## floating-point values.
   let kind =
     if precision != 0: floatKind(precision) else: site.numbers[0].memory
   Transfer(
@@ -52,8 +55,11 @@ proc regionTransfer*[T](
   f: Field[T];
   region: FieldRegion;
   offset: int;
-  checked, bigEndian: bool
+  checked: bool,
+  bigEndian: bool
 ): Transfer {.untyped.} =
+  ## One field's values in a region, from the offset of a file. A CRC-32
+  ## follows a checked record.
   result = binaryTransfer(region, siteType(f), 1)
   result.offset = offset
   result.bigEndian = bigEndian
@@ -68,6 +74,7 @@ proc storeRegion*[T](
   f: Field[T];
   t: Transfer
 ) {.untyped, raises.} =
+  ## Write a field's values, then the big-endian CRC-32 of a checked record.
   let sums = store(file, t, asArray(f))
   if t.checks == StreamChecks:
     var footer = ""
@@ -79,6 +86,8 @@ proc loadRegion*[T](
   f: var Field[T];
   t: Transfer
 ) {.untyped, raises.} =
+  ## Read a field's values, and compare the CRC-32 of a checked record. Fails
+  ## if the file ends early or the checksum differs.
   let size = t.bytes + (if t.checks == StreamChecks: 4 else: 0)
   check(t.offset <= file.size - size, file.path & " ends early")
   let sums = load(file, t, asArray(f))

@@ -47,10 +47,15 @@ func declaredStencil[Schema: static[string]](
 ): Stencil[Schema] =
   Stencil[Schema](geometry: geometry)
 
-template checkedStencilSchema(library: typedesc; rows: static[string]): string
-    {.plugin: "../compiler/stencilsyntax".}
-template stencilNames(library: typedesc; rows: static[string]): untyped
-    {.plugin: "../compiler/stencilsyntax".}
+template checkedStencilSchema(
+  library: typedesc;
+  rows: static[string]
+): string {.plugin: "../compiler/stencilsyntax".}
+
+template stencilNames(
+  library: typedesc;
+  rows: static[string]
+): untyped {.plugin: "../compiler/stencilsyntax".}
 
 template acquireRead[Schema: static[string]](
   ctx: Context;
@@ -79,14 +84,18 @@ proc patternStencil[Pattern: static[string]](
   finishStencil(result.geometry)
 
 template startStencil(
-  l: Lattice[RemixLanes]; parity: int; pattern: string
+  l: Lattice[RemixLanes];
+  parity: int;
+  pattern: string
 ): untyped {.untyped.} =
   block:
     const known = pattern
     patternStencil[known](l, parity)
 
 template startStencil(
-  l: Lattice[RemixLanes]; unset, parity: int
+  l: Lattice[RemixLanes];
+  unset: int,
+  parity: int
 ): untyped {.untyped.} =
   newStencilGeometry(l, parity)
 

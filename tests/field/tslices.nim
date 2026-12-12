@@ -37,7 +37,9 @@ proc run() =
   let
     l = newLattice([16, 8*worldSize()], mpi = [1, worldSize()], simd = [2, 2])
     cb = l.newCheckerboardLattice()
-  var f = cb.newField(Complex[S], layout = Lexicographic)
+  var
+    f = cb.newField(Complex[S], layout = Lexicographic)
+    equal = l.newField(int64)
 
   f.setParity(Odd)
   within Accelerator:
@@ -47,25 +49,24 @@ proc run() =
       let c = cb.globalCoords(n, Odd)
 
       dst[n] = Complex[S](c[0] + c[1], 1)
+
   let total = sum(f)
 
   for axis in 0..1:
     let planes = sliceSum(f, axis)
-
-    assert planes.len == l.geometry.globalDims[axis], "slice count"
     var sumAll = 0.0
 
+    assert planes.len == l.geometry.globalDims[axis], "slice count"
     for i in 0..<planes.len:
       var expected = 0
 
-      for j in 0..<l.geometry.globalDims[1-axis]:
+      for j in 0..<l.geometry.globalDims[1 - axis]:
         if ((i + j) and 1) == 1: expected += i + j
       assert planes[i].re == float64(expected), "real plane sum"
-      assert planes[i].im == float64(l.geometry.globalDims[1-axis] div 2),
+      assert planes[i].im == float64(l.geometry.globalDims[1 - axis] div 2),
         "imag plane sum"
       sumAll += planes[i].re
     assert sumAll == total.re, "total sum"
-  var equal = l.newField(int64)
 
   within Host:
     var dst = equal.view(WriteDiscard)

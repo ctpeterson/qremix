@@ -34,6 +34,8 @@ func contractPacked*[Site; L, N: static[int]](
   a: ptr Site,
   b: ptr Site
 ) {.untyped.} =
+  ## outp = a*b, for N by N matrices of packed complex numbers of L lanes.
+  ## The products and sums come in the order of `*`, so that both round alike.
   for i in 0..<N:
     for j in 0..<N:
       for lane in 0..<L:
@@ -43,8 +45,13 @@ func contractPacked*[Site; L, N: static[int]](
           br = b[].data[0][j].re.data[lane]
           bi = b[].data[0][j].im.data[lane]
 
-        outp.data[i][j].re.data[lane] = ar*br - ai*bi
-        outp.data[i][j].im.data[lane] = ar*bi + ai*br
+        var
+          re = ar*br
+          im = ar*bi
+        re = re - ai*bi
+        im = im + ai*br
+        outp.data[i][j].re.data[lane] = re
+        outp.data[i][j].im.data[lane] = im
       for k in 1..<N:
         for lane in 0..<L:
           let
@@ -53,7 +60,12 @@ func contractPacked*[Site; L, N: static[int]](
             br = b[].data[k][j].re.data[lane]
             bi = b[].data[k][j].im.data[lane]
 
-          outp.data[i][j].re.data[lane] =
-            outp.data[i][j].re.data[lane] + (ar*br - ai*bi)
-          outp.data[i][j].im.data[lane] =
-            outp.data[i][j].im.data[lane] + (ar*bi + ai*br)
+          var
+            re = outp.data[i][j].re.data[lane]
+            im = outp.data[i][j].im.data[lane]
+          re = re + ar*br
+          re = re - ai*bi
+          im = im + ar*bi
+          im = im + ai*br
+          outp.data[i][j].re.data[lane] = re
+          outp.data[i][j].im.data[lane] = im

@@ -37,6 +37,8 @@ import std/envvars
 
 export Address
 
+const SmallestSpare = 1 shl 16 ## Smaller blocks are quick to allocate.
+
 type
   DeviceMemory* = object
     ## Counts and bytes of memory on one rank's device. A build for the CPU
@@ -51,6 +53,7 @@ type
     reused*: int ## allocations answered with spare memory
     evictions*: int ## times a field, halo or table left a full device
 
+type
   Started = object
     event: Event
     pending: bool
@@ -60,9 +63,13 @@ type
   Work* = ref Started
     ## What an execution context has started on the device
 
+type
   Mode* = enum
+    ## How a view uses its buffer. Reading and Writing need the contents, and
+    ## Overwriting replaces them without reading them.
     Reading, Writing, Overwriting
 
+type
   Copy = object
     ## A copy is current if its version is the buffer's. Writing moves the
     ## buffer and the copy written to a new version, which leaves the other
@@ -80,12 +87,14 @@ type
   Buffer* = ref Storage
     ## Memory that follows its views between the host and the device
 
+type
   Scratch* = object
     ## Memory for the length of a scope
     data*: Address
     bytes: int
     onDevice: bool
 
+type
   Block = object
     data: Address
     bytes: int
@@ -107,11 +116,14 @@ let engine = Engine(stats: DeviceMemory(limit: -1))
 
 proc allocateAligned(
   p: ptr Address;
-  alignment, bytes: csize_t
+  alignment: csize_t,
+  bytes: csize_t
 ): cint {.importc: "posix_memalign", header: "<stdlib.h>".}
+
 proc freeAligned(p: Address) {.importc: "free", header: "<stdlib.h>".}
 
 proc newIdentity*(): int =
+  ## A number that no earlier call on this rank has returned
   inc engine.identities
   engine.identities
 
@@ -157,8 +169,6 @@ proc freeDevice(p: Address; bytes: int) =
   keep(e.spares, p, bytes)
   while e.spares.bytes > e.stats.peak: discard releaseSpare(e)
 
-const SmallestSpare = 1 shl 16 ## Smaller blocks are quick to allocate.
-
 proc allocateHost(bytes: int): Address =
   let e = engine
   result = nil
@@ -194,7 +204,8 @@ proc fillBytes*(p: Address; value, bytes: int) =
   if bytes > 0: discard fill(p, cint(value), csize_t(bytes))
 
 proc copyBytes*(to, source: Address; bytes: int) =
-  ## Copy to, from or within the device.
+  ## Copy to, from or within the device, and wait for the copy and for the
+  ## work before it in the main stream.
   if bytes == 0: return
   startCopy(to, source, bytes)
   finish(mainStream())
@@ -219,31 +230,36 @@ proc mark(w: Work) =
   w.marked = true
 
 proc finished*(w: Work): bool =
+  ## Whether the work is done. It does not wait.
   if w.pending:
     mark(w)
     if finished(w.event): w.pending = false
   not w.pending
 
 proc wait*(w: Work) =
+  ## Wait until the work is done.
   if w.pending:
     mark(w)
     wait(w.event)
   w.pending = false
   w.copies = false
 
-func copies*(w: Work): bool = w.pending and w.copies
+func copies*(w: Work): bool =
+  ## Whether the work may still be copying the host's memory
+  w.pending and w.copies
 
 # Bytes to keep on the device. Open views can take more.
 
 proc parseBytes(text: string): int =
   ## A number, maybe in units of K, M or G
-  var i = 0
+  var
+    i = 0
+    unit = 1
   result = 0
   while i < text.len and text[i] in {'0'..'9'}:
     if result > high(int) div 1024: fail("invalid REMIX_DEVICE_MEMORY")
     result = 10*result + ord(text[i]) - ord('0')
     inc i
-  var unit = 1
   if i > 0 and i == text.len - 1:
     case text[i]
     of 'k', 'K': unit = 1 shl 10
@@ -263,7 +279,7 @@ proc limit(e: Engine): int =
         parseBytes(getEnv("REMIX_DEVICE_MEMORY"))
       else:
         # Leave a tenth of the device to its driver and to MPI.
-        driverMemory() div 10 * 9 div activeJob().deviceRanks
+        (driverMemory() div 10)*9 div activeJob().deviceRanks
   e.stats.limit
 
 proc deviceMemory*(): DeviceMemory =
@@ -350,13 +366,17 @@ proc allocateDevice(bytes: int): Address =
 proc `=destroy`(b: Storage) =
   leaveDevice(engine, addr b)
   freeHost(b.host.data, b.bytes)
+
 proc `=wasMoved`(b: var Storage) =
   b.host.data = nil
   b.device.data = nil
+
 proc `=copy`(dst: var Storage; src: Storage) {.error.}
 proc `=dup`(b: Storage): Storage {.error.}
 
 proc newBuffer*(bytes: int): Buffer =
+  ## A buffer of this many bytes. It takes memory when a view first opens it,
+  ## and has no contents until a view writes them.
   if bytes < 0: fail("invalid buffer size")
   Buffer(
     identity: newIdentity(), bytes: bytes,
@@ -366,8 +386,14 @@ proc newBuffer*(bytes: int): Buffer =
 func identity*(b: Buffer): int = b.identity
 func bytes*(b: Buffer): int = b.bytes
 func version*(b: Buffer): int = b.version
-func ready*(b: Buffer): bool = not empty(b[])
-func onDevice*(b: Buffer): bool = current(b[], true)
+
+func ready*(b: Buffer): bool =
+  ## Whether the buffer has contents
+  not empty(b[])
+
+func onDevice*(b: Buffer): bool =
+  ## Whether the device's copy is current
+  current(b[], true)
 
 proc clear*(b: Buffer) =
   ## Give up the contents.
@@ -385,13 +411,14 @@ proc open*(
 ): Address =
   ## Where the contents are until the buffer is closed. With `work`, its
   ## owner waits for them to arrive.
+  let e = engine
   if b.writing or
       (mode != Reading and (b.host.views > 0 or b.device.views > 0)):
     fail("conflicting field views")
   if mode != Overwriting and empty(b[]):
     fail("reading uninitialized field storage")
 
-  let e = engine
+  # Memory for the copy where the view is
   if onDevice:
     if b.device.data == nil and b.bytes > 0:
       # Its own eviction must not be what makes room.
@@ -400,9 +427,9 @@ proc open*(
       dec b.device.views
       b.place = e.resident.len
       e.resident.add address(b[])
-  elif b.host.data == nil and b.bytes > 0:
-    b.host.data = allocateHost(b.bytes)
+  elif b.host.data == nil and b.bytes > 0: b.host.data = allocateHost(b.bytes)
 
+  # Contents, unless the view replaces them
   if mode != Overwriting and not current(b[], onDevice):
     update(e, address(b[]), onDevice, if onDevice: work else: nil)
   if mode != Reading:
@@ -441,6 +468,7 @@ proc newTable*[T](numbers: openArray[T]): Buffer =
 proc `=destroy`(s: Scratch) =
   if s.onDevice: freeDevice(s.data, s.bytes)
   else: freeAligned(s.data)
+
 proc `=wasMoved`(s: var Scratch) = s.data = nil
 proc `=copy`(dst: var Scratch; src: Scratch) {.error.}
 proc `=dup`(s: Scratch): Scratch {.error.}

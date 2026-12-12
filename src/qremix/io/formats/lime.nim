@@ -38,12 +38,18 @@ const
   LastFlag = 0x4000'u64
 
 type LimeRecord* = object
+  ## One record of a LIME file, as limeRecords finds it.
   kind*: string
   offset*, bytes*: int ## Where the payload is.
 
-func limePadding*(bytes: int): int = (8 - bytes mod 8) mod 8
+func limePadding*(bytes: int): int =
+  ## How many null bytes pad a payload to a multiple of eight.
+  (8 - bytes mod 8) mod 8
 
 func limeHeader*(kind: string; bytes: int; first, last: bool): string =
+  ## The header of a record: the magic number, version 1, whether the record
+  ## begins or ends a message, the payload's length, and the type padded with
+  ## null bytes to 128.
   result = ""
   result.addNumber(LimeMagic, 4, true)
   result.addNumber(1, 2, true)
@@ -63,8 +69,10 @@ func limeText*(kind, text: string; first, last: bool): string =
   for i in 0..limePadding(bytes): result.add '\0'
 
 proc limeRecords*(file: SharedFile): seq[LimeRecord] {.raises.} =
-  result = @[]
+  ## Every record of a file, in order. Fails on a damaged header or a payload
+  ## past the end. Bytes too few for a header at the end are ignored.
   var at = 0
+  result = @[]
   while at <= file.size - HeaderBytes:
     let header = file.get(at, HeaderBytes)
     check(number(header, 0, 4, true) == LimeMagic, "damaged LIME record")

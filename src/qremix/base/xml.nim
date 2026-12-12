@@ -44,16 +44,18 @@ type
     parent, first, past: int
     attributes: seq[Attribute]
   XmlInput* = object
+    ## A parsed XML document
     elements: seq[Element]
     text: string
 
 proc parseXmlInput*(text: string; filename = "<string>"): XmlInput {.raises.} =
   ## Keep each element's range of decoded inner text in a shared string.
+  var
+    parser = default(XmlParser)
+    active = -1
   result = default(XmlInput)
-  var parser = default(XmlParser)
   parser.open(newStringStream(text), filename, {reportWhitespace})
   defer: parser.close()
-  var active = -1
   while true:
     parser.next()
     case parser.kind
@@ -84,9 +86,11 @@ proc parseXmlInput*(text: string; filename = "<string>"): XmlInput {.raises.} =
   if active >= 0 or result.elements.len == 0: raise ValueError
 
 proc loadXml*(filename: string): XmlInput {.raises.} =
+  ## Read and parse an XML file.
   parseXmlInput(readFile(filename), filename)
 
 func rootName*(xml: XmlInput): string =
+  ## The name of the document element
   if xml.elements.len == 0: "" else: xml.elements[0].name
 
 func locate(xml: XmlInput; path: openArray[string]): int =
@@ -106,6 +110,8 @@ proc xmlParam*[T](
   path: openArray[string];
   defaultValue: T
 ): T {.untyped, raises.} =
+  ## The text of the element at the path as a T, or the default if there is
+  ## no such element
   let i = xml.locate(path)
   if i < 0: return defaultValue
   let value = xml.text[xml.elements[i].first..<xml.elements[i].past].strip
@@ -117,12 +123,15 @@ proc xmlAttr*[T](
   name: string;
   defaultValue: T
 ): T {.untyped, raises.} =
+  ## An attribute of the element at the path as a T, or the default if there
+  ## is no such attribute
   let i = xml.locate(path)
   if i >= 0:
     for a in xml.elements[i].attributes:
       if a.name == name: return parseParameter(a.value, defaultValue)
   defaultValue
 
+# What letXml has read, by path, for printXml
 var observed {.threadvar.}: seq[Attribute]
 
 proc note[T](path: string; value: T): T {.untyped.} =
@@ -138,8 +147,11 @@ proc readInput(filename: string): XmlInput =
   try: result = loadXml(filename)
   except: quit("Cannot read QrEmiX XML input '" & filename & "'", 1)
 
-proc readElement[T](xml: XmlInput; path: openArray[string]; d: T): T
-    {.untyped.} =
+proc readElement[T](
+  xml: XmlInput;
+  path: openArray[string];
+  d: T
+): T {.untyped.} =
   let name = path.join("/")
   try: result = note(name, xml.xmlParam(path, d))
   except: quit("Invalid XML parameter '" & name & "'", 1)
@@ -154,13 +166,17 @@ proc readAttribute[T](
   try: result = note(key, xml.xmlAttr(path, name, d))
   except: quit("Invalid XML attribute '" & key & "'", 1)
 
-template xmlBindings(library: typedesc; file, body: untyped)
-    {.plugin: "deps/parambindings".}
+template xmlBindings(
+  library: typedesc;
+  file: untyped,
+  body: untyped
+) {.plugin: "deps/parambindings".}
 
 template letXml*(filename, body: untyped) {.untyped.} =
   ## Bind names in the block, including nested sections and attr(name, default).
   xmlBindings(XmlInput, filename, body)
 
 proc printXml*() =
+  ## Print what letXml has read on the master rank.
   print "XML parameters:"
   for a in observed: print "  ", a.name, ": ", a.value

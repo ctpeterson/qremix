@@ -38,6 +38,9 @@ import qremix/rng/generators/mt19937
 import qremix/rng/generators/ranlux48
 import qremix/rng/generators/sitmo
 
+type SiteEngine = Mt19937|Ranlux48|Sitmo|RngMilcV7|CountedGenerator|
+                  ConcatGenerator
+
 func siteStream*[R](
   algorithm: typedesc[R];
   seed: uint64,
@@ -49,7 +52,8 @@ func siteStream*[R](
 
 template siteStream*[R](
   algorithm: typedesc[ConcatGenerator[ptr R]];
-  seed, globalSite: uint64
+  seed: uint64,
+  globalSite: uint64
 ): untyped {.untyped.} =
   {.error: "a per-site stream must own its generator state".}
 
@@ -75,9 +79,6 @@ proc seed*[K: static[RngMilcKind]; I, J: SomeInteger](
 
 proc seed*[I, J: SomeInteger](r: var MRG32k3a; seed: I; index: J) {.untyped.} =
   r.seedIndep(rootSeed(uint64(seed)), index)
-
-type SiteEngine = Mt19937|Ranlux48|Sitmo|RngMilcV7|CountedGenerator|
-                  ConcatGenerator
 
 proc seed*[R: SiteEngine; I, J: SomeInteger](
   r: var R;

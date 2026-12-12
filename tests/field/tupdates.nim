@@ -48,6 +48,8 @@ proc testFields(packed: bool) =
     y = l.newField(Real[D])
     v = l.newField(V)
     u = l.newField(M)
+    w = v.newLike()
+
   x.fill(Real[D](3))
   y.fill(Real[D](5))
   within Accelerator:
@@ -59,9 +61,8 @@ proc testFields(packed: bool) =
       for i in 0..<3:
         a[n][i] = Complex[D](float64(i), 1.0)
         for j in 0..<3: b[n][i, j] = Complex[D](float64(i - j), 2.0)
-  var
-    w = v.newLike()
   w.copyField(v)
+
   within Accelerator:
     x += y
     x -= 0.5*y
@@ -74,19 +75,23 @@ proc testFields(packed: bool) =
     v -= u*w
     u -= 2.0
     u *= u
+
   # Outside of a context too
   x += y*y
   x /= y
+
   within Host:
     let
       a = x.view(Read)
       b = v.view(Read)
       c = u.view(Read)
+
     for n in l.sites(Dense):
       let first = (3.0 + 5.0 - 2.5)*4.0/2.0 + 1.0 - 3.0
       var
         m = default(M)
         z = default(V)
+
       for i in 0..<3:
         z[i] = Complex[D](float64(i), 1.0)
         for j in 0..<3: m[i, j] = Complex[D](float64(i - j), 2.0)
@@ -99,11 +104,13 @@ proc testFields(packed: bool) =
 
 proc updated(x: var Field[Real[D]]; y: Field[Real[D]]): int =
   let first = newIdentity()
+
   within Accelerator: x += 2.0*y - x
   newIdentity() - first
 
 proc assigned(x: var Field[Real[D]]; y: Field[Real[D]]): int =
   let first = newIdentity()
+
   within Accelerator: x = x + 2.0*y - x
   newIdentity() - first
 
@@ -113,6 +120,7 @@ proc testFusion() =
   var
     x = l.newField(Real[D])
     y = l.newField(Real[D])
+
   x.fill(Real[D](3))
   y.fill(Real[D](5))
   when not defined(remixNoFusion):
@@ -126,6 +134,7 @@ proc testSequence() =
   var
     x: seq[Field[V]] = @[]
     y: seq[Field[V]] = @[]
+
   for mu in 0..<2:
     x.add l.newField(V)
     y.add l.newField(V)
@@ -134,17 +143,19 @@ proc testSequence() =
         a = x[mu].view(WriteDiscard)
         b = y[mu].view(WriteDiscard)
 
-
       parallel for n in l.sites(Dense):
         for i in 0..<3:
           a[n][i] = Complex[D](float64(i))
           b[n][i] = Complex[D](1)
+
   within Accelerator:
     for mu in 0..<2: x[mu] += 0.5*y[mu]
   for mu in 0..<2: x[mu] *= 2.0
+
   for mu in 0..<2:
     within Host:
       let a = x[mu].view(Read)
+
       for n in l.sites(Dense):
         for i in 0..<3: assert a[n][i] == Complex[D](2.0*float64(i) + 1.0)
 
@@ -155,6 +166,7 @@ proc testKernels() =
     v = l.newField(V)
     u = l.newField(M)
     s = l.newField(Vector[V, 4])
+
   template check(where, domain: untyped) {.untyped.} =
     within where:
       var
@@ -200,6 +212,7 @@ proc testKernels() =
         b3 = v.view(Read)
         c3 = u.view(Read)
         d3 = s.view(Read)
+
       for n in l.sites(Dense):
         assert a3[n] == Real[D](2)
         assert b3[n][0] == Complex[D](0, 10)
@@ -215,16 +228,19 @@ proc testKernels() =
         assert d3[n][0][0] == Complex[D](1, 0)
         assert d3[n][2][0] == Complex[D](7, 2)
         assert d3[n][2][1] == Complex[D](5, 2)
+
   check(Accelerator, Packed)
   check(Accelerator, Dense)
   check(Host, Packed)
   check(Host, Dense)
+
   # An index is evaluated once.
   within Host:
     var
       b = v.view(WriteDiscard)
       list = [1, 2, 3]
       calls = 0
+
     for n in l.sites(Dense):
       for i in 0..<3: b[n][i] = Complex[D](0)
       b[n][counted(calls, 1)] += 1.0
@@ -238,6 +254,7 @@ proc testNames() =
   var
     target = Complex[D](1, 2)
     p = Complex[D](1)
+
   p += target
   target *= target
   target -= p*target

@@ -34,6 +34,7 @@ import qremix/comms/communicator
 import qremix/field/transfers
 import qremix/io/formats/arrays
 import qremix/layout/geometry
+
 import std/dirs
 import std/paths
 import std/syncio
@@ -56,28 +57,36 @@ template invalid(body: untyped) {.untyped.} =
 
 proc checkFields() {.raises.} =
   ## Two fields, one mask, and the arrays that hold them in C order.
-  let l = newLattice([4, 8, 8])
-  var id = uint64(getpid())
-  broadcast(id)
   let
-    dir = "/tmp/remix-field-arrays-" & $id
+    l = newLattice([4, 8, 8])
     spec = descriptor("fields.bin", "float32", "[2,4,8,8]")
     maskSpec = descriptor("mask.bin", "uint8", "[4,8,8]")
+    other = descriptor("fields.bin", "float32", "[2,8,4,8]")
+  var
+    id = uint64(getpid())
+    fields = [l.newField(Real[D]), l.newField(Real[D])]
+    missing = false
+
+  broadcast(id)
+  let dir = "/tmp/remix-field-arrays-" & $id
+
   if worldRank() == 0: createDir(path(dir))
   barrier()
 
-  var fields = [l.newField(Real[D]), l.newField(Real[D])]
   for i in 0..1:
     within Host:
       var v = fields[i].view(WriteDiscard)
+
       for n in l.sites(Dense):
         let x = l.globalCoords(n, UnsetParity)
+
         v[n] = Real[D](x[2] + 8*(x[1] + 8*(x[0] + 4*i)))
   saveFields(fields, dir, spec)
   if worldRank() == 0:
     let data = readArray[float64](dir, spec)
-    for i in 0..<512: require(data[i] == float64(i), "C order of fields")
     var mask: seq[uint8] = @[]
+
+    for i in 0..<512: require(data[i] == float64(i), "C order of fields")
     for i in 0..<256: mask.add(if i mod 3 == 0: 2'u8 else: 0'u8)
     writeArray(dir, maskSpec, mask)
   barrier()
@@ -85,22 +94,24 @@ proc checkFields() {.raises.} =
   for i in 0..1: fields[i].fill(Real[D](-1))
   loadFields(fields, dir, spec)
   let mask = readMask(l, dir, maskSpec)
+
   within Host:
     let
       a = fields[0].view(Read)
       b = fields[1].view(Read)
       m = mask.view(Read)
+
     for n in l.sites(Dense):
-      let x = l.globalCoords(n, UnsetParity)
-      let i = x[2] + 8*(x[1] + 8*x[0])
+      let
+        x = l.globalCoords(n, UnsetParity)
+        i = x[2] + 8*(x[1] + 8*x[0])
+
       require(a[n] == Real[D](i) and b[n] == Real[D](256 + i), "field values")
       require(m[n] == Real[S](ord(i mod 3 == 0)), "mask values")
 
-  let other = descriptor("fields.bin", "float32", "[2,8,4,8]")
   invalid: loadFields(fields, dir, other)
   invalid: loadFields(fields, dir, maskSpec)
   invalid: saveFields(fields, dir, descriptor("f.bin", "uint8", "[2,4,8,8]"))
-  var missing = false
   try: loadFields(fields, dir, descriptor("no.bin", "float32", "[2,4,8,8]"))
   except ErrorCode as code: missing = code == IOError
   require(missing, "expected a missing file")
@@ -112,6 +123,10 @@ proc check() {.raises.} =
     dir = "/tmp/remix-arrays-" & $getpid()
     file = dir & "/sample.bin"
     spec = descriptor("sample.bin", "float32", "[2]")
+    zero = descriptor("empty.bin", "float64", "[0]")
+    empty: seq[float64] = @[]
+  var bad = parseJson("{}")
+
   createDir(path(dir))
   defer: removeDir(path(dir))
 
@@ -120,7 +135,6 @@ proc check() {.raises.} =
   for name in ["", "../sample.bin", "sub/../sample.bin", "/sample.bin"]:
     invalid: discard arrayMeta(descriptor(name, "float32", "[2]"))
   invalid: discard arrayMeta(descriptor("sample.bin", "float16", "[2]"))
-  var bad = parseJson("{}")
   invalid: discard arrayMeta(bad.root)
   require(arraySize(descriptor("sample.bin", "float32", "[3,0]")) == 0,
           "empty extent")
@@ -128,6 +142,7 @@ proc check() {.raises.} =
   writeArray(dir, spec, [1.0, -2.5], write = false)
   writeFile(file, "\x00\x00\x80\x3f\x00\x00\x20\xc0")
   let data = readArray[float64](dir, spec)
+
   require(data.len == 2 and data[0] == 1.0 and data[1] == -2.5, "wire values")
   invalid: writeArray(dir, spec, [1'f32])
   invalid: writeArray(dir, spec, [1'u8, 2'u8])
@@ -136,8 +151,6 @@ proc check() {.raises.} =
   for length in [7, 9]:
     writeFile(file, newString(length))
     invalid: discard readArray[float32](dir, spec)
-  let zero = descriptor("empty.bin", "float64", "[0]")
-  let empty: seq[float64] = @[]
   writeArray(dir, zero, empty)
   require(readArray[float64](dir, zero).len == 0, "empty array round trip")
 

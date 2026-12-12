@@ -39,7 +39,16 @@ import qremix/field/private/lanes
 
 export half, precision
 
-type TensorNames = object
+type
+  TensorNames = object
+  TensorAxis[I: static[int]] = object
+
+# Type functions, which a compiler plugin evaluates. storageType(P) is the
+# number type of precision P, and checkedExtent a positive extent; the types
+# below use them, so this group comes first. packedType gives a site's type with
+# SIMD lanes, scalarType the scalar that a tensor is made of, wideType the same
+# tensor at double precision or with 64-bit integers, and laneType the type of
+# one lane.
 
 template storageType*(
   p: static[int];
@@ -71,20 +80,26 @@ template laneType*[T](
 
 type
   Real*[P: static[int]] = object
+    ## A real number at precision P, which is H, S or D
     value*: storageType(P)
   Complex*[P: static[int]] = object
+    ## A complex number at precision P
     re*, im*: storageType(P)
 
 type
   Vector*[T; N: static[int] = nc] = object
+    ## N components, by default one for each color
     data*: array[checkedExtent(N), T]
   Matrix*[T; N: static[int] = nc] = object
+    ## N by N components, row by row
     data*: array[checkedExtent(N), array[checkedExtent(N), T]]
 
 type
   Word*[T; L: static[int]] = object
+    ## One number for each of L SIMD lanes, which are independent sites
     data*: array[checkedExtent(L), T]
   PackedComplex*[P, L: static[int]] = object
+    ## L complex numbers, with real and imaginary parts in separate words
     re*, im*: Word[storageType(P), L]
 
 # All of these are inlined, so that small tensors stay in registers. Only to
@@ -105,6 +120,7 @@ type
 # The original float64 procedures also serve existing callers that take
 # a constructor as a procedure value.
 func real*[P: static[int]](x: float64): Real[P] {.untyped.} =
+  ## x rounded to precision P
   when P == H: Real[P](value: toHalf(x))
   else: Real[P](value: storageType(P)(x))
 
@@ -118,6 +134,7 @@ func complex*[P: static[int]](
   re: float64;
   im: float64 = 0.0
 ): Complex[P] {.untyped.} =
+  ## re + i im, with each part rounded to precision P
   Complex[P](re: Real[P](re).value, im: Real[P](im).value)
 
 template Complex*[P: static[int]](
@@ -131,6 +148,7 @@ template Complex*[P: static[int]](
 func Complex*[P: static[int]](x: Complex[P]): Complex[P] = x
 
 func toDouble*[P: static[int]](x: Real[P]): float64 {.untyped.} =
+  ## The same number as a float64, which holds every precision exactly
   when P == H: float64(toSingle(x.value))
   else: float64(x.value)
 
@@ -237,6 +255,7 @@ func conj*[P: static[int]](a: Complex[P]): Complex[P] {.untyped.} =
   Complex[P](re: a.re, im: -a.im)
 
 func norm2*[P: static[int]](a: Complex[P]): Real[P] {.untyped.} =
+  ## The squared modulus, re² + im²
   Real[P](value: a.re*a.re + a.im*a.im)
 
 template `[]`*[T; N: static[int]](
@@ -371,15 +390,18 @@ func `*`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
 
 func accumulate[S, T, U](sum: var S; a: T; b: U) {.untyped.} = sum = sum + a*b
 
-func accumulate[P: static[int]](sum: var Complex[P]; a, b: Complex[P]) {.
-  untyped
-.} =
+func accumulate[P: static[int]](
+  sum: var Complex[P];
+  a: Complex[P],
+  b: Complex[P]
+) {.untyped.} =
   sum.re = sum.re + a.re*b.re - a.im*b.im
   sum.im = sum.im + a.re*b.im + a.im*b.re
 
 func accumulate[P, L: static[int]](
   sum: var PackedComplex[P, L];
-  a, b: PackedComplex[P, L]
+  a: PackedComplex[P, L],
+  b: PackedComplex[P, L]
 ) {.untyped.} =
   addProduct(sum.re, a.re, b.re)
   subtractProduct(sum.re, a.im, b.im)
@@ -390,22 +412,19 @@ func `*`*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N):
       var sum = a.data[i][0]*b.data[0][j]
-      unrolled(k, N - 1):
-        accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
+      unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
       result.data[i][j] = sum
 
 func `*`*[P, L, N: static[int]](
   a: Matrix[PackedComplex[P, L], N],
   b: Matrix[PackedComplex[P, L], N]
 ): Matrix[PackedComplex[P, L], N] {.
-  untyped,
-  semantics: "remix.packedMatrixProduct"
+  untyped, semantics: "remix.packedMatrixProduct"
 .} =
   unrolled(i, N):
     unrolled(j, N):
       var sum = a.data[i][0]*b.data[0][j]
-      unrolled(k, N - 1):
-        accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
+      unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
       result.data[i][j] = sum
 
 func `*`*[T, U; N: static[int]](
@@ -416,8 +435,6 @@ func `*`*[T, U; N: static[int]](
     var sum = a.data[i][0]*v.data[0]
     unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], v.data[k + 1])
     result.data[i] = sum
-
-type TensorAxis[I: static[int]] = object
 
 func applyAlong[T, U; N, K, axis: static[int]](
   a: Matrix[T, N];
@@ -434,6 +451,7 @@ func applyAlong[T, U; N, K, axis: static[int]](
       result.data[i] = applyAlong(a, v.data[i], TensorAxis[axis-1])
 
 template applyAt*(a, v: typed; axis: static[int]): untyped {.untyped.} =
+  ## a applied to one vector axis of v, where 0 is the outermost
   applyAlong(a, v, TensorAxis[axis])
 
 func tensorProduct*[T; N, K: static[int]](
@@ -458,6 +476,7 @@ func adj*[T: SomeNumber|Real|Complex|Word|PackedComplex](a: T): T {.untyped.} =
   conj(a)
 
 func adj*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+  ## The conjugate transpose, a†
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = adj(a.data[j][i])
 
@@ -465,21 +484,25 @@ func dot*[T: SomeNumber|Real|Complex|Word|PackedComplex](
   a: T,
   b: T
 ): T {.untyped.} =
+  ## conj(a)*b, conjugate-linear in a
   conj(a)*b
 
 func accumulateDot[S, T](sum: var S; a, b: T) {.untyped.} =
   ## Add conj(a)*b to a sum.
   sum = sum + dot(a, b)
 
-func accumulateDot[P: static[int]](sum: var Complex[P]; a, b: Complex[P]) {.
-  untyped
-.} =
+func accumulateDot[P: static[int]](
+  sum: var Complex[P];
+  a: Complex[P],
+  b: Complex[P]
+) {.untyped.} =
   sum.re = sum.re + a.re*b.re + a.im*b.im
   sum.im = sum.im + a.re*b.im - a.im*b.re
 
 func accumulateDot[P, L: static[int]](
   sum: var PackedComplex[P, L];
-  a, b: PackedComplex[P, L]
+  a: PackedComplex[P, L],
+  b: PackedComplex[P, L]
 ) {.untyped.} =
   addProduct(sum.re, a.re, b.re)
   addProduct(sum.re, a.im, b.im)
@@ -490,6 +513,7 @@ func dot*[T; N: static[int]](
   a: Vector[T, N],
   b: Vector[T, N]
 ): scalarType(T) {.untyped.} =
+  ## The sum of dot over the components. Lanes stay separate.
   result = dot(a.data[0], b.data[0])
   unrolled(i, N - 1): accumulateDot(result, a.data[i + 1], b.data[i + 1])
 
@@ -519,6 +543,7 @@ func splat*[T; L: static[int]](
   shape: typedesc[Word[T, L]];
   x: T
 ): Word[T, L] {.untyped.} =
+  ## A word with x in every lane
   when inRegisters(T, L):
     when T is SomeFloat: fillLanes(L, start(result), x)
     else: fillLanes(L, start(result), x.value)
@@ -527,23 +552,23 @@ func splat*[T; L: static[int]](
 
 func addProduct[T; L: static[int]](
   z: var Word[T, L];
-  a, b: Word[T, L]
+  a: Word[T, L],
+  b: Word[T, L]
 ) {.untyped.} =
   ## Add a*b to z.
   when inRegisters(T, L): addProductLanes(L, start(z), start(a), start(b))
   else:
-    for lane in 0..<L:
-      z.data[lane] = z.data[lane] + a.data[lane]*b.data[lane]
+    for lane in 0..<L: z.data[lane] = z.data[lane] + a.data[lane]*b.data[lane]
 
 func subtractProduct[T; L: static[int]](
   z: var Word[T, L];
-  a, b: Word[T, L]
+  a: Word[T, L],
+  b: Word[T, L]
 ) {.untyped.} =
   ## Subtract a*b from z.
   when inRegisters(T, L): subtractProductLanes(L, start(z), start(a), start(b))
   else:
-    for lane in 0..<L:
-      z.data[lane] = z.data[lane] - a.data[lane]*b.data[lane]
+    for lane in 0..<L: z.data[lane] = z.data[lane] - a.data[lane]*b.data[lane]
 
 func `+`*[T; L: static[int]](a, b: Word[T, L]): Word[T, L] {.untyped.} =
   when inRegisters(T, L): addLanes(L, start(result), start(a), start(b))
@@ -643,6 +668,7 @@ func `/`*[T; A: SomeNumber|Real|Complex; L: static[int]](
     for lane in 0..<L: result.data[lane] = a/b.data[lane]
 
 func horizontalSum*[T; L: static[int]](a: Word[T, L]): T {.untyped.} =
+  ## The sum of the lanes, in their order
   result = a.data[0]
   for i in 1..<L: result = result + a.data[i]
 
@@ -650,6 +676,7 @@ func rotate*[T; L: static[int]](
   a: Word[T, L];
   displacement: int
 ): Word[T, L] {.untyped.} =
+  ## Lane i of the result is lane (i + displacement) mod L of a.
   let d = (displacement mod L + L) mod L
 
   for i in 0..<L: result.data[i] = a.data[(i+d) mod L]
@@ -659,6 +686,7 @@ func loadWord*[T; L: static[int]](
   src: openArray[T];
   first: int
 ): Word[T, L] {.untyped.} =
+  ## The L numbers of src from first on
   for i in 0..<L: result.data[i] = src[first+i]
 
 proc storeWord*[T; L: static[int]](
@@ -666,13 +694,13 @@ proc storeWord*[T; L: static[int]](
   first: int;
   a: Word[T, L]
 ) {.untyped.} =
+  ## Store the lanes of a in dst from first on.
   for i in 0..<L: dst[first+i] = a.data[i]
 
 func permuteWord[T; L, level: static[int]](
   a: Word[T, L];
   index: typedesc[TensorAxis[level]]
 ): Word[T, L] {.untyped.} =
-  ## As in Grid, exchange logical lanes i and i xor (L shr (level+1)).
   when (L and (L - 1)) != 0 or level < 0 or (L shr (level + 1)) == 0:
     {.error: "invalid permutation level for this lane count".}
   for i in 0..<L: result.data[i] = a.data[i xor (L shr (level+1))]
@@ -681,6 +709,7 @@ template permute*[T; L: static[int]](
   a: Word[T, L];
   level: static[int]
 ): untyped {.untyped.} =
+  ## As in Grid, exchange logical lanes i and i xor (L shr (level+1)).
   permuteWord(a, TensorAxis[level])
 
 func conj*[T; L: static[int]](a: Word[T, L]): Word[T, L] {.untyped.} =
@@ -698,11 +727,14 @@ func nativeFma64(
   c: float64
 ): float64 {.importc: "fma", header: "<math.h>".}
 
-func fma*(a, b, c: float32): float32 = nativeFma32(a, b, c)
+func fma*(a, b, c: float32): float32 =
+  ## a*b + c, rounded once
+  nativeFma32(a, b, c)
 
 func fma*(a, b, c: float64): float64 = nativeFma64(a, b, c)
 
 func fma*(a, b, c: Half): Half =
+  ## a*b + c, rounded to binary64 and then to binary16
   toHalf(nativeFma64(
     float64(toSingle(a)),
     float64(toSingle(b)),
@@ -775,6 +807,7 @@ func horizontalSum*[P, L: static[int]](
   Complex[P](re: horizontalSum(a.re), im: horizontalSum(a.im))
 
 func timesI*[P: static[int]](a: Complex[P]): Complex[P] {.untyped.} =
+  ## i*a, which only exchanges the parts and negates one
   Complex[P](re: -a.im, im: a.re)
 
 func timesI*[P, L: static[int]](
@@ -790,6 +823,7 @@ func timesI*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
     unrolled(j, N): result.data[i][j] = timesI(a.data[i][j])
 
 func laneValue*[T; L: static[int]](a: Word[T, L]; lane: int): T {.untyped.} =
+  ## The value of one site of a packed value
   a.data[lane]
 
 func putLane*[T; L: static[int]](
@@ -797,6 +831,7 @@ func putLane*[T; L: static[int]](
   lane: int;
   v: T
 ) {.untyped.} =
+  ## Set one site of a packed value.
   a.data[lane] = v
 
 func laneValue*[P, L: static[int]](
@@ -849,8 +884,7 @@ func rearrange*[T; N: static[int]](
   rotated: bool
 ): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
-    unrolled(j, N):
-      result.data[i][j] = rearrange(a.data[i][j], offset, rotated)
+    unrolled(j, N): result.data[i][j] = rearrange(a.data[i][j], offset, rotated)
 
 func laneValue*[T; N: static[int]](
   a: Vector[T, N];
@@ -884,9 +918,12 @@ func broadcastValue[T; L: static[int]](value: T): packedType(T, L) {.untyped.} =
   for i in 0..<L: putLane(result, i, value)
 
 template broadcast*[T](value: T; lanes: static[int]): untyped {.untyped.} =
+  ## A packed value with value in every one of its lanes
   broadcastValue[T, lanes](value)
 
-func widen*[T: SomeNumber](x: T): wideType(T) {.untyped.} = wideType(T)(x)
+func widen*[T: SomeNumber](x: T): wideType(T) {.untyped.} =
+  ## x exactly, at double precision or as a 64-bit integer
+  wideType(T)(x)
 
 func widen*[P: static[int]](x: Real[P]): Real[D] {.untyped.} =
   Real[D](toDouble(x))
@@ -1100,7 +1137,7 @@ template `*=`*[T: Real|Complex|Vector|Matrix|Word|PackedComplex; X](
 ) {.untyped.} =
   block:
     let target = addr a
-    target[] = target[] * b
+    target[] = target[]*b
 
 template `/=`*[T: Real|Complex|Vector|Matrix|Word|PackedComplex; X](
   a: T;
@@ -1108,7 +1145,7 @@ template `/=`*[T: Real|Complex|Vector|Matrix|Word|PackedComplex; X](
 ) {.untyped.} =
   block:
     let target = addr a
-    target[] = target[] / b
+    target[] = target[]/b
 
 func row*[T; N: static[int]](
   a: Matrix[T, N];
@@ -1148,7 +1185,9 @@ func outerProduct*[T; N: static[int]](
 func convertPrecision*[T: SomeFloat; U: SomeFloat](
   target: typedesc[T];
   x: U
-): T {.untyped.} = T(x)
+): T {.untyped.} =
+  ## x at the precision of target. A narrower one rounds to nearest.
+  T(x)
 
 func convertPrecision*[T: SomeFloat](target: typedesc[T]; x: Half): T =
   T(toSingle(x))
@@ -1191,8 +1230,7 @@ func convertPrecision*[T, U; N: static[int]](
   x: Matrix[U, N]
 ): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
-    unrolled(j, N):
-      result.data[i][j] = convertPrecision(T, x.data[i][j])
+    unrolled(j, N): result.data[i][j] = convertPrecision(T, x.data[i][j])
 
 func convertPrecision*[P, Q, L: static[int]](
   target: typedesc[PackedComplex[P, L]];
@@ -1205,3 +1243,4 @@ func convertPrecision*[P, Q, L: static[int]](
 {.pop.}
 
 include tensors/elementary
+include tensors/masks

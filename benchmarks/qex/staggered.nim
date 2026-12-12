@@ -45,6 +45,7 @@ proc lines(u: auto): auto =
   ## The products of three links
   result = u[0].l.newGauge
   for mu in 0..<u.len:
+    let f = result[mu]
     var line = newOneOf(u[mu])
     threads: line := u[mu]
     for i in 1..2:
@@ -53,7 +54,6 @@ proc lines(u: auto): auto =
         let next = u[mu]*(shifter ^* line)
         threadBarrier()
         line := next
-    let f = result[mu]
     threads: f := line
 
 proc pattern(x: auto) =
@@ -81,12 +81,11 @@ proc main() =
     u = lo.newGauge
     x = lo.ColorVector
     y = lo.ColorVector
-  readLinks(u)
-  let long = lines(u)
-  var
     thin = lo.newGauge
     fat = lo.newGauge
     naik = lo.newGauge
+  readLinks(u)
+  let long = lines(u)
   phases(u)
   phases(long)
   threads:
@@ -109,7 +108,9 @@ proc main() =
   # (m² - D²) on even sites. QEX's operator is four times this one, so that
   # the links need no factor.
   let s = newStag(u)
-  var solver = initSolverParams()
+  var
+    solver = initSolverParams()
+    state = newCgState(y, x)
   solver.r2req = 1e-16
   solver.maxits = 10000
   solver.verbosity = 0
@@ -118,7 +119,6 @@ proc main() =
     threadBarrier()
     stagD2ee(s.se, s.so, a, s.g, b, Mass*Mass)
   let operator = (apply: apply, precon: cpNone)
-  var state = newCgState(y, x)
   bench("staggered solve"):
     threads: y := 0
     state.reset

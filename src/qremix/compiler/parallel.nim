@@ -35,6 +35,15 @@ import plugins
 
 import std/strutils
 
+type Loop = object
+  statement, lattice: NifCursor
+  library, geometry: string
+  reduction: string ## The kind of reduction, if it is one
+  coarse, target: NifCursor
+    ## The lattice of a sum by block, and the field that gets it if it is not
+    ## a new one
+  blocks, into: bool
+
 proc librarySites(n: NifCursor; suffix: string): bool =
   if n.kind == Ident: return n.identText == "sites"
   if n.kind == Symbol:
@@ -59,11 +68,6 @@ proc reductionName(n: NifCursor): string =
   of "min": "ReduceMin"
   of "max": "ReduceMax"
   else: ""
-
-type Loop = object
-  statement, lattice: NifCursor
-  library, geometry: string
-  reduction: string ## The kind of reduction, if it is one
 
 proc fail(o: var NifBuilder; n: NifCursor; problem: string) =
   o.addTree errorTree(problem, n.info)
@@ -96,12 +100,12 @@ proc addDomain(o: var NifBuilder; l: Loop; kind: string) =
   o.addSymUse kind & ".0." & l.geometry, l.statement.info
   o.closeTree()
 
-proc addContribution(
-  o: var NifBuilder; l: Loop; n: NifCursor; kind: string
-) =
-  if n.exprKind == TupX:
-    o.openTree("tup", n.info)
+proc addContribution(o: var NifBuilder; l: Loop; n: NifCursor; kind: string) =
+  if n.exprKind == TupX and l.blocks:
+    o.fail(n, "a sum by block is of one value")
+  elif n.exprKind == TupX:
     var c = firstChild(n)
+    o.openTree("tup", n.info)
     while c.hasMore:
       var item = c
       if c.exprKind == KvX or c.otherKind == KvU:
@@ -109,6 +113,10 @@ proc addContribution(
         skip item
       o.addContribution(l, item, kind)
       skip c
+    o.closeTree()
+  elif l.blocks:
+    o.openLibrary(l, "remixBlockSample")
+    o.addSubtree n
     o.closeTree()
   else:
     o.openLibrary(l, "contribution")
@@ -119,10 +127,10 @@ proc addContribution(
 proc addParts(o: var NifBuilder; l: Loop; returned: NifCursor) =
   ## The type of the result for that of what sites return
   if returned.exprKind == TupX:
-    o.openTree("tup", returned.info)
     var
       c = firstChild(returned)
       i = 0
+    o.openTree("tup", returned.info)
     while c.hasMore:
       o.openLibrary(l, "reducedPart")
       o.openTree("at")
@@ -159,9 +167,10 @@ proc returned(n: NifCursor): NifCursor =
   ## What the last return has
   if n.stmtKind == RetS: return firstChild(n)
   if n.kind == TagLit:
-    var c = firstChild(n)
-    var last = NifCursor()
-    var found = false
+    var
+      c = firstChild(n)
+      last = NifCursor()
+      found = false
     while c.hasMore:
       if returns(c):
         last = c
@@ -199,15 +208,14 @@ proc addValue(o: var NifBuilder; l: Loop; n: NifCursor; kind: string) =
     if value.kind == DotToken:
       o.fail(n, "a site of a reduction has to return something")
     else: o.addContribution(l, value, kind)
-  of StmtsS:
-    o.addValues(l, n, kind)
+  of StmtsS: o.addValues(l, n, kind)
   of WhenS:
     # Only one of the branches may be valid.
-    o.openTree("when", n.info)
     var c = firstChild(n)
+    o.openTree("when", n.info)
     while c.hasMore:
-      o.openTree(c.tagId, c.info)
       var part = firstChild(c)
+      o.openTree(c.tagId, c.info)
       while part.hasMore:
         if returns(part):
           o.openTree("stmts", part.info)
@@ -254,8 +262,8 @@ proc addBody(o: var NifBuilder; l: Loop; n: NifCursor; kind: string) =
     o.addIdent "remixSum"
     o.closeTree()
   elif returns(n):
-    o.openTree(n.tagId, n.info)
     var c = firstChild(n)
+    o.openTree(n.tagId, n.info)
     while c.hasMore:
       o.addBody(l, c, kind)
       skip c
@@ -310,12 +318,237 @@ proc emitSites(o: var NifBuilder; l: Loop; kind: string) =
   else: o.addSubtree f.body
   o.closeTree()
 
-proc emitLoop(o: var NifBuilder; l: Loop; kind: string) =
+# A sum by block is two loops. The first sums parts of blocks, on a lattice
+# between the two, and the second the parts of each block:
+#
+#   for p in parts.sites(kind):
+#     for n in fine.sites(p): <body, whose returns add to the part>
+#   for x in coarse.sites(kind):
+#     for p in parts.sites(x): <add the part>
+
+proc local(o: var NifBuilder; kind, name: string) =
+  o.openTree(kind)
+  o.addIdent name
+  o.addEmptyNode3()
+
+proc loopVariable(o: var NifBuilder; name: string) =
+  o.openTree("unpackflat")
+  o.local("let", name)
+  o.addDotToken()
+  o.closeTree()
+  o.closeTree()
+
+proc call(o: var NifBuilder; name: string; args: openArray[string]) =
+  o.openTree("call")
+  o.addIdent name
+  for arg in args: o.addIdent arg
+  o.closeTree()
+
+proc openSites(o: var NifBuilder; l: Loop; name, lattice, kind: string) =
+  ## `for name in lattice.sites(kind)`, parallel
   let n = l.statement
+  o.openTree("for", n.info)
+  o.openTree("call")
+  o.openTree("cchoice")
+  o.addSymUse "siteIndices.0." & l.library, n.info
+  o.addSymUse "siteIndices.1." & l.library, n.info
+  o.closeTree()
+  o.openTree("call")
+  o.addSymUse "domain.0." & l.geometry, n.info
+  o.addIdent lattice
+  o.addSymUse kind & ".0." & l.geometry, n.info
+  o.closeTree()
+  o.closeTree()
+  o.loopVariable(name)
+  o.openTree("stmts", n.info)
+
+proc addZero(o: var NifBuilder; l: Loop; kind: string) =
+  ## var remixAcc, the sum of nothing
+  o.local("var", "remixAcc")
+  o.openLibrary(l, "remixBlockZero")
+  o.addIdent "remixZero"
+  o.addLanes(l, kind)
+  o.addSymUse kind & ".0." & l.geometry, l.statement.info
+  o.closeTree()
+  o.closeTree()
+
+proc addPart(o: var NifBuilder; l: Loop; n: NifCursor) =
+  ## The body of the first loop, where a return adds to the part
+  if n.stmtKind == RetS:
+    let value = firstChild(n)
+    if value.kind == DotToken:
+      o.fail(n, "a site of a reduction has to return something")
+      return
+    o.openTree("stmts", n.info)
+    o.openTree("asgn", n.info)
+    o.addIdent "remixAcc"
+    o.openTree("infix")
+    o.addIdent "+"
+    o.addIdent "remixAcc"
+    o.openLibrary(l, "remixBlockPart")
+    o.call("typeof", ["remixAcc"])
+    o.addSubtree value
+    o.closeTree()
+    o.closeTree()
+    o.closeTree()
+    o.openTree("break", n.info)
+    o.addIdent "remixNext"
+    o.closeTree()
+    o.closeTree()
+  elif returns(n):
+    var c = firstChild(n)
+    o.openTree(n.tagId, n.info)
+    while c.hasMore:
+      o.addPart(l, c)
+      skip c
+    o.closeTree()
+  else: o.addSubtree n
+
+proc emitTarget(o: var NifBuilder; l: Loop) =
+  if l.into: o.addSubtree l.target
+  else: o.addIdent "remixResult"
+
+proc emitBlocks(o: var NifBuilder; l: Loop; kind: string) =
+  let
+    n = l.statement
+    f = asForStmt(n)
+  o.openTree("block", n.info)
+  o.addDotToken()
+  o.openTree("stmts", n.info)
+  o.local("let", "remixFine")
+  o.addSubtree l.lattice
+  o.closeTree()
+  o.local("let", "remixCoarse")
+  o.openLibrary(l, "remixCoarseOf")
+  o.addSubtree l.coarse
+  o.closeTree()
+  o.closeTree()
+  o.local("let", "remixParts")
+  o.openLibrary(l, "remixPartsOf")
+  o.addIdent "remixFine"
+  o.addIdent "remixCoarse"
+  o.closeTree()
+  o.closeTree()
+  o.openResult(l, "remixZero")
+  o.addSample(l, kind)
+  o.closeResult()
+  o.local("var", "remixScratch")
+  o.openTree("call")
+  o.addIdent "newField"
+  o.addIdent "remixParts"
+  o.call("typeof", ["remixZero"])
+  o.closeTree()
+  o.closeTree()
+  if not l.into:
+    o.local("var", "remixResult")
+    o.openTree("call")
+    o.addIdent "newField"
+    o.addIdent "remixCoarse"
+    o.call("typeof", ["remixZero"])
+    o.closeTree()
+    o.closeTree()
+  o.local("var", "remixStore")
+  o.openLibrary(l, "remixBlockTarget")
+  o.emitTarget(l)
+  o.addIdent "remixCoarse"
+  o.closeTree()
+  o.closeTree()
+
+  o.local("var", "remixPartView")
+  o.call("view", ["remixScratch", "WriteDiscard"])
+  o.closeTree()
+
+  # The parts
+  o.openTree("block", n.info)
+  o.addDotToken()
+  o.openTree("stmts", n.info)
+  o.openSites(l, "remixPart", "remixParts", kind)
+  o.addZero(l, kind)
+  o.openTree("for", n.info)
+  o.call("sites", ["remixFine", "remixPart"])
+  o.addSubtree f.vars
+  o.openTree("stmts", n.info)
+  o.openTree("block", n.info)
+  o.addIdent "remixNext"
+  o.openTree("stmts", n.info)
+  o.addPart(l, f.body)
+  for i in 0..<4: o.closeTree()
+  o.openTree("asgn")
+  o.openTree("at")
+  o.addIdent "remixPartView"
+  o.addIdent "remixPart"
+  o.closeTree()
+  o.addIdent "remixAcc"
+  o.closeTree()
+  for i in 0..<4: o.closeTree()
+
+  # The blocks
+  o.openTree("block", n.info)
+  o.addDotToken()
+  o.openTree("stmts", n.info)
+  o.local("let", "remixPartRead")
+  o.openLibrary(l, "remixReadBack")
+  o.addIdent "remixPartView"
+  o.closeTree()
+  o.closeTree()
+  o.local("var", "remixOut")
+  o.openTree("call")
+  o.addIdent "view"
+  o.emitTarget(l)
+  o.addIdent "WriteDiscard"
+  o.closeTree()
+  o.closeTree()
+  o.openSites(l, "remixSite", "remixCoarse", kind)
+  o.addZero(l, kind)
+  o.openTree("for", n.info)
+  o.call("sites", ["remixParts", "remixSite"])
+  o.loopVariable("remixPart")
+  o.openTree("stmts", n.info)
+  o.openTree("asgn")
+  o.addIdent "remixAcc"
+  o.openTree("infix")
+  o.addIdent "+"
+  o.addIdent "remixAcc"
+  o.openTree("at")
+  o.addIdent "remixPartRead"
+  o.addIdent "remixPart"
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+  o.openTree("asgn")
+  o.openTree("at")
+  o.addIdent "remixOut"
+  o.addIdent "remixSite"
+  o.closeTree()
+  o.openLibrary(l, "remixBlockStored")
+  o.addIdent "remixStore"
+  o.addIdent "remixAcc"
+  o.addLanes(l, kind)
+  o.addSymUse kind & ".0." & l.geometry, n.info
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+  o.openLibrary(l, "remixClose")
+  o.addIdent "executionContext"
+  o.addIdent "remixOut"
+  o.closeTree()
+  o.closeTree()
+  o.closeTree()
+
+  if not l.into: o.addIdent "remixResult"
+  o.closeTree()
+  o.closeTree()
+
+proc emitLoop(o: var NifBuilder; l: Loop; kind: string) =
+  let
+    n = l.statement
+    body = asForStmt(n).body
   if l.reduction.len == 0:
     o.emitSites(l, kind)
     return
-  let body = asForStmt(n).body
   if not returns(body):
     o.fail(n, "a reduction needs sites that return something")
     return
@@ -327,6 +560,19 @@ proc emitLoop(o: var NifBuilder; l: Loop; kind: string) =
   o.addSample(l, kind)
   o.closeTree()
   o.openTree("stmts", n.info)
+  if l.blocks:
+    o.emitBlocks(l, kind)
+    o.closeTree()
+    o.closeTree()
+    o.openTree("else", n.info)
+    o.openTree("stmts", n.info)
+    if l.into: o.openTree("discard", n.info)
+    o.addSample(l, kind)
+    if l.into: o.closeTree()
+    o.closeTree()
+    o.closeTree()
+    o.closeTree()
+    return
   o.openTree("block", n.info)
   o.addDotToken()
   o.openTree("stmts", n.info)
@@ -358,19 +604,33 @@ proc emitLoop(o: var NifBuilder; l: Loop; kind: string) =
 
 proc main() =
   let input = loadPluginInput()
-  var c = firstChild(input)
-  let reducing = c.kind == Ident and c.identText == "lowerReduction"
+  var
+    c = firstChild(input)
+    how = NifCursor()
+    o = createTree()
+  let
+    into = c.kind == Ident and c.identText == "lowerReductionInto"
+    reducing = into or c.kind == Ident and c.identText == "lowerReduction"
+  var target = NifCursor()
   skip c # template name
   let context = c
   skip c
   let domainKind = c
   skip c
-  var how = NifCursor()
+  if into:
+    target = c
+    skip c
   if reducing:
     how = c
     skip c
-  let n = c
-  var o = createTree()
+  # `reduce(coarse): for ...` gives the loop in statements.
+  var n = c
+  if n.stmtKind == StmtsS:
+    let first = firstChild(n)
+    var rest = first
+    skip rest
+    if first.stmtKind == ForS and not rest.hasMore: n = first
+
   if context.kind != Symbol or domainKind.kind != Symbol or
       n.stmtKind != ForS or asForStmt(n).iter.exprKind != CallX:
     o.addTree errorTree("parallel requires one library site loop", n.info)
@@ -386,8 +646,17 @@ proc main() =
       valid = false
       loop = Loop(statement: n, library: suffix, geometry: geometry)
 
-    if reducing: loop.reduction = reductionName(how)
+    if reducing:
+      loop.reduction = reductionName(how)
+      if loop.reduction.len == 0:
+        # A lattice: sums by block
+        loop.reduction = "ReduceSum"
+        loop.blocks = true
+        loop.coarse = how
+      loop.into = into
+      loop.target = target
 
+    # The lattice and the kind of sites, of l.sites(kind) or sites(l, kind)
     if fn.exprKind == DotX:
       var dot = firstChild(fn)
       lattice = dot
@@ -406,10 +675,13 @@ proc main() =
 
     if not valid or not kind.hasMore or fn.hasMore:
       o.addTree errorTree("parallel requires one library site loop", n.info)
-    elif reducing and loop.reduction.len == 0:
-      o.addTree errorTree("a reduction is a sum, min or max", n.info)
+    elif into and not loop.blocks:
+      o.addTree errorTree(
+        "`:=` takes a field or a sum by block, `reduce(coarse) for`", n.info
+      )
     else:
       loop.lattice = lattice
+      # Scalar sites for Dense; for Packed, whole words on a CPU, lanes on a GPU
       o.openTree("when", n.info)
       o.openTree("elif")
       o.openTree("infix")

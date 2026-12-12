@@ -51,6 +51,7 @@ func seedSequence*[M: static[int]](
   r: var Mt19937;
   input: array[M, uint32]
 ) {.untyped.} =
+  ## Match std::mt19937 seeded with a std::seed_seq of these words.
   expandSeed(r.words, input)
   var bits = r.words[0] and TopBit
   for i in 1..<Size: bits = bits or r.words[i]
@@ -62,6 +63,7 @@ func seedIndep*[I, J: SomeInteger](
   seed: I;
   index: J
 ) {.untyped.} =
+  ## Seed the stream of a site with the seed_seq of `seed` and `index`.
   r.seedSequence(siteWords(uint64(seed), uint64(index)))
 
 func high*(r: typedesc[Mt19937]): uint = uint(high(uint32))

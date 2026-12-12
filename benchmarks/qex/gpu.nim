@@ -35,6 +35,13 @@ import backend/accel
 import backend/cpugpu
 import backend/cgfield
 
+type Near* = object
+  ## Every site's neighbours, in a table on the GPU
+  count: int
+  sites: ptr UncheckedArray[int32]
+
+type Site* = SiteV[1]
+
 # Fields on the GPU
 
 template gpuType*[T](t: typedesc[Spin[T]]): typedesc = Spin[gpuType(T)]
@@ -48,10 +55,12 @@ proc send*(x: Field): auto =
   r
 
 proc send*[F: Field](x: seq[F]): auto =
+  ## The first four fields of x on the GPU
   var r: array[4, typeof(x[0].send)]
   for mu in 0..<4: r[mu] = x[mu].send
   r
 
+# onGpu passes what a kernel captures through these. GPU fields go as they are.
 template toGpu*(x: GpuField): auto = x
 template getGpu*(x, g: GpuField): auto = g
 template fromGpu*(x, g: GpuField) = discard
@@ -61,10 +70,6 @@ template fromGpu*[N: static int; F: GpuField](x, g: array[N, F]) = discard
 
 # Neighbours
 
-type Near* = object
-  count: int
-  sites: ptr UncheckedArray[int32]
-
 proc neighbours*(lo: Layout; length = 1): Near =
   ## Every site's neighbours at a distance along each direction
   if nRanks > 1: qexError("the GPU programs run on one rank")
@@ -73,9 +78,9 @@ proc neighbours*(lo: Layout; length = 1): Near =
   for mu in 0..<4:
     for way in 0..1:
       for i in 0..<n:
+        let size = lo.physGeom[mu]
         var at: seq[int32]
         for nu in 0..<4: at.add int32(lo.coords[nu][i])
-        let size = lo.physGeom[mu]
         at[mu] = int32((at[mu].int + (1 - 2*way)*length + size) mod size)
         sites[(2*mu + way)*n + i] = int32(lo.rankIndex(at).index)
   result.count = n
@@ -87,8 +92,6 @@ template getGpu*(x, g: Near): auto = g
 template fromGpu*(x, g: Near) = discard
 
 # In a kernel
-
-type Site* = SiteV[1]
 
 proc ahead*(near: Near; mu: int; s: Site): Site {.inline.} =
   Site(near.sites[2*mu*near.count + int(s)])

@@ -131,6 +131,7 @@ proc testHalo() =
     var v = x.view(WriteDiscard)
     parallel for n in grid.sites(Dense):
       v[n] = Real[D](grid.coordinate(n, 0, UnsetParity))
+
   sequester Halo(stencil):
     exchange(x)
     for epoch in 0..<3:

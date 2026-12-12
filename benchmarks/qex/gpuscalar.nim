@@ -131,8 +131,9 @@ proc trajectory(x, p, start, momentum, sum: auto; near: Near; n: int): float =
   energy(x, p, sum, near, n) - before
 
 proc main() =
-  let lo = lattice()
-  let n = lo.nSites
+  let
+    lo = lattice()
+    n = lo.nSites
   var
     field = lo.Real
     field2 = lo.Real

@@ -35,6 +35,7 @@ type
     ## The lattice dimension along which neighbouring sites are adjacent.
     FirstAxisFastest, LastAxisFastest
 
+type
   FieldRegion* = object
     ## Which sites of a lattice a record holds, and in which order.
     domain: Lattice[RemixLanes]
@@ -66,7 +67,8 @@ func fileDims*(l: Lattice[RemixLanes]): seq[int] =
 
 proc region(
   l: Lattice[RemixLanes];
-  origin, extent: openArray[int];
+  origin: openArray[int],
+  extent: openArray[int];
   axes: openArray[int];
   parity: int
 ): FieldRegion =
@@ -75,6 +77,8 @@ proc region(
     dims = l.fileDims
   var denseStride, outerStride, laneStride = default(Coordinates)
 
+  # The strides of the coordinates in dense storage, and in the words and
+  # lanes of packed storage
   denseStride[0] = 1
   outerStride[0] = g.lanes
   laneStride[0] = 1
@@ -83,6 +87,8 @@ proc region(
     outerStride[d] = outerStride[d-1]*g.reduced[d-1]
     laneStride[d] = laneStride[d-1]*g.simd[d-1]
 
+  # Each file axis in turn: its extents, and the share of each local
+  # coordinate in a storage slot
   result = FieldRegion(
     domain: l, rank: g.rank, parity: parity, volume: 1, count: 1,
     dense: @[], packed: @[]
@@ -116,14 +122,15 @@ proc region(
 
 proc newFieldRegion*(
   l: Lattice[RemixLanes];
-  origin, extent: openArray[int];
+  origin: openArray[int],
+  extent: openArray[int];
   order: SiteOrder = FirstAxisFastest
 ): FieldRegion =
   ## Select a positive, nonwrapping rectangular region of a lattice. The
   ## coordinates on a checkerboard lattice count one parity's sites.
   let rank = l.geometry.rank
-  require(origin.len == rank and extent.len == rank, "region rank differs")
   var axes = newSeq[int](rank)
+  require(origin.len == rank and extent.len == rank, "region rank differs")
   for d in 0..<rank:
     axes[d] = if order == FirstAxisFastest: d else: rank - 1 - d
   region(l, origin, extent, axes, UnsetParity)
@@ -132,6 +139,7 @@ proc wholeLattice*(
   l: Lattice[RemixLanes];
   order: SiteOrder = FirstAxisFastest
 ): FieldRegion =
+  ## Every site of a lattice.
   newFieldRegion(l, newSeq[int](l.geometry.rank), l.fileDims, order)
 
 proc oneParity*(

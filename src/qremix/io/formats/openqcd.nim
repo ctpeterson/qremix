@@ -67,6 +67,7 @@ proc openQcdDims*(file: SharedFile): seq[int] {.raises.} =
   if file.size != HeaderBytes + volume(result)*4*LinkBytes: result = @[]
 
 proc openQcdRecords*(file: SharedFile): seq[FieldRecord] {.raises.} =
+  ## The one record of an openQCD file.
   @[FieldRecord(
     format: OpenQCD,
     datatype: "QDP_D3_ColorMatrix",
@@ -82,7 +83,10 @@ proc linksTransfer(l: Lattice[RemixLanes]; site: SiteType): Transfer =
     numbers: site.stored(1, ord(Float64))
   )
 
-func forwards(mu: int): int = 2*((mu + 1) mod 4)
+func forwards(mu: int): int =
+  ## Where a site's link forwards along mu is among its eight. The one
+  ## backwards follows it.
+  2*((mu + 1) mod 4)
 
 proc collect[T](
   links: var Field[Vector[T, 8]];
@@ -140,7 +144,7 @@ proc newLinks[P, N: static[int]](
   u[0].lattice.newField(Vector[Matrix[Complex[P], N], 8])
 
 proc newLinks[P, N, K: static[int]](
-  u: openArray[Field[Lorentz[Matrix[Complex[P], N], K]]]
+  u: openArray[Field[Vector[Matrix[Complex[P], N], K]]]
 ): Field[Vector[Matrix[Complex[P], N], 8]] {.untyped.} =
   u[0].lattice.newField(Vector[Matrix[Complex[P], N], 8])
 
@@ -149,6 +153,8 @@ proc readOpenQcd*[T](
   r: FieldRecord;
   fs: var openArray[Field[T]]
 ) {.untyped, raises.} =
+  ## Read an SU(3) gauge field. The file holds the links of the odd sites,
+  ## and the even sites get theirs through a halo exchange.
   let
     l = fs[0].lattice
     site = siteType(fs[0])
@@ -161,11 +167,14 @@ proc readOpenQcd*[T](
     sequester Halo(next):
       exchange(links)
       for mu in 0..3: setLink(fs, mu, distribute(links, mu, next))
+  else: check(false, NotLinks)
 
 proc writeOpenQcd*[T](
   file: SharedFile;
   fs: openArray[Field[T]]
 ) {.untyped, raises.} =
+  ## Write a four-dimensional SU(3) gauge field. Every link reaches the odd
+  ## site at either end of it through a halo exchange.
   let l = fs[0].lattice
   checkOpenQcd(siteType(fs[0]), fs.len, l)
   when isGauge(T):
@@ -178,3 +187,4 @@ proc writeOpenQcd*[T](
     let behind = l.neighbours(-1)
     for mu in 0..3: collect(links, link(fs, mu), mu, behind)
     discard store(file, linksTransfer(l, siteType(links)), asArray(links))
+  else: check(false, NotLinks)

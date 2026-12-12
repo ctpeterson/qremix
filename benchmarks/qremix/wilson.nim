@@ -34,11 +34,11 @@ import bench
 import fermions
 import gauge
 
-type Spinor = SpinorSite[D, 4]
-
 const
   Mass = 0.1
   Diagonal = 4.0 + Mass
+
+type Spinor = SpinorSite[D, 4]
 
 func `+`[T; N: static[int]](v: Vector[T, N]): Vector[T, N] {.untyped.} = v
 
@@ -84,6 +84,7 @@ template hopping(plus, minus: untyped) {.untyped.} =
         t1 = b3
         t2 = minus(a3)
         t3 = minus(b3)
+
       template add(a, b, c, d: untyped) {.untyped.} =
         t0 = t0 + a
         t1 = t1 + b
@@ -110,8 +111,11 @@ template hopping(plus, minus: untyped) {.untyped.} =
       q[n][3] = t3
 
 proc hop(
-  y: var Field[Spinor]; hops: Field[Hops]; x: Field[Spinor];
-  s: Stencil[Near]; adjoint = false
+  y: var Field[Spinor];
+  hops: Field[Hops];
+  x: Field[Spinor];
+  s: Stencil[Near];
+  adjoint = false
 ) =
   ## The hopping term of the Wilson operator, or its adjoint
   let l = x.lattice
@@ -175,6 +179,7 @@ proc main() {.raises.} =
   pickCheckerboard(Even, even, links)
   pickCheckerboard(Odd, odd, links)
   pickCheckerboard(Even, b, x)
+  # Even like b, which pickCheckerboard has made even
   var
     solution = b.newLike()
     r = b.newLike()

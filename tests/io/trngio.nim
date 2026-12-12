@@ -44,15 +44,16 @@ proc check[R](
     streams = l.newRNGField(R, 4711'u64)
     values = l.newField(Vector[Real[D], 3])
     expected = l.newField(Vector[Real[D], 3])
+
   # An odd number of Gaussian values leaves a spare one in some states.
-  gaussian(values, streams)
+  streams.gaussian(values)
   for format in [SciDAC, NumPy, Binary]:
     sequester IO[Write](name, format): write(streams)
-    gaussian(expected, streams)
+    streams.gaussian(expected)
     var restored = l.newRNGField(R, 1'u64)
     sequester IO[Read](name, if format == Binary: Binary else: Automatic):
       read(restored)
-    gaussian(values, restored)
+    restored.gaussian(values)
     values = values - expected
     require(norm2(values) == 0.0, "numbers after a restart")
   barrier()
@@ -61,10 +62,12 @@ proc check[R](
 
 proc run() {.raises.} =
   var id = uint64(getpid())
+
   broadcast(id)
   let
     name = "/tmp/remix-rngio-" & $id & ".lime"
     l = newLattice([4, 4, 4, 8])
+
   check(l, RngMilcV6, name)
   check(l, RngFuel, name)
   check(l, RngMilcV7, name)

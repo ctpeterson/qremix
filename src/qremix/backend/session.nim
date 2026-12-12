@@ -34,9 +34,9 @@ import qremix/backend/target
 import qremix/backend/threads
 import qremix/comms/job
 
-export DeviceMemory
-
 import std/syncio
+
+export DeviceMemory
 
 type
   Facts = object
@@ -46,6 +46,7 @@ type
     gpuAwareMpi, checksCollectives: bool
 
   Remix* = ref object
+    ## What QrEmiX knows about this process. Its one instance is `remix`.
     ready: bool
     facts: Facts
 
@@ -55,8 +56,8 @@ let remix* = Remix()
 proc sharedBy(j: Job): int =
   ## Ranks with this one's device. They divide its memory.
   if not onGpu: return 1
-  var mine = default(array[32, char])
   let bus = deviceBus()
+  var mine = default(array[32, char])
   for i in 0..<min(bus.len, mine.len): mine[i] = bus[i]
   result = 0
   for theirs in gathered(j.node, mine):
@@ -102,13 +103,17 @@ proc worldRank*(r: Remix): int =
   ## This process among all ranks.
   r.known.worldRank
 
-proc worldSize*(r: Remix): int = r.known.worldSize
+proc worldSize*(r: Remix): int =
+  ## The number of ranks
+  r.known.worldSize
 
 proc nodeRank*(r: Remix): int =
   ## This process among the ranks on its node.
   r.known.nodeRank
 
-proc nodeSize*(r: Remix): int = r.known.nodeSize
+proc nodeSize*(r: Remix): int =
+  ## The number of ranks on this process's node
+  r.known.nodeSize
 
 proc threads*(r: Remix): int =
   ## Threads that run this rank's host kernels.

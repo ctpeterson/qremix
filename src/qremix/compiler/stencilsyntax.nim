@@ -41,6 +41,11 @@ type
     name: string
     rows: seq[Row]
 
+type Form = enum
+  Labels ## Add the names of the entries to a string
+  Pattern ## The same, with the displacements
+  Entries ## Add the displacements to a stencil
+
 func decimal(s: string): int =
   var v: BiggestInt = 0
   discard parseutils.parseBiggestInt(s, v)
@@ -59,11 +64,6 @@ proc call(o: var NifBuilder; module, fn: string; info: LineInfo) =
   o.openTree("call", info)
   o.addSymUse fn & ".0." & module, info
 
-type Form = enum
-  Labels ## Add the names of the entries to a string
-  Pattern ## The same, with the displacements
-  Entries ## Add the displacements to a stencil
-
 proc declarations(
   o: var NifBuilder;
   body: NifCursor;
@@ -71,6 +71,8 @@ proc declarations(
   target: SymId;
   form: Form
 ) =
+  ## Each entry of a stencil's body, as `form` says, in the same for loops and
+  ## ifs. `target` is the string or the stencil that they are added to.
   for n in body.children:
     if n.stmtKind == ForS:
       let loop = asForStmt(n)
@@ -88,14 +90,14 @@ proc declarations(
           o.withTree StmtsS, branch.info:
             declarations(o, part, module, target, form)
           o.closeTree()
-    elif n.kind == TagLit and n.tagText == "comment":
-      discard
+    elif n.kind == TagLit and n.tagText == "comment": discard
     else:
       if n.exprKind notin {CallX, CmdX}:
         o.addTree errorTree("expected a stencil label, a for loop or an if", n)
         return
-      let entry = firstChild(n)
-      let name = if entry.exprKind == AtX: firstChild(entry) else: entry
+      let
+        entry = firstChild(n)
+        name = if entry.exprKind == AtX: firstChild(entry) else: entry
       var value = entry
       skip value
       if nameOf(name) == "" or not value.hasMore or
@@ -114,6 +116,9 @@ proc declarations(
       if tail.hasMore or value.hasMore:
         o.addTree errorTree("each stencil entry needs one displacement", n)
         return
+
+      # Labels write "name,keys;" and patterns "name,keys:displacement;" into
+      # the string. Entries add the displacement to the stencil.
       if form != Entries:
         o.withTree CallS, n.info:
           o.bindSym "add"
@@ -159,7 +164,10 @@ proc declarations(
           o.closeTree()
 
 proc described(
-  o: var NifBuilder; body: NifCursor; module: string; form: Form;
+  o: var NifBuilder;
+  body: NifCursor;
+  module: string;
+  form: Form;
   info: LineInfo
 ) =
   ## A string with the entries
@@ -182,6 +190,7 @@ proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
   let parity = arg
   skip arg
   let body = arg
+
   if body.stmtKind != StmtsS:
     # A pattern, or the parity of a stencil without entries
     o.openTree("call", input.info)
@@ -194,6 +203,9 @@ proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
     o.addSubtree body
     o.closeTree()
     return
+
+  # Named points and families. Their labels are a constant, and the stencil
+  # gets their displacements in the same order.
   let
     encoded = genSym()
     checked = genSym()
@@ -213,8 +225,7 @@ proc newStencil(o: var NifBuilder; input: NifCursor; module: string) =
         o.withTree CallX, input.info:
           o.addSymUse "checkedStencilSchema.0." & module, input.info
           o.addSymUse "StencilCore.0." & module, input.info
-          o.withTree StaticX, input.info:
-            o.addSymUse encoded, input.info
+          o.withTree StaticX, input.info: o.addSymUse encoded, input.info
       o.withTree LetS, input.info:
         o.addSymDef geometry, input.info
         o.addEmptyNode3()
@@ -237,20 +248,23 @@ proc stringArg(arg: NifCursor): string =
   if n.kind == StrLit: n.stringValue else: ""
 
 proc names(o: var NifBuilder; arg: NifCursor; module: string; validate: bool) =
-  var labels: seq[Label] = @[]
-  var ordinal = 0
+  var
+    labels: seq[Label] = @[]
+    ordinal = 0
   for record in stringArg(arg).split(';'):
     if record.len == 0: continue
     # A pattern also has the displacement, after a colon.
-    let values = record.split(':')[0].split(',')
-    let name = values[0]
+    let
+      values = record.split(':')[0].split(',')
+      name = values[0]
+    var
+      pos = 0
+      row = Row(ordinal: ordinal, keys: @[])
     if name == "core":
       o.addTree errorTree("'core' is reserved by the stencil view", arg)
       return
-    var pos = 0
     while pos < labels.len and labels[pos].name != name: inc pos
     if pos == labels.len: labels.add(Label(name: name, rows: @[]))
-    var row = Row(ordinal: ordinal, keys: @[])
     for k in 1..<values.len: row.keys.add decimal(values[k])
     for existing in labels[pos].rows:
       if existing.keys.len != row.keys.len or existing.keys == row.keys:
@@ -265,9 +279,13 @@ proc names(o: var NifBuilder; arg: NifCursor; module: string; validate: bool) =
       "a stencil declaration must contain at least one entry", arg
     )
     return
+
+  # A valid schema is its own value.
   if validate:
     o.addStrLit stringArg(arg)
     return
+
+  # A value of a new type with a field for each label: a point, or a family
   let typ = genSym()
   o.withTree BlockS, arg.info:
     o.addDotToken()
@@ -310,24 +328,24 @@ proc dispatch(
   depth: int;
   info: LineInfo
 ) =
+  var emitted: seq[int] = @[]
   if depth == keys.len:
     o.addIntLit entries[0].ordinal
     return
   o.openTree("case", info)
   o.addSubtree keys[depth]
-  var emitted: seq[int] = @[]
   for row in entries:
     let k = row.keys[depth]
+    var matches: seq[Row] = @[]
     if k in emitted: continue
     emitted.add k
-    var matches: seq[Row] = @[]
     for other in entries:
       if other.keys[depth] == k: matches.add other
     o.openTree("of")
     o.openTree("ranges")
     o.addIntLit k
     o.closeTree()
-    o.withTree StmtsS, info: dispatch(o, keys, matches, depth+1, info)
+    o.withTree StmtsS, info: dispatch(o, keys, matches, depth + 1, info)
     o.closeTree()
   o.openTree("else")
   o.withTree StmtsS, info: o.addIntLit(-1)
@@ -335,23 +353,24 @@ proc dispatch(
   o.closeTree()
 
 proc family(o: var NifBuilder; arg: NifCursor) =
-  var key = arg
+  var
+    key = arg
+    keys: seq[NifCursor] = @[]
+    rows: seq[Row] = @[]
   skip key
-  var keys: seq[NifCursor] = @[]
   if key.kind == TagLit and key.tagText in ["bracket", "aconstr"]:
     for child in key.children: keys.add child
   else:
     while key.hasMore:
       keys.add key
       skip key
-  var rows: seq[Row] = @[]
   for record in stringArg(arg).split(';'):
     if record.len == 0: continue
     let values = record.split(',')
-    if values.len != keys.len+1:
+    if values.len != keys.len + 1:
       o.addTree errorTree("incorrect number of stencil family indices", arg)
       return
-    var row = Row(ordinal: decimal(values[values.len-1]), keys: @[])
+    var row = Row(ordinal: decimal(values[values.len - 1]), keys: @[])
     for i in 0..<keys.len: row.keys.add decimal(values[i])
     rows.add row
   if rows.len == 0:
@@ -361,14 +380,15 @@ proc family(o: var NifBuilder; arg: NifCursor) =
 
 proc halo(o: var NifBuilder; input: NifCursor) =
   ## Halo(a, b, c) becomes including(including(newHaloScope(a), b), c).
-  var others = callArgs(input)
+  var
+    others = callArgs(input)
+    first = callArgs(input)
   skip others
   var rest = others
   while rest.hasMore:
     o.openTree("call", input.info)
     o.addIdent "including"
     skip rest
-  var first = callArgs(input)
   o.withTree CallX, input.info:
     o.addIdent "newHaloScope"
     o.takeTree first
@@ -383,10 +403,12 @@ proc main() =
     halo(o, input)
     saveTree o
     return
+
   if pluginName(input) == "exchange":
-    var o = createTree()
     let owner = genSym()
-    var args = callArgs(input)
+    var
+      o = createTree()
+      args = callArgs(input)
     o.withTree BlockS, input.info:
       o.addDotToken()
       o.withTree StmtsS, input.info:
@@ -404,9 +426,11 @@ proc main() =
             o.takeTree args
     saveTree o
     return
+
   if pluginName(input) == "[]":
-    var outp = createTree()
-    var args = callArgs(input)
+    var
+      outp = createTree()
+      args = callArgs(input)
     outp.openTree("call", input.info)
     outp.addIdent "[]"
     outp.withTree CallX, input.info:
@@ -419,13 +443,15 @@ proc main() =
     outp.closeTree()
     saveTree outp
     return
+
   let
     marker = callArgs(input)
     symbol = if marker.typeKind == TypedescT: firstChild(marker) else: marker
     module = symbol.symText.split('.')[^1]
-  var arg = marker
+  var
+    arg = marker
+    o = createTree()
   skip arg
-  var o = createTree()
   case pluginName(input)
   of "buildStencil": newStencil(o, input, module)
   of "describedStencil": described(o, arg, module, Pattern, input.info)

@@ -25,7 +25,8 @@ SOFTWARE.
 ]#
 
 ## Check kernels that read and write components of sites, expressions that fuse
-## shifts and arithmetic on numbers, and contexts that follow one another.
+## shifts and arithmetic on numbers, contexts that follow one another, and the
+## coordinates that kernels ask of lattices.
 
 import qremix
 
@@ -49,21 +50,25 @@ func pattern(site, part: int): Complex[D] =
 
 proc fillSpinor(x: var Field[Spinor]) =
   let l = x.lattice
+
   within Accelerator:
     var v = x.view(WriteDiscard)
 
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
+
       for s in 0..<4:
         for c in 0..<3: v[n][s][c] = pattern(site, 3*s + c)
 
 proc fillLink(u: var Field[Link]) =
   let l = u.lattice
+
   within Accelerator:
     var v = u.view(WriteDiscard)
 
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
+
       for i in 0..<3:
         for j in 0..<3: v[n][i, j] = pattern(site, 20 + 3*i + j)
 
@@ -75,8 +80,6 @@ proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
     y = l.make(Spinor, packed)
     z = l.make(Spinor, packed)
 
-  fillLink(u)
-  fillSpinor(x)
   template compute(sitesOf: untyped) {.untyped.} =
     within Accelerator:
       let
@@ -104,8 +107,11 @@ proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
         part(2, 1)
         part(3, 0)
 
+  fillLink(u)
+  fillSpinor(x)
   if packed: compute(Packed)
   else: compute(Dense)
+
   within Host:
     let
       a = y.view(Read)
@@ -115,6 +121,7 @@ proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
       let
         site = l.globalLinear(n, UnsetParity)
         value = a[n]
+
       assert value == b[n]
       for s in 0..<4:
         for i in 0..<3:
@@ -125,26 +132,32 @@ proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
 
 proc testImaginary() =
   let z = Complex[D](3, 4)
-  assert timesI(z) == Complex[D](-4, 3)
   var
     v = default(Colour)
     m = default(Link)
+
+  assert timesI(z) == Complex[D](-4, 3)
   for i in 0..<3:
     v[i] = pattern(1, i)
     for j in 0..<3: m[i, j] = pattern(2, 3*i + j)
   let
     w = timesI(v)
     k = timesI(m)
+
   for i in 0..<3:
     assert w[i] == Complex[D](0, 1)*v[i]
     for j in 0..<3: assert k[i, j] == Complex[D](0, 1)*m[i, j]
 
 proc testExpressions(l: Lattice[RemixLanes]; packed: bool) =
   ## An expression's shifts and numbers do not change its value.
+  let
+    step = 0.5
+    steps = 4
   var
     x = l.make(Colour, packed)
     y = l.newField(Colour)
     z = l.make(Colour, packed)
+
   within Accelerator:
     var
       a = x.view(WriteDiscard)
@@ -152,15 +165,15 @@ proc testExpressions(l: Lattice[RemixLanes]; packed: bool) =
 
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
+
       for c in 0..<3:
         a[n][c] = pattern(site, c)
         b[n][c] = pattern(site, 3 + c)
 
-  let
-    step = 0.5
-    steps = 4
   within Accelerator:
     z = (step/float64(steps))*Cshift(x, 0, 1) - 2.0*step*y + Cshift(y, 1, -1)
+
+  # Compare with the shifts taken one at a time.
   var
     ahead = Cshift(x, 0, 1)
     behind = Cshift(y, 1, -1)
@@ -172,8 +185,7 @@ proc testExpressions(l: Lattice[RemixLanes]; packed: bool) =
       d = z.view(Read)
 
     for n in l.sites(Dense):
-      for i in 0..<3:
-        assert d[n][i] == 0.125*a[n][i] - c[n][i] + b[n][i]
+      for i in 0..<3: assert d[n][i] == 0.125*a[n][i] - c[n][i] + b[n][i]
 
   # The field that an expression changes can be one that it shifts.
   within Accelerator: z = Cshift(z, 0, 1) - Cshift(z, 0, 1) + x/2.0
@@ -192,6 +204,7 @@ proc testOrder(l: Lattice[RemixLanes]) =
     x = l.newField(Real[D])
     y = l.newField(Real[D])
     expected = 0.0
+
   x.fill(Real[D](1))
   y.fill(Real[D](0))
   for step in 1..20:
@@ -215,13 +228,62 @@ proc testOrder(l: Lattice[RemixLanes]) =
     remix.wait()
   assert sum(y).toDouble == expected*float64(l.globalSites)
 
+proc testCoordinates(l: Lattice[RemixLanes]; parity: int) =
+  ## A kernel that asks its lattice only for coordinates captures what they
+  ## need. What it gets agrees with the lattice, and with a kernel that
+  ## captures the whole lattice.
+  var
+    dense = l.newField(Real[D])
+    packed = l.newField(int)
+    whole = l.newField(int)
+
+  dense.setParity(parity)
+  packed.setParity(parity)
+  whole.setParity(parity)
+  within Accelerator:
+    var
+      d = dense.view(WriteDiscard)
+      p = packed.view(WriteDiscard)
+      w = whole.view(WriteDiscard)
+
+    parallel for n in l.sites(Dense):
+      let x = l.globalCoords(n, parity)
+      d[n] = Real[D](
+        l.coordinate(n, 1, parity) + 100*l.globalLinear(n, parity) +
+          7*l.siteParity(x) + 3*x[0]
+      )
+    parallel for n in l.sites(Packed):
+      p[n] = l.coordinate(n, 1, parity) + 100*l.globalLinear(n, parity)
+    # Asking the lattice for more captures the whole of it.
+    parallel for n in l.sites(Packed):
+      w[n] = l.coordinate(n, 1, parity) + 0*l.localSites
+  within Host:
+    let
+      d = dense.view(Read)
+      p = packed.view(Read)
+      w = whole.view(Read)
+
+    for n in l.sites(Dense):
+      let
+        x = l.globalCoords(n, parity)
+        k = l.coordinate(n, 1, parity) + 100*l.globalLinear(n, parity)
+
+      assert d[n] == Real[D](k + 7*l.siteParity(x) + 3*x[0])
+      assert p[n] == k
+      assert w[n] == l.coordinate(n, 1, parity)
+
 proc main() =
-  let l = newLattice([8, 4, 4, 8])
+  let
+    l = newLattice([8, 4, 4, 8])
+    half = l.newCheckerboardLattice(mask = [1, 1, 0, 1], checkerDim = 1)
+
   testImaginary()
   for packed in [true, false]:
     testComponents(l, packed)
     testExpressions(l, packed)
   testOrder(l)
+  testCoordinates(l, UnsetParity)
+  for parity in [Even, Odd]: testCoordinates(half, parity)
 
 remix.init()
 main()

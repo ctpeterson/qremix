@@ -43,9 +43,11 @@ template forceAt(f, u, near, mu, s: untyped) =
   ## f = TA(U S), where S is the sum of the staples
   var f {.noInit.}: element(u)
   block:
-    var staples {.noInit.}: element(u)
-    staples := 0
     let right = near.ahead(mu, s)
+    var
+      staples {.noInit.}: element(u)
+      m {.noInit.}: element(u)
+    staples := 0
     for nu in 0..<4:
       if nu != mu:
         let
@@ -57,7 +59,6 @@ template forceAt(f, u, near, mu, s: untyped) =
         staples += a*u[nu][s].adj
         b := u[mu][down]*u[nu][rightDown]
         staples += b.adj*u[nu][down]
-    var m {.noInit.}: element(u)
     m := u[mu][s]*staples
     f.projectTAH m
 
@@ -70,15 +71,14 @@ template exponential(r, m, u: untyped) =
       square = m.norm2
       scale = 1.0
       times = 0
-    while square > 1.0/16.0:
-      square *= 0.25
-      scale *= 0.5
-      inc times
-    var
       x {.noInit.}: element(u)
       x2 {.noInit.}: element(u)
       x3 {.noInit.}: element(u)
       t {.noInit.}: element(u)
+    while square > 1.0/16.0:
+      square *= 0.25
+      scale *= 0.5
+      inc times
     x := scale*m
     x2 := x*x
     x3 := x2*x
@@ -136,14 +136,16 @@ proc plaquette(u, sum: auto; near: Near; n: int): float =
   onGpu(6*n):
     var part = 0.0
     for i in gpuRange(6*n):
-      let s = Site(i mod n)
-      let plane = i div n
-      let mu = if plane < 3: 0 elif plane < 5: 1 else: 2
-      let nu = if plane < 3: plane + 1 elif plane < 5: plane - 1 else: 3
-      let right = near.ahead(mu, s)
-      let up = near.ahead(nu, s)
-      var a {.noInit.}: element(u)
-      var b {.noInit.}: element(u)
+      let
+        s = Site(i mod n)
+        plane = i div n
+        mu = if plane < 3: 0 elif plane < 5: 1 else: 2
+        nu = if plane < 3: plane + 1 elif plane < 5: plane - 1 else: 3
+        right = near.ahead(mu, s)
+        up = near.ahead(nu, s)
+      var
+        a {.noInit.}: element(u)
+        b {.noInit.}: element(u)
       a := u[mu][s]*u[nu][right]
       b := u[nu][s]*u[mu][up]
       part += redot(b, a)
@@ -153,8 +155,9 @@ proc plaquette(u, sum: auto; near: Near; n: int): float =
 proc force(f, u: auto; near: Near; n: int; wait = true) =
   launch(4*n, wait):
     for i in gpuRange(4*n):
-      let s = Site(i mod n)
-      let mu = i div n
+      let
+        s = Site(i mod n)
+        mu = i div n
       forceAt(here, u, near, mu, s)
       f[mu][s] := here
 
@@ -162,8 +165,9 @@ proc turn(v: auto; scale: float; p, u: auto; n: int; wait = true) =
   ## v = exp(scale p) u
   launch(4*n, wait):
     for i in gpuRange(4*n):
-      let s = Site(i mod n)
-      let mu = i div n
+      let
+        s = Site(i mod n)
+        mu = i div n
       var x {.noInit.}: element(u)
       x := scale*p[mu][s]
       exponential(y, x, u)
@@ -173,8 +177,9 @@ proc turn(v: auto; scale: float; p, u: auto; n: int; wait = true) =
 proc smear(v: auto; scale: float; u: auto; near: Near; n: int) =
   launch(4*n, true):
     for i in gpuRange(4*n):
-      let s = Site(i mod n)
-      let mu = i div n
+      let
+        s = Site(i mod n)
+        mu = i div n
       forceAt(here, u, near, mu, s)
       here *= scale
       exponential(y, here, u)
@@ -185,8 +190,9 @@ proc kick(p: auto; a, b: float; u: auto; near: Near; n: int; wait = true) =
   ## p = a f + b p
   launch(4*n, wait):
     for i in gpuRange(4*n):
-      let s = Site(i mod n)
-      let mu = i div n
+      let
+        s = Site(i mod n)
+        mu = i div n
       forceAt(here, u, near, mu, s)
       here *= a
       if b != 0.0: here += b*p[mu][s]
@@ -196,8 +202,9 @@ proc square(p, sum: auto; n: int): float =
   onGpu(4*n):
     var part = 0.0
     for i in gpuRange(4*n):
-      let s = Site(i mod n)
-      let mu = i div n
+      let
+        s = Site(i mod n)
+        mu = i div n
       part += p[mu][s].norm2
     sum.reduce part
   sum.value
@@ -205,8 +212,9 @@ proc square(p, sum: auto; n: int): float =
 proc copy(v, u: auto; n: int) =
   launch(4*n, false):
     for i in gpuRange(4*n):
-      let s = Site(i mod n)
-      let mu = i div n
+      let
+        s = Site(i mod n)
+        mu = i div n
       v[mu][s] := u[mu][s]
 
 proc flowStep(u, p: auto; near: Near; n: int; time: float) =
@@ -222,11 +230,12 @@ proc charge(u, sum: auto; near: Near; n: int): float =
   onGpu(3*n):
     var part = 0.0
     for i in gpuRange(3*n):
-      let s = Site(i mod n)
-      # The planes 0 k and j l
-      let k = i div n + 1
-      let j = if k == 1: 2 else: 1
-      let l = if k == 3: 2 else: 3
+      let
+        s = Site(i mod n)
+        # The planes 0 k and j l
+        k = i div n + 1
+        j = if k == 1: 2 else: 1
+        l = if k == 3: 2 else: 3
       strength(e, u, near, 0, k, s)
       strength(b, u, near, j, l, s)
       if k == 2: part -= redot(e, b)
@@ -253,8 +262,9 @@ proc trajectory(u, p, start, momentum, sum: auto; near: Near; n: int): float =
   energy(p, u, sum, near, n) - before
 
 proc main() =
-  let lo = lattice()
-  let n = lo.nSites
+  let
+    lo = lattice()
+    n = lo.nSites
   var
     links = lo.newGauge
     start = lo.newGauge
@@ -297,8 +307,7 @@ proc main() =
   bench("topological charge"): number = charge(v, sum, near, n)
   report("topological charge", number)
 
-  bench("trajectory"):
-    number = trajectory(v, p, u, momentum, sum, near, n)
+  bench("trajectory"): number = trajectory(v, p, u, momentum, sum, near, n)
   report("trajectory", number)
 
 qexInit()

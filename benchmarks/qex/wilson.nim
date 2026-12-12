@@ -86,7 +86,9 @@ proc main() =
 
   # M†M on even sites, where M is the Schur complement
   let s = newWilson(u)
-  var solver = initSolverParams()
+  var
+    solver = initSolverParams()
+    state = newCgState(y, x)
   solver.r2req = 1e-16
   solver.maxits = 10000
   solver.verbosity = 0
@@ -98,7 +100,6 @@ proc main() =
     wilsonD2ee(s.se, s.so, a, s.g, t, Diagonal*Diagonal)
     threadBarrier()
   let operator = (apply: apply, precon: cpNone)
-  var state = newCgState(y, x)
   bench("wilson solve"):
     threads: y := 0
     state.reset

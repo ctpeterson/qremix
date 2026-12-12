@@ -50,6 +50,7 @@ type
     stream*: uint32 ## CRC-32 of the bytes in order, without its constants
     words*: uint32  ## NERSC: the sum of all 32-bit words
 
+type
   SiteStorage* = object
     ## A field's storage on the host. Its sites are packed in words of
     ## `lanes`. A site has `bytes` bytes, in components of `leaf` bytes.
@@ -82,7 +83,14 @@ type
     local, start, weight, first: Coordinates
     rows*, rowBytes*: int ## On this rank
 
-# Numbers
+type ImageJob = object
+  ## What the threads share while they copy rows
+  images: ptr SiteImages
+  image: uint
+  first: int
+  sums: ptr SiteSums
+
+# Numbers as words of bits, with their bytes swapped, and as other kinds
 
 func toWord(x: uint8): uint8 = x
 func toWord(x: uint16): uint16 = x
@@ -153,6 +161,7 @@ proc copier(memory, stored: int; writing: bool): CopyNumbers =
   template copies(M, S: untyped): untyped {.untyped.} =
     (if writing: copyOut[M, S] else: copyIn[M, S])
 
+  let pair = (memory, stored)
   if memory == stored:
     case width(memory)
     of 1: return copies(uint8, uint8)
@@ -160,7 +169,6 @@ proc copier(memory, stored: int; writing: bool): CopyNumbers =
     of 4: return copies(uint32, uint32)
     else: return copies(uint64, uint64)
 
-  let pair = (memory, stored)
   if pair == (ord(Float16), ord(Float32)): copies(Half, float32)
   elif pair == (ord(Float16), ord(Float64)): copies(Half, float64)
   elif pair == (ord(Float32), ord(Float16)): copies(float32, Half)
@@ -171,10 +179,7 @@ proc copier(memory, stored: int; writing: bool): CopyNumbers =
   elif pair == (ord(Float32), ord(UInt8)): copies(float32, uint8)
   elif pair == (ord(Float64), ord(UInt8)): copies(float64, uint8)
   elif pair == (ord(UInt8), ord(UInt32)): copies(uint8, uint32)
-  else:
-    panic("a file cannot hold numbers of this kind for the field\n")
-
-# Sites
+  else: panic("a file cannot hold numbers of this kind for the field\n")
 
 proc newSiteImages*(
   region: FieldRegion;
@@ -184,6 +189,12 @@ proc newSiteImages*(
   checks: Checks;
   writing: bool
 ): SiteImages =
+  ## Prepare to move this rank's sites of a region between the storage of
+  ## fields and their image, where the numbers are as the file stores them.
+  ## Swapped numbers change byte order. Writing goes from fields to image.
+  var
+    volume = 1
+    entries = 0
   result = SiteImages(
     region: region, dense: region.dense, packed: region.packed, runs: @[],
     swapped: swapped, writing: writing, checks: checks, rank: region.rank,
@@ -191,9 +202,6 @@ proc newSiteImages*(
     local: region.local, start: region.start, rows: 1
   )
   result.rowBytes = result.width*result.siteBytes
-  var
-    volume = 1
-    entries = 0
   for d in 0..<result.rank:
     result.weight[d] = volume
     result.first[d] = entries
@@ -223,8 +231,7 @@ proc copySite(s: ptr SiteImages; site: uint; dense, packed: int) =
       run = addr s.runs[i]
       memory =
         if run.lanes == 1: dense*run.wordBytes
-        else:
-          packed div run.lanes*run.wordBytes + packed mod run.lanes*run.leaf
+        else: packed div run.lanes*run.wordBytes + packed mod run.lanes*run.leaf
     run.copy(run.start + uint(memory), run.stride, image, run.count, s.swapped)
     image += uint(run.length)
 
@@ -233,12 +240,7 @@ func word(address: uint; swapped: bool): uint32 {.inline.} =
   copyMem(addr result, cast[pointer](address), 4)
   if swapped: result = byteSwap(result)
 
-proc check(
-  s: ptr SiteImages;
-  site: uint;
-  position: int;
-  sums: var SiteSums
-) =
+proc check(s: ptr SiteImages; site: uint; position: int; sums: var SiteSums) =
   let n = s.siteBytes div 4
   case s.checks
   of SiteChecks:
@@ -307,7 +309,8 @@ proc add(sums: var SiteSums; part: SiteSums) =
 proc copyRows*(
   s: ptr SiteImages;
   image: pointer;
-  first, past: int;
+  first: int,
+  past: int;
   sums: ptr SiteSums
 ) =
   ## Copy rows between the fields and their image, and add to its checksums.
@@ -316,12 +319,6 @@ proc copyRows*(
   for row in first..<past:
     copyRow(s, cast[uint](image) + uint((row - first)*s.rowBytes), row, part)
   add(sums[], part)
-
-type ImageJob = object
-  images: ptr SiteImages
-  image: uint
-  first: int
-  sums: ptr SiteSums
 
 proc copySome(job: ptr ImageJob; first, past: int) {.cdecl.} =
   copyRows(
@@ -332,7 +329,8 @@ proc copySome(job: ptr ImageJob; first, past: int) {.cdecl.} =
 proc shareRows*(
   s: var SiteImages;
   image: pointer;
-  first, past: int;
+  first: int,
+  past: int;
   sums: var SiteSums
 ) =
   ## Let all threads copy rows.

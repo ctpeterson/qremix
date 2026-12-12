@@ -39,9 +39,12 @@ type
   Info {.importc: "MPI_Info", header: Header.} = object
   ErrorHandler {.importc: "MPI_Errhandler", header: Header.} = object
 
+type
   Reduction* = enum
+    ## How a reduction combines the numbers of the ranks
     Sum, Least, Greatest, Xor
 
+type
   Message = object
     request: Request
     expected: cint ## Bytes to receive, or -1 in a message to send
@@ -69,8 +72,11 @@ let
   returned {.importc: "MPI_ERRORS_RETURN", header: Header,
              nodecl.}: ErrorHandler
 
-template foreign(prefix, header: static[string]; body: untyped)
-    {.plugin: "../compiler/foreign".}
+template foreign(
+  prefix: static[string],
+  header: static[string];
+  body: untyped
+) {.plugin: "../compiler/foreign".}
 
 proc exitProcess(code: cint) {.importc: "_exit", noreturn.}
 
@@ -81,11 +87,13 @@ foreign "MPI_", "<mpi.h>":
   proc Error_string(status: cint; text: pointer; length: ptr cint): cint
 
 proc started*(): bool =
+  ## Whether MPI has been initialized, by QrEmiX or by the application.
   var flag = cint(0)
   discard Initialized(addr flag)
   flag != 0
 
 proc ended*(): bool =
+  ## Whether MPI has been finalized.
   var flag = cint(0)
   discard Finalized(addr flag)
   flag != 0
@@ -106,6 +114,7 @@ proc check(status: cint) =
     text.setLen(int(length))
     endJob(text)
 
+# After check, which these wrappers call on the status that MPI returns.
 foreign "MPI_", "<mpi.h>":
   proc Init_thread(argc, argv: nil pointer; level: cint; provided: ptr cint)
   proc Is_thread_main(flag: ptr cint)
@@ -121,44 +130,94 @@ foreign "MPI_", "<mpi.h>":
 
   proc Barrier(c: Comm)
   proc Bcast(data: pointer; n: cint; t: Datatype; root: cint; c: Comm)
+
   proc Allreduce(
-    mine, all: pointer; n: cint; t: Datatype; op: Operator; c: Comm
+    mine: pointer,
+    all: pointer;
+    n: cint;
+    t: Datatype;
+    op: Operator;
+    c: Comm
   )
+
   proc Allgather(
-    mine: pointer; n: cint; t: Datatype;
-    all: pointer; nEach: cint; tEach: Datatype; c: Comm
+    mine: pointer;
+    n: cint;
+    t: Datatype;
+    all: pointer;
+    nEach: cint;
+    tEach: Datatype;
+    c: Comm
   )
+
   proc Alltoall(
-    mine: pointer; n: cint; t: Datatype;
-    theirs: pointer; nEach: cint; tEach: Datatype; c: Comm
+    mine: pointer;
+    n: cint;
+    t: Datatype;
+    theirs: pointer;
+    nEach: cint;
+    tEach: Datatype;
+    c: Comm
   )
+
   proc Alltoallv(
-    mine: pointer; n, at: ptr cint; t: Datatype;
-    theirs: pointer; nEach, atEach: ptr cint; tEach: Datatype; c: Comm
+    mine: pointer;
+    n: ptr cint,
+    at: ptr cint;
+    t: Datatype;
+    theirs: pointer;
+    nEach: ptr cint,
+    atEach: ptr cint;
+    tEach: Datatype;
+    c: Comm
   )
+
   proc Type_contiguous(n: cint; t: Datatype; units: ptr Datatype)
   proc Type_commit(t: ptr Datatype)
   proc Type_free(t: ptr Datatype)
 
   proc Isend(
-    data: pointer; n: cint; t: Datatype; peer, tag: cint; c: Comm;
+    data: pointer;
+    n: cint;
+    t: Datatype;
+    peer: cint,
+    tag: cint;
+    c: Comm;
     r: ptr Request
   )
+
   proc Irecv(
-    data: pointer; n: cint; t: Datatype; peer, tag: cint; c: Comm;
+    data: pointer;
+    n: cint;
+    t: Datatype;
+    peer: cint,
+    tag: cint;
+    c: Comm;
     r: ptr Request
   )
+
   proc Ibarrier(c: Comm; r: ptr Request)
   proc Test(r: ptr Request; flag: ptr cint; s: ptr Status)
   proc Wait(r: ptr Request; s: ptr Status)
   proc Get_count(s: ptr Status; t: Datatype; n: ptr cint)
 
   proc Win_allocate_shared(
-    n: int; unit: cint; i: Info; c: Comm; base: pointer; w: ptr Window
+    n: int;
+    unit: cint;
+    i: Info;
+    c: Comm;
+    base: pointer;
+    w: ptr Window
   )
+
   proc Win_shared_query(
-    w: Window; rank: cint; n: ptr int; unit: ptr cint; base: pointer
+    w: Window;
+    rank: cint;
+    n: ptr int;
+    unit: ptr cint;
+    base: pointer
   )
+
   proc Win_lock_all(assertion: cint; w: Window)
   proc Win_unlock_all(w: Window)
   proc Win_sync(w: Window)
@@ -168,31 +227,34 @@ foreign "MPI_", "<mpi.h>":
 
 proc start*(): bool =
   ## Start MPI unless the application has. Returns whether this did.
-  result = not started()
   var
     level = cint(0)
     main = cint(1)
+  result = not started()
   if result: Init_thread(nil, nil, funneled, addr level)
   else:
     Is_thread_main(addr main)
     Query_thread(addr level)
   if main == 0 or level < funneled:
-    endJob("MPI must be initialized with MPI_THREAD_FUNNELED on the main " &
-           "thread")
+    endJob(
+      "MPI must be initialized with MPI_THREAD_FUNNELED on the main thread"
+    )
 
 proc finish*() = Finalize()
 
 # Communicators
 
 proc duplicate*(c: Comm): Comm =
+  ## Collectively copy a communicator. Its errors return to QrEmiX, which
+  ## reports them and ends the job.
   result = default(Comm)
   Comm_dup(c, addr result)
   Comm_set_errhandler(result, returned)
 
 proc node*(c: Comm): Comm =
   ## The ranks with which this one shares memory
-  result = default(Comm)
   var mine = cint(0)
+  result = default(Comm)
   Comm_rank(c, addr mine)
   Comm_split_type(c, sameNode, mine, noInfo, addr result)
 
@@ -241,7 +303,8 @@ template datatype(T: typedesc): untyped {.untyped.} =
 proc reduce(
   c: Comm;
   data: pointer;
-  count, width: int;
+  count: int,
+  width: int;
   kind: Datatype;
   how: Reduction
 ) =
@@ -262,29 +325,32 @@ proc reduce*[T](c: Comm; data: ptr T; count: int; how: Reduction) {.untyped.} =
   reduce(c, data, count, sizeof(T), datatype(T), how)
 
 proc reduced*[T](c: Comm; value: T; how: Reduction): T {.untyped.} =
+  ## Combine one number of every rank, and return the result to each.
   result = value
   reduce(c, addr result, 1, how)
 
 proc gathered*[T](c: Comm; mine: T): seq[T] {.untyped.} =
   ## The plain values of all ranks, in their order
+  let n = cint(sizeof(T))
   var value = mine
   result = newSeq[T](c.size)
-  let n = cint(sizeof(T))
   Allgather(addr value, n, bytes, addr result[0], n, bytes, c)
 
 proc traded*[T](c: Comm; mine: seq[T]): seq[T] {.untyped.} =
   ## Send one plain value to each rank, and receive one from each.
+  let n = cint(sizeof(T))
   var values = mine
   result = newSeq[T](values.len)
-  let n = cint(sizeof(T))
   Alltoall(addr values[0], n, bytes, addr result[0], n, bytes, c)
 
 proc tradeBlocks*(
   c: Comm;
   mine: pointer;
-  counts, starts: var seq[cint];
+  counts: var seq[cint],
+  starts: var seq[cint];
   theirs: pointer;
-  countsEach, startsEach: var seq[cint];
+  countsEach: var seq[cint],
+  startsEach: var seq[cint];
   width: int
 ) =
   ## Trade blocks of any number of units, each `width` bytes wide.
@@ -325,9 +391,13 @@ proc post(
     done += int(n)
 
 proc send*(m: var Messages; c: Comm; peer: int; data: pointer; length: int) =
+  ## Start sending bytes to a peer. They must not change until the messages
+  ## complete.
   post(m, c, peer, data, length, true)
 
 proc receive*(m: var Messages; c: Comm; peer: int; data: pointer; length: int) =
+  ## Start receiving bytes from a peer. They are there once the messages
+  ## complete.
   post(m, c, peer, data, length, false)
 
 proc publish*(m: var Messages; c: Comm) =
@@ -354,10 +424,11 @@ proc arrived*(m: var Messages): bool =
     if done != 0:
       checkMessage(m.list[i], status)
       m.list[i] = m.list[m.list.len-1]
-      m.list.shrink(m.list.len-1)
+      m.list.shrink(m.list.len - 1)
   m.list.len == 0
 
 proc complete*(m: var Messages) =
+  ## Wait for every message, and check the length of each one received.
   for i in 0..<m.list.len:
     var status = default(Status)
     Wait(addr m.list[i].request, addr status)

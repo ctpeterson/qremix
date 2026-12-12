@@ -28,15 +28,15 @@ SOFTWARE.
 
 import qremix
 
-type
-  Su3* = Matrix[Complex[D]]
-  Gauge* = Field[Lorentz[Su3]]
-
 const
   Forward* = forwardStencil(4)
   Staples* = stapleStencil(4)
 
-proc newGauge*(l: Lattice[RemixLanes]): Gauge = l.newField(Lorentz[Su3])
+type
+  Su3* = Matrix[Complex[D]]
+  Gauge* = Field[Vector[Su3, 4]]
+
+proc newGauge*(l: Lattice[RemixLanes]): Gauge = l.newField(Vector[Su3, 4])
 
 func algebra*[M](m: M): M {.untyped.} =
   ## The traceless antihermitian part
@@ -128,5 +128,4 @@ proc turn*(u: var Gauge; scale: float64; p: Gauge) =
     var z = u.view(Write)
 
     parallel for n in l.sites(Packed):
-      for mu in 0..<4:
-        z[n][mu] = exponential(scale*x[n][mu])*value(z[n][mu])
+      for mu in 0..<4: z[n][mu] = exponential(scale*x[n][mu])*value(z[n][mu])

@@ -40,6 +40,11 @@ const
 # The coefficient cancels the 1/3 of QEX's force.
 let action = GaugeActionCoeffs(plaq: 3.0)
 
+type Charge[H, M] = object
+  ## The links with halos, and the maps that fill them for the clover
+  halos: seq[H]
+  maps: seq[M]
+
 proc plaquette(u: auto): float = u.plaq.sum
 
 proc force(f, u, work: auto) = action.force(u, f, work = work)
@@ -91,10 +96,6 @@ proc flowStep(u, p, f, work: auto; time: float) =
 
 # Topological charge
 
-type Charge[H, M] = object
-  halos: seq[H]
-  maps: seq[M]
-
 proc newCharge(u: auto): auto =
   let
     lo = u[0].l
@@ -121,8 +122,8 @@ proc charge(work: auto): float =
     h = work.halos
     hl = h[0].layout
     comm = getDefaultComm()
-  for mu in 0..<4: h[mu].update(work.maps[mu], comm)
   var total = 0.0
+  for mu in 0..<4: h[mu].update(work.maps[mu], comm)
   threads:
     var t = 0.0
     for i in h[0].field:

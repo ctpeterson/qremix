@@ -46,18 +46,19 @@ remix.init()
 let
   lat = newLattice([32, 16], simd = [2, 2])
   cb = lat.newCheckerboardLattice()
-var field = cb.newField(Complex[H], layout = Lexicographic)
+var
+  field = cb.newField(Complex[H], layout = Lexicographic)
+  residual = cb.newField(Vector[Real[D], 3])
+  seed = 157'u64 + uint64(worldRank())
+  failures = 0
 
 field.setParity(Odd)
-var seed = 157'u64 + uint64(worldRank())
-
 broadcast(seed)
 within Accelerator:
   var w = field.view(WriteDiscard)
 
   parallel for n in cb.sites(Dense):
     w[n] = noise(uint64(cb.globalLinear(n, Odd)), seed)
-var residual = cb.newField(Vector[Real[D], 3])
 
 residual.setParity(Odd)
 within Accelerator:
@@ -69,13 +70,12 @@ within Accelerator:
       h = Real[H](sign*1.015625)
       f = float32(sign*1.0001220703125)
       d = sign*1.000000007450580596923828125
-
     var rs = default(Vector[Real[D], 3])
+
     rs[0] = widen(fma(h, h, Real[H](-1.03125)))
     rs[1] = Real[D](float64(fma(f, f, -1.000244140625'f32)))
     rs[2] = Real[D](fma(d, d, -1.00000001490116119384765625))
     w[n] = rs
-var failures = 0
 
 within Host:
   let

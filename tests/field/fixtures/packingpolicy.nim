@@ -52,6 +52,7 @@ proc check() =
           float64(c)
         )
       w[n] = v
+
   within Accelerator: y = 2.0*x + x
   let
     total = sum(y)

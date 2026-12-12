@@ -28,7 +28,8 @@ import std/os
 let nimony = getEnv("NIMONY_ROOT", findExe("nimony").parentDir.parentDir)
 
 if not dirExists(nimony / "src/lengc"):
-  quit "Put Nimony's bin directory on PATH, or set NIMONY_ROOT to its source tree."
+  quit "Put Nimony's bin directory on PATH, or set NIMONY_ROOT to its " &
+    "source tree."
 
 switch("path", nimony / "src/lib")
 switch("path", nimony / "src/lengc")

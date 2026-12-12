@@ -33,6 +33,7 @@ import accesskey
 export sitemoves
 
 proc viewBuffer*[T, M](v: FieldView[T, M]): pointer {.untyped.} =
+  ## The storage of a view, which a native operation reads or writes whole
   nativeViewBuffer(v, NativeAccessKey())
 
 proc sitesOf*[T, M](f: Field[T]; v: FieldView[T, M]): SitePlaces {.untyped.} =
@@ -40,4 +41,5 @@ proc sitesOf*[T, M](f: Field[T]; v: FieldView[T, M]): SitePlaces {.untyped.} =
   places(viewBuffer(v), f.fieldLayout == AoSoA)
 
 proc shapeOf*[T](f: Field[T]): SiteShape {.untyped.} =
+  ## The bytes of a site of f, and of each of its numeric components
   SiteShape(bytes: sizeof(T), leaf: componentBytes(f))

@@ -42,6 +42,7 @@ proc lines(u: auto): auto =
   ## The products of three links
   result = u[0].l.newGauge
   for mu in 0..<u.len:
+    let f = result[mu]
     var line = newOneOf(u[mu])
     threads: line := u[mu]
     for i in 1..2:
@@ -50,7 +51,6 @@ proc lines(u: auto): auto =
         let next = u[mu]*(shifter ^* line)
         threadBarrier()
         line := next
-    let f = result[mu]
     threads: f := line
 
 proc pattern(x: auto) =
@@ -78,8 +78,9 @@ template hops(total, g, x, near, s: untyped) =
 proc hop(y, g, x: auto; near: Near; n: int) =
   onGpu(n):
     for i in gpuRange(n):
-      let s = Site(i)
-      let site = near.ahead(0, s)
+      let
+        s = Site(i)
+        site = near.ahead(0, s)
       var total = g[0][s]*x[site]
       hops(total, g, x, near, s)
       y[s] := total
@@ -87,8 +88,9 @@ proc hop(y, g, x: auto; near: Near; n: int) =
 proc hop3(y, g, x, h: auto; near, far: Near; n: int) =
   onGpu(n):
     for i in gpuRange(n):
-      let s = Site(i)
-      let site = near.ahead(0, s)
+      let
+        s = Site(i)
+        site = near.ahead(0, s)
       var total = g[0][s]*x[site]
       hops(total, g, x, near, s)
       let next = far.ahead(0, s)
@@ -123,8 +125,9 @@ proc start(x, r, p, b, sum: auto; n: int): float =
 proc hopOdd(y, g, x: auto; near: Near; n: int) =
   launch(n, false):
     for i in gpuRange(n):
-      let s = Site(n + i)
-      let site = near.ahead(0, s)
+      let
+        s = Site(n + i)
+        site = near.ahead(0, s)
       var total = g[0][s]*x[site]
       hops(total, g, x, near, s)
       y[s] := total
@@ -135,8 +138,9 @@ proc apply(y, g, t, x, sum: auto; near: Near; n: int): float =
   onGpu(n):
     var part = 0.0
     for i in gpuRange(n):
-      let s = Site(i)
-      let site = near.ahead(0, s)
+      let
+        s = Site(i)
+        site = near.ahead(0, s)
       var total = g[0][s]*t[site]
       hops(total, g, t, near, s)
       var here = square*x[s]
@@ -179,19 +183,19 @@ proc solve(x, b, r, p, a, t, g, sum: auto; near: Near; n: int): int =
   discard norm(r, sum, n)
 
 proc main() =
-  let lo = lattice()
-  let n = lo.nSites
+  let
+    lo = lattice()
+    n = lo.nSites
   var
     u = lo.newGauge
     x = lo.ColorVector
     y = lo.ColorVector
     sum = newGpuSum[float](n)
-  readLinks(u)
-  phases(u)
-  var
     thin = lo.newGauge
     fat = lo.newGauge
     naik = lo.newGauge
+  readLinks(u)
+  phases(u)
   let long = lines(u)
   threads:
     for mu in 0..<4:

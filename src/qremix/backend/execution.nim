@@ -36,8 +36,6 @@ import qremix/backend/kernels
 import qremix/backend/memory
 import qremix/backend/sequestration
 import qremix/backend/session
-export sequestration, session
-
 import qremix/backend/target
 from qremix/comms/communicator import globalReduce
 import qremix/comms/job
@@ -49,12 +47,25 @@ import qremix/field/private/packedcontract
 import qremix/layout/geometry
 import qremix/field/tensors
 
+export sequestration, session
 export geometry, tensors
 
-type
-  Location* = enum Host, Accelerator
-  FieldLayout* = enum AoSoA, Lexicographic
+const UnsetLoopParity = -2
 
+# Without an accelerator, every parallel loop runs on the host.
+const cpuBuild = remixBackend == "cpu"
+
+type
+  Location* = enum
+    ## Where an execution context runs
+    Host, Accelerator
+  FieldLayout* = enum
+    ## How a field stores its sites. AoSoA interleaves the sites of a packed
+    ## word at each numeric component; Lexicographic stores whole sites one
+    ## after another.
+    AoSoA, Lexicographic
+
+type
   LeaseState = object
     ## A view's hold on a buffer, which ends with its context
     buffer: nil Buffer
@@ -72,15 +83,20 @@ type
     leases: seq[Lease]
   Scope = ref ScopeState
 
+type
   Context* {.plugin: "../compiler/outline".} = object
+    ## What `within` opens. It holds the buffers of its views until it ends.
     scope: nil Scope
   ParallelRegion = object
   AcceleratorRegion = object
 
+# The modes of views: reading, writing, and writing without the old contents
+type
   Read* = object
   Write* = object
   WriteDiscard* = object
 
+type
   StorageOwner = object
     buffer: Buffer
   Field*[T] = object
@@ -90,6 +106,7 @@ type
     order: FieldLayout
     tag: int
 
+type
   FieldView*[T, M] = object
     ## The context retains the storage and revokes this lease on exit.
     lease: Lease
@@ -99,8 +116,8 @@ type
     data, shadow: pointer
     order: FieldLayout
 
-
-const UnsetLoopParity = -2
+# Marks the field operators that whole-field expressions fuse into one loop.
+type ExpressionLibrary* = object
 
 # A context holds the buffers that its views have opened, and closes them in
 # the end. It need not wait for its kernels. Those of a device run one after
@@ -135,11 +152,12 @@ proc active(ctx: Context): Scope =
   scope
 
 proc checkCoverage(lease: Lease; bytes: int) =
-  var written = newScratch(bytes, false)
-  if lease.onDevice: copyBytes(written.data, lease.coverage.data, bytes)
+  # The flags of a device lease are copied to the host to be read.
+  var written = newScratch(if lease.onDevice: bytes else: 0, false)
   let flags = cast[ptr UncheckedArray[bool]](
     if lease.onDevice: written.data else: lease.coverage.data
   )
+  if lease.onDevice: copyBytes(written.data, lease.coverage.data, bytes)
   for i in 0..<bytes:
     if not flags[i]: fail("WriteDiscard closed with uninitialized components")
 
@@ -149,6 +167,7 @@ proc close(scope: Scope) =
     if scope.leases[i].coverage.data != nil: checked = true
   if checked or copies(scope.work): waitWithProgress(scope.work)
   elif progressing(): progressTransfers()
+
   for i in 0..<scope.leases.len:
     let
       lease = scope.leases[i]
@@ -165,9 +184,11 @@ proc `=destroy`(c: Context) =
   let scope = c.scope
   if scope != nil: close(scope)
   `=destroy`(c.scope)
+
 proc `=wasMoved`(c: var Context) {.nodestroy, inline.} =
   # An assignment would release what was there, which can be nothing yet.
   `=wasMoved`(c.scope)
+
 proc `=copy`(a: var Context; b: Context) {.error.}
 proc `=dup`(a: Context): Context {.error.}
 
@@ -278,12 +299,16 @@ func parity*[T](f: Field[T]): int = f.tag
 func fieldLayout*[T](f: Field[T]): FieldLayout = f.order
 
 func storageLanes*[T](f: Field[T]): int =
+  ## Sites in a word of the field's storage
   if f.order == Lexicographic: 1 else: RemixLanes
 
 func sameStorage*[T, U](a: Field[T]; b: Field[U]): bool =
+  ## Whether the fields share their storage
   a.owner.buffer == b.owner.buffer
 
-proc storageReady*[T](f: Field[T]): bool = ready(f.owner.buffer)
+proc storageReady*[T](f: Field[T]): bool =
+  ## Whether the field has contents
+  ready(f.owner.buffer)
 
 func leafBytes[T](value: T): int = sizeof(T)
 
@@ -296,13 +321,17 @@ func leafBytes[T; N: static[int]](value: Vector[T, N]): int {.untyped.} =
 func leafBytes[T; N: static[int]](value: Matrix[T, N]): int {.untyped.} =
   leafBytes(value.data[0][0])
 
-func componentBytes*[T](f: Field[T]): int {.untyped.} = leafBytes(default(T))
+func componentBytes*[T](f: Field[T]): int {.untyped.} =
+  ## The bytes of one real number of a site
+  leafBytes(default(T))
 
 proc fieldWithLayout*[T](
   l: Lattice[RemixLanes];
   site: typedesc[T];
   layout: FieldLayout
 ): Field[T] {.untyped.} =
+  ## A field of sites of type T on the lattice, stored in the layout. It has
+  ## no contents until a view writes them, and its parity is unset.
   discard capture(default(T))
   require(
     l.localSites > 0 and sizeof(T) > 0 and
@@ -326,9 +355,15 @@ proc newField*[T](
   site: typedesc[T];
   layout: static[FieldLayout] = AoSoA
 ): Field[T] {.untyped.} =
+  ## A field of sites of type T on the lattice, packed unless the layout says
+  ## otherwise. It has no contents until a view writes them, and its parity
+  ## is unset.
   fieldWithLayout(l, T, layout)
 
 proc setParity*[T](f: var Field[T]; parity: int) =
+  ## Make a field of a checkerboard lattice hold its Even or Odd sites. A
+  ## field of a full lattice takes only UnsetParity. A new parity gives up the
+  ## contents.
   if f.grid.geometry.checker < 0:
     require(parity == UnsetParity, "full fields have no checkerboard parity")
   else:
@@ -342,12 +377,14 @@ proc setParity*[T](f: var Field[T]; parity: int) =
     f.tag = parity
 
 proc newLike*[T](f: Field[T]; parity: int): Field[T] {.untyped.} =
+  ## A field like f, on its lattice and in its layout, with the parity. It
+  ## has no contents.
   result = f.grid.fieldWithLayout(T, f.order)
   if parity != UnsetParity: result.setParity(parity)
 
-proc newLike*[T](f: Field[T]): Field[T] {.untyped.} = newLike(f, f.tag)
-
-type ExpressionLibrary* = object
+proc newLike*[T](f: Field[T]): Field[T] {.untyped.} =
+  ## The same with the parity of f
+  newLike(f, f.tag)
 
 template remixTypedInit(
   library: typedesc;
@@ -360,6 +397,9 @@ template remixTypedAssign(
   rhs: typed
 ) {.plugin: "../compiler/pointwise".}
 
+# The statement pass over a context's body. It sends the assignments and
+# initializers that may be whole-field arithmetic to the typed pass,
+# remixTypedInit and remixTypedAssign.
 template remixStatements*(
   library: typedesc;
   body: untyped
@@ -374,8 +414,7 @@ template within*(target: untyped; body: untyped) {.untyped.} =
     when target == Accelerator:
       let acceleratorRegion = AcceleratorRegion()
       remixStatements(Context, body)
-    else:
-      remixStatements(Context, body)
+    else: remixStatements(Context, body)
 
 template lowerParallel(
   context: typedesc,
@@ -384,6 +423,13 @@ template lowerParallel(
 ) {.plugin: "../compiler/parallel".}
 
 template parallel*(body: untyped) {.untyped.} =
+  ## A loop over sites on all threads of the rank, or as a kernel of its
+  ## device, in a lexical execution context:
+  ##
+  ##   parallel for n in l.sites(Packed):
+  ##     y[n] = u[n]*x[n]
+  ##
+  ## Sites run in no particular order.
   block:
     let parallelRegion = ParallelRegion()
     lowerParallel(Context, SiteKind, body)
@@ -391,7 +437,8 @@ template parallel*(body: untyped) {.untyped.} =
 template lowerReduction(
   context: typedesc,
   domainKind: typedesc;
-  how, body: untyped
+  how: untyped,
+  body: untyped
 ): untyped {.plugin: "../compiler/parallel".}
 
 template reduction(how, body: untyped): untyped {.untyped.} =
@@ -403,9 +450,26 @@ template reduction(how, body: untyped): untyped {.untyped.} =
   else: {.error: "site loop requires a lexical execution context".}
 
 template reduce*(how, body: untyped): untyped {.untyped.} =
-  ## The same for the largest or smallest number, with `reduce(max) for` or
-  ## `reduce(min) for`
+  ## A reduce loop for the largest or smallest number, with `reduce(max) for`
+  ## or `reduce(min) for`, or for the sums of the blocks of a coarser lattice,
+  ## with `reduce(coarse) for`, a new field on coarse
   reduction(how, body)
+
+template lowerReductionInto(
+  context: typedesc,
+  domainKind: typedesc;
+  target, how: untyped,
+  body: untyped
+) {.plugin: "../compiler/parallel".}
+
+template remixReduceInto*(target, how, body: untyped) {.untyped.} =
+  ## `target := reduce(coarse) for ...`: the sums of the blocks of coarse
+  ## written to target, a field on coarse
+  when declared(executionLocation):
+    block:
+      let parallelRegion = ParallelRegion()
+      lowerReductionInto(Context, SiteKind, target, how, body)
+  else: {.error: "site loop requires a lexical execution context".}
 
 template reduce*(body: untyped): untyped {.untyped.} =
   ## A parallel loop that returns the sum of what its sites return, over all
@@ -419,9 +483,6 @@ template reduce*(body: untyped): untyped {.untyped.} =
   ## threads, but it does on ranks.
   reduction(sum, body)
 
-# Without an accelerator, every parallel loop runs on the host.
-const cpuBuild = remixBackend == "cpu"
-
 func packedView[T, M](v: FieldView[T, M]): bool {.untyped.} = v.order == AoSoA
 
 # A dense loop over packed views alone visits each outer site's lanes together.
@@ -433,23 +494,33 @@ template domainSize(d: untyped): untyped {.untyped.} = loopCount(d)
 
 template domainSite(d, i: untyped): untyped {.untyped.} = siteAt(d, i)
 
+template capturedDomain(d: untyped): untyped {.untyped.} =
+  ## The domain as a kernel captures it, with only what finding its sites
+  ## needs
+  kernelDomain(d)
+
+template capturedCoordinates(l: untyped): untyped {.untyped.} =
+  ## A lattice as a kernel captures it when the kernel asks it for
+  ## coordinates and nothing else
+  siteCoordinates(l)
+
 func storageSite[L: static[int]](
-  d: Domain[PackedLane, L];
+  d: KernelDomain[PackedLane, L];
   i: int
 ): LaneIndex[L] =
+  ## The word and lane of the site at index i, without its slot
   LaneIndex[L](
-    outer: wordOf(i, L), lane: laneOf(i, L),
-    identity: d.lattice.geometry.identity
+    outer: wordOf(i, L), lane: laneOf(i, L), identity: d.shape.identity
   )
 
 func storageSite[L: static[int]](
-  d: Domain[PackedWord, L];
+  d: KernelDomain[PackedWord, L];
   i: int
 ): PackedIndex[L] =
   siteAt(d, i)
 
 func storageSite[L: static[int]](
-  d: Domain[ScalarSite, L];
+  d: KernelDomain[ScalarSite, L];
   i: int
 ): LaneIndex[L] =
   siteAt(d, i)
@@ -469,6 +540,8 @@ iterator sites*[L: static[int]](
   l: Lattice[L];
   kind: SiteKind
 ): LaneIndex[L] {.sideEffect.} =
+  ## The sites of this rank one after another, outside a parallel loop. Only
+  ## Dense: a loop over sites(Packed) has to be parallel.
   require(kind == Dense, "sites(Packed) requires a parallel site loop")
   for i in 0..<l.localSites: yield siteAt(domain(l, ScalarSite), i)
 
@@ -506,11 +579,15 @@ proc fusionWrite*[T](
   f: var Field[T];
   preserve: bool
 ): FieldView[T, Write] {.untyped.} =
+  ## A Write view for whole-field arithmetic. It gives up the field's contents
+  ## unless preserve is true.
   open(ctx, f, Write, if preserve: Writing else: Overwriting)
 
 proc fusionAliasRead*[T](
   v: FieldView[T, Write]
 ): FieldView[T, Read] {.untyped.} =
+  ## A Read view through the same lease, for an operand that is also the
+  ## result
   FieldView[T, Read](
     lease: v.lease,
     order: v.order,
@@ -523,12 +600,15 @@ proc nativeViewBuffer*[T, M](
   v: FieldView[T, M];
   key: NativeAccessKey
 ): pointer {.untyped.} =
+  ## The view's data where its context runs, for the library's own operations,
+  ## which hold the key.
   # What a library operation writes, it writes whole.
   when defined(remixCheckDiscard):
     when M is WriteDiscard or M is Write: markCoverage(v.lease, true)
   streamData(v.lease)
 
 proc isDeviceView*[T, M](v: FieldView[T, M]): bool =
+  ## Whether the view's data is on the device
   live(v.lease)
   v.lease.onDevice
 
@@ -557,7 +637,7 @@ proc captureAt[T, M, K; L: static[int]](
 
 func viewIn[T, M, K; L: static[int]](
   v: KernelView[T, M];
-  d: Domain[K, L]
+  d: KernelDomain[K, L]
 ): KernelView[T, M] {.untyped.} =
   ## A view in a kernel. If the loop is over packed fields, the kernel need not
   ## look for the layout. For two layouts, a GPU would keep two addresses of
@@ -569,11 +649,15 @@ func viewIn[T, M, K; L: static[int]](
 # These field operations share the private view representation. The compiler
 # plugins also resolve their generated calls in this module.
 include qremix/field/fieldaccess
+include qremix/field/mappedsites
 include qremix/comms/stencilaccess
 include qremix/comms/stencildecls
 include qremix/field/loopreductions
+include qremix/field/blockreductions
 
 template view*(f, mode: untyped): untyped {.untyped.} =
+  ## A view of the field in the enclosing execution context, with the mode
+  ## Read, Write or WriteDiscard. It stays open until the context ends.
   when mode is Read: acquireRead(executionContext, f)
   else: acquireWrite(executionContext, f, mode)
 

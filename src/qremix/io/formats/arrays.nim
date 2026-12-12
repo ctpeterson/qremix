@@ -42,20 +42,29 @@ import std/dirs
 export json
 
 type
-  Dtype* = enum dtFloat32, dtFloat64, dtUint8
+  Dtype* = enum
+    ## The kinds of elements an array file can hold
+    dtFloat32, dtFloat64, dtUint8
+
+type
   ArrayMeta* = object
+    ## A descriptor that arrayMeta validated. The file is relative to the
+    ## manifest's directory. The array has size elements of width bytes
+    ## each, bytes in all.
     file*: string
     dtype*: Dtype
     shape*: seq[int]
     size*, bytes*, width*: int
 
 func width*(kind: Dtype): int =
+  ## Bytes in one element.
   case kind
   of dtFloat32: 4
   of dtFloat64: 8
   of dtUint8: 1
 
 proc member*(spec: JsonNode; key: string): JsonNode {.raises.} =
+  ## The member key of a JSON object. Fails if it has none.
   check(spec.kind == JObject, "array metadata must be an object")
   for name, value in spec.pairs:
     if name == key: return value
@@ -64,6 +73,7 @@ proc member*(spec: JsonNode; key: string): JsonNode {.raises.} =
   raise ValueError
 
 proc arrayShape*(spec: JsonNode): seq[int] {.raises.} =
+  ## The extents in a descriptor's shape. Each is a nonnegative integer.
   let dims = member(spec, "shape")
 
   check(dims.kind == JArray, "array shape must be an array")
@@ -84,7 +94,9 @@ proc elements(shape: openArray[int]): int {.raises.} =
     check(result <= high(int) div d, "array element count exceeds int")
     result *= d
 
-proc arraySize*(spec: JsonNode): int {.raises.} = elements(arrayShape(spec))
+proc arraySize*(spec: JsonNode): int {.raises.} =
+  ## The number of elements in a descriptor's shape.
+  elements(arrayShape(spec))
 
 proc textMember(spec: JsonNode; key: string): string {.raises.} =
   let val = member(spec, key)
@@ -94,6 +106,7 @@ proc textMember(spec: JsonNode; key: string): string {.raises.} =
 
 proc arrayMeta*(spec: JsonNode): ArrayMeta {.raises.} =
   ## Validate the manifest descriptor and compute its exact payload size.
+  var component = ""
   result = default(ArrayMeta)
   result.file = textMember(spec, "file")
   check(
@@ -101,7 +114,6 @@ proc arrayMeta*(spec: JsonNode): ArrayMeta {.raises.} =
     "array file must be relative"
   )
 
-  var component = ""
   for c in result.file:
     check(c != '\0', "null byte in file name")
     if c == '/':
@@ -125,7 +137,7 @@ proc arrayMeta*(spec: JsonNode): ArrayMeta {.raises.} =
   of "float32": result.dtype = dtFloat32
   of "float64": result.dtype = dtFloat64
   of "uint8": result.dtype = dtUint8
-  else: raise ValueError
+  else: check(false, "unsupported array dtype " & textMember(spec, "dtype"))
 
   result.width = width(result.dtype)
   check(
@@ -135,6 +147,7 @@ proc arrayMeta*(spec: JsonNode): ArrayMeta {.raises.} =
   result.bytes = result.size*result.width
 
 proc readManifest*(dir: string): JsonNode {.raises.} =
+  ## The object in a directory's manifest.json.
   var tree = parseJson(readFile($(path(dir)/path("manifest.json"))))
 
   check(
@@ -149,6 +162,7 @@ proc encodeSample*(
   kind: Dtype;
   value: float64
 ) =
+  ## Put a value at pos as an element of this kind, little-endian.
   ## Conversion precision and byte order are independent of the host.
   let bits =
     if kind == dtFloat64: cast[uint64](value)
@@ -158,6 +172,7 @@ proc encodeSample*(
   for b in 0..<kind.width: bytes[pos+b] = uint8((bits shr (8*b)) and 255'u64)
 
 func decodeSample*(bytes: openArray[uint8]; pos: int; kind: Dtype): float64 =
+  ## The value of the little-endian element of this kind at pos.
   var bits = 0'u64
 
   for b in 0..<kind.width: bits = bits or (uint64(bytes[pos+b]) shl (8*b))
@@ -172,11 +187,12 @@ proc readArray*[T: SomeFloat|uint8](
   spec: JsonNode
 ): seq[T] {.untyped, raises.} =
   ## Read the entire array on this rank, converting floating-point values to T.
-  let meta = arrayMeta(spec)
+  let
+    meta = arrayMeta(spec)
+    file = $(path(dir)/path(meta.file))
 
   check((T is uint8) == (meta.dtype == dtUint8), "incompatible array type")
 
-  let file = $(path(dir)/path(meta.file))
   var data = readFile(file)
 
   check(data.len == meta.bytes, "array payload length differs from descriptor")
@@ -202,14 +218,13 @@ proc writeArray*[T: SomeFloat|uint8](
   check(data.len == meta.size, "array length differs from descriptor")
 
   if write:
+    let
+      file = path(dir)/path(meta.file)
+      parent = file.parentDir
     var payload = newSeq[uint8](meta.bytes)
 
     for i in 0..<data.len:
       encodeSample(payload, i*meta.width, meta.dtype, float64(data[i]))
-
-    let
-      file = path(dir)/path(meta.file)
-      parent = file.parentDir
 
     if ($parent).len > 0: createDir(parent)
     writeFile($file, payload)
@@ -239,11 +254,7 @@ proc arrayTransfer(
     numbers: site.stored(1, numberKind(meta.dtype))
   )
 
-proc arrayFile(
-  dir: string;
-  meta: ArrayMeta;
-  access: FileAccess
-): SharedFile =
+proc arrayFile(dir: string; meta: ArrayMeta; access: FileAccess): SharedFile =
   sharedFile($(path(dir)/path(meta.file)), access)
 
 proc saveFields*[T](

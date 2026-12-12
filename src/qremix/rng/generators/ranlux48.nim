@@ -31,7 +31,7 @@ SOFTWARE.
 import qremix/rng/generators/canonical
 import qremix/rng/generators/seedsequence
 
-const Mask48 = (1'u64 shl 48)-1
+const Mask48 = (1'u64 shl 48) - 1
 
 type Ranlux48* = object
   words: array[12, uint64]
@@ -59,6 +59,7 @@ func seedSequence*[M: static[int]](
   r: var Ranlux48;
   input: array[M, uint32]
 ) {.untyped.} =
+  ## Match std::ranlux48 seeded with a std::seed_seq of these words.
   var words = default(array[24, uint32])
   expandSeed(words, input)
   for i in 0..<12:
@@ -71,16 +72,17 @@ func seedIndep*[I, J: SomeInteger](
   seed: I;
   index: J
 ) {.untyped.} =
+  ## Seed the stream of a site with the seed_seq of `seed` and `index`.
   r.seedSequence(siteWords(uint64(seed), uint64(index)))
 
 func step(r: var Ranlux48): uint64 =
   let
     minuend = r.words[(r.pos+7) mod 12]
     subtrahend = r.words[r.pos] + r.borrow
-  result = (minuend-subtrahend) and Mask48
+  result = (minuend - subtrahend) and Mask48
   r.borrow = uint64(minuend < subtrahend)
   r.words[r.pos] = result
-  r.pos = (r.pos+1) mod 12
+  r.pos = (r.pos + 1) mod 12
 
 func high*(r: typedesc[Ranlux48]): uint = uint(Mask48)
 

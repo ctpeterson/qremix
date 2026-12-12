@@ -31,6 +31,19 @@ SOFTWARE.
 ## coalesced accesses of Grid (https://github.com/paboyle/Grid). See
 ## ATTRIBUTION.md.
 
+type
+  HostAddress = object
+    lease: Lease
+  KernelAddress = object
+    base, shadow: pointer
+
+type
+  SiteCell[T, A] = object
+    ## A site, or a part of one, at a byte offset from an address. Lane -1
+    ## means it is stored whole, otherwise it is one lane of packed words.
+    address: A
+    offset, lane: int
+
 proc baseAt[T, M; L: static[int]](
   v: FieldView[T, M];
   n: LaneIndex[L]
@@ -59,15 +72,6 @@ func offsetPointer(base: pointer; offset: int): pointer {.inline.} =
   # The sum of integers would hide from compilers what it points into.
   let bytes = cast[ptr UncheckedArray[uint8]](base)
   cast[pointer](addr bytes[offset])
-
-type
-  HostAddress = object
-    lease: Lease
-  KernelAddress = object
-    base, shadow: pointer
-  SiteCell[T, A] = object
-    address: A
-    offset, lane: int
 
 proc address[T, M](v: FieldView[T, M]): HostAddress =
   HostAddress(lease: v.lease)
@@ -99,8 +103,7 @@ template checkBytes(a, offset, T, lane, writing: untyped) {.untyped.} =
 # Read and write only this lane. This also permits two work items in the same
 # packed word to update their respective nested tensor components concurrently.
 proc readValue[T](p: pointer; lane: int): T {.untyped.} =
-  if lane < 0:
-    result = cast[ptr T](p)[]
+  if lane < 0: result = cast[ptr T](p)[]
   else:
     let size = leafBytes(default(T))
 
@@ -110,11 +113,10 @@ proc readValue[T](p: pointer; lane: int): T {.untyped.} =
       dst = cast[ptr UncheckedArray[uint8]](addr result)
 
     for c in 0..<sizeof(T) div size:
-      for b in 0..<size: dst[c*size+b] = src[(c*RemixLanes+lane)*size+b]
+      for b in 0..<size: dst[c*size + b] = src[(c*RemixLanes + lane)*size + b]
 
 proc writeValue[T](p: pointer; lane: int; x: T) {.untyped.} =
-  if lane < 0:
-    cast[ptr T](p)[] = x
+  if lane < 0: cast[ptr T](p)[] = x
   else:
     let
       size = leafBytes(default(T))
@@ -122,7 +124,7 @@ proc writeValue[T](p: pointer; lane: int; x: T) {.untyped.} =
       dst = cast[ptr UncheckedArray[uint8]](p)
 
     for c in 0..<sizeof(T) div size:
-      for b in 0..<size: dst[(c*RemixLanes+lane)*size+b] = src[c*size+b]
+      for b in 0..<size: dst[(c*RemixLanes + lane)*size + b] = src[c*size + b]
 
 func laneOffset[T; L: static[int]](
   n: LaneIndex[L];
@@ -146,8 +148,7 @@ proc getLane[T, M, V; L: static[int]](
     (if v.order == Lexicographic: -1 else: n.lane),
     false
   )
-  if v.order == Lexicographic:
-    cast[ptr UncheckedArray[T]](p)[n.slot]
+  if v.order == Lexicographic: cast[ptr UncheckedArray[T]](p)[n.slot]
   else:
     type P = packedType(T, L)
     laneValue(cast[ptr UncheckedArray[P]](p)[n.outer], n.lane)
@@ -168,8 +169,7 @@ proc putSite[T, M, V; L: static[int]](
     (if v.order == Lexicographic: -1 else: n.lane),
     true
   )
-  if v.order == Lexicographic:
-    cast[ptr UncheckedArray[T]](p)[n.slot] = x
+  if v.order == Lexicographic: cast[ptr UncheckedArray[T]](p)[n.slot] = x
   else:
     type P = packedType(T, L)
     putLane(cast[ptr UncheckedArray[P]](p)[n.outer], n.lane, x)
@@ -181,6 +181,7 @@ proc loadCell[T, A](v: SiteCell[T, A]): T {.untyped.} =
 converter value*[T, A; N: static[int]](
   v: SiteCell[Vector[T, N], A]
 ): Vector[T, N] {.untyped, sideEffect.} =
+  ## Load what a cell refers to.
   loadCell(v)
 
 converter value*[T, A; N: static[int]](
@@ -188,14 +189,15 @@ converter value*[T, A; N: static[int]](
 ): Matrix[T, N] {.untyped, sideEffect.} =
   loadCell(v)
 
-func value*[T](v: T): T = v
+func value*[T](v: T): T =
+  ## Anything else is its own value.
+  v
 
 # Templates find these from modules that import only a part of QrEmiX.
 func loaded[T](x: T): T = x
 proc loaded[T, A](x: SiteCell[T, A]): T {.untyped.} = loadCell(x)
 
-template norm2*[T, A](x: SiteCell[T, A]): untyped {.untyped.} =
-  norm2(loaded(x))
+template norm2*[T, A](x: SiteCell[T, A]): untyped {.untyped.} = norm2(loaded(x))
 
 proc putPacked[T, M, V, X; L: static[int]](
   v: V;
@@ -213,8 +215,7 @@ proc putPacked[T, M, V, X; L: static[int]](
   checkBytes(address(v), n.outer*sizeof(P), P, -1, true)
   when typeof(item) is T:
     for lane in 0..<L: putLane(p[n.outer], lane, item)
-  else:
-    p[n.outer] = item
+  else: p[n.outer] = item
 
 proc element[T, A, U](
   v: SiteCell[T, A];
@@ -278,8 +279,7 @@ proc writeCell[T, A, X](e: SiteCell[T, A]; x: X) {.untyped.} =
     location = offsetPointer(base(e.address), e.offset)
 
   checkBytes(e.address, e.offset, T, e.lane, true)
-  when typeof(item) is T:
-    writeValue(location, e.lane, item)
+  when typeof(item) is T: writeValue(location, e.lane, item)
   elif packedType(typeof(item), RemixLanes) is T:
     writeValue(location, e.lane, broadcast(item, RemixLanes))
   else:
@@ -314,6 +314,7 @@ proc `[]`*[T, M; L: static[int]](
   v: FieldView[T, M];
   n: PackedIndex[L]
 ): packedType(T, L) {.untyped.} =
+  ## The word of L sites at n. The field has to be packed.
   type P = packedType(T, L)
   let p = cast[ptr UncheckedArray[P]](baseAt(v, n))
 
@@ -345,6 +346,8 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
   v: FieldView[Vector[T, N], M];
   n: LaneIndex[L]
 ): SiteCell[Vector[T, N], HostAddress] {.untyped.} =
+  ## A cell for the site at n, whose components can be assigned one at a
+  ## time. In a packed field, only the site's lane is written.
   discard baseAt(v, n)
   SiteCell[Vector[T, N], HostAddress](
     address: address(v),
@@ -534,7 +537,8 @@ template sitePart[T, M, I; N: static[int]](
 template sitePart[T, M, I; N: static[int]](
   v: KernelView[Matrix[T, N], M];
   n: I;
-  i, j: int
+  i: int,
+  j: int
 ): untyped {.untyped.} =
   readPart(v, n, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T)
 

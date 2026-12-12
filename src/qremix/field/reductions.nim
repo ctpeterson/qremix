@@ -55,6 +55,8 @@ proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
       result = wideValue(wideType(T), total)
 
 template sum*[T](f: Field[T]): untyped {.untyped.} =
+  ## The sum over the sites of every rank, as wideType(T). Every rank has to
+  ## call it.
   sumAt(f, operationLocation())
 
 func siteDot[A: SomeNumber](a, b: A): Complex[D] {.untyped.} =
@@ -99,6 +101,8 @@ proc normAt[T](f: Field[T]; target: Location): float64 {.untyped.} =
         return siteDot(x, x).re
 
 template norm2*[T](f: Field[T]): untyped {.untyped.} =
+  ## The sum of the squared moduli of all components over the sites of every
+  ## rank, as a float64. Every rank has to call it.
   normAt(f, operationLocation())
 
 proc dotAt[T](a, b: Field[T]; target: Location): Complex[D] {.untyped.} =
@@ -140,4 +144,6 @@ func dotValue[P: static[int]](
   z
 
 template innerProduct*[T](a, b: Field[T]): untyped {.untyped.} =
+  ## The sum of conj(a)*b over the components and the sites of every rank: a
+  ## Complex[D] for complex fields, else a float64. Every rank has to call it.
   dotValue(dotAt(a, b, operationLocation()), scalarType(T))

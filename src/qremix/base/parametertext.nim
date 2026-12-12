@@ -30,17 +30,25 @@ SOFTWARE.
 import std/parseutils
 import std/strutils
 
-func parameterText*[T](v: T): string {.untyped.} = $v
+func parameterText*[T](v: T): string {.untyped.} =
+  ## A value as the text of an option
+  $v
 
 func parameterText*[T](values: seq[T]): string {.untyped.} =
+  ## Values separated by commas
   result = ""
   for i in 0..<values.len:
     if i != 0: result.add(',')
     result.add(parameterText(values[i]))
 
-func parseParameter*(text: string; defaultValue: string): string = text
+func parseParameter*(text: string; defaultValue: string): string =
+  ## The text of an option as a value of the type of defaultValue, which only
+  ## selects the overload. A string is the text itself.
+  text
 
 func parseParameter*(text: string; defaultValue: bool): bool {.raises.} =
+  ## true, yes, y, on, t, 1 or nothing are true, and false, no, n, off, f, 0
+  ## are false, in any case. Other text raises ValueError.
   case text.strip.toLowerAscii
   of "", "true", "yes", "y", "on", "t", "1": true
   of "false", "no", "n", "off", "f", "0": false
@@ -50,6 +58,7 @@ func parseParameter*[T: SomeSignedInt](
   text: string;
   defaultValue: T
 ): T {.raises, untyped.} =
+  ## An integer in the range of T, or else ValueError
   let s = text.strip
   var value: int64 = 0
   if s.len == 0 or parseBiggestInt(s, value) != s.len or
@@ -61,6 +70,7 @@ func parseParameter*[T: SomeUnsignedInt](
   text: string;
   defaultValue: T
 ): T {.raises, untyped.} =
+  ## An unsigned integer in the range of T, or else ValueError
   let s = text.strip
   var value: uint64 = 0
   if s.len == 0 or parseBiggestUInt(s, value) != s.len or
@@ -72,6 +82,7 @@ func parseParameter*[T: SomeFloat](
   text: string;
   defaultValue: T
 ): T {.raises, untyped.} =
+  ## A floating-point number, or else ValueError
   let s = text.strip
   var value = T(0)
   if s.len == 0 or parseFloat(s, value) != s.len: raise ValueError
@@ -81,6 +92,7 @@ func parseParameter*[T: enum](
   text: string;
   defaultValue: T
 ): T {.raises, untyped.} =
+  ## The value with this name, or else ValueError
   for v in T:
     if $v == text.strip: return v
   raise ValueError
@@ -89,6 +101,7 @@ func parseParameter*[T](
   text: string;
   defaultValue: seq[T]
 ): seq[T] {.raises, untyped.} =
+  ## Values separated by commas or whitespace
   result = @[]
   for entry in text.split({' ', ',', '\t', '\r', '\n'}):
     if entry.len > 0: result.add(parseParameter(entry, default(T)))

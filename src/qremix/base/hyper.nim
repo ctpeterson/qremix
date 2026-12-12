@@ -33,14 +33,16 @@ func lexIndex*[T, U: SomeInteger](
   x: openArray[T];
   size: openArray[U]
 ): int {.untyped.} =
-  ## Convert an in-bounds coordinate to its contiguous scalar index.
+  ## Convert an in-bounds coordinate to its contiguous scalar index,
+  ## x[0] + size[0]*(x[1] + size[1]*(x[2] + ...)).
   assert x.len == size.len
   result = 0
   for i in countdown(x.len - 1, 0):
     assert size[i] > 0 and x[i] >= 0 and uint64(x[i]) < uint64(size[i])
     assert uint64(size[i]) <= uint64(high(int))
-    let extent = int(size[i])
-    let coord = int(x[i])
+    let
+      extent = int(size[i])
+      coord = int(x[i])
     assert result <= (high(int) - coord) div extent
     result = result*extent + coord
 
@@ -54,8 +56,9 @@ proc lexCoord*[T, U, I: SomeInteger](
   var rest = uint64(k)
   for i in 0..<x.len:
     assert size[i] > 0
-    let extent = uint64(size[i])
-    let coord = rest mod extent
+    let
+      extent = uint64(size[i])
+      coord = rest mod extent
     assert coord <= uint64(high(T))
     x[i] = T(coord)
     rest = rest div extent

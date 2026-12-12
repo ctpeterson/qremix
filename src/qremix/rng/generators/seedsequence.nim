@@ -28,25 +28,27 @@ SOFTWARE.
 ## engines use four input words for a decomposition-independent site seed.
 
 func siteWords*(seed, index: uint64): array[4, uint32] =
+  ## The low and high halves of the seed, then of the index
   [uint32(seed), uint32(seed shr 32), uint32(index), uint32(index shr 32)]
 
 func expandSeed*[N, M: static[int]](
   words: var array[N, uint32];
   input: array[M, uint32]
 ) {.untyped.} =
+  ## Fill the words from the input as std::seed_seq generates them.
   let
     t = if N >= 623: 11 elif N >= 68: 7 elif N >= 39: 5
-        elif N >= 7: 3 else: (N-1) div 2
-    p = (N-t) div 2
-    q = p+t
-    rounds = max(N, M+1)
+        elif N >= 7: 3 else: (N - 1) div 2
+    p = (N - t) div 2
+    q = p + t
+    rounds = max(N, M + 1)
 
   for i in 0..<N: words[i] = 0x8b8b8b8b'u32
   for k in 0..<rounds:
     let
       i = k mod N
-      j = (i+p) mod N
-      l = (i+q) mod N
+      j = (i + p) mod N
+      l = (i + q) mod N
       x = words[i] xor words[j] xor words[(i+N-1) mod N]
       a = 1664525'u32*(x xor (x shr 27))
     var b = a + uint32(i)
@@ -59,8 +61,8 @@ func expandSeed*[N, M: static[int]](
   for k in rounds..<rounds+N:
     let
       i = k mod N
-      j = (i+p) mod N
-      l = (i+q) mod N
+      j = (i + p) mod N
+      l = (i + q) mod N
       x = words[i] + words[j] + words[(i+N-1) mod N]
       a = 1566083941'u32*(x xor (x shr 27))
       b = a - uint32(i)

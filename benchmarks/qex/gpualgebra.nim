@@ -50,8 +50,9 @@ proc adjointProduct(z, x, y: auto; n: int) =
 proc shift(z, x: auto; near: Near; mu, n: int) =
   onGpu(n):
     for i in gpuRange(n):
-      let s = Site(i)
-      let next = near.ahead(mu, s)
+      let
+        s = Site(i)
+        next = near.ahead(mu, s)
       z[s] := x[next]
 
 # Sums
@@ -72,8 +73,9 @@ proc inner(x, y, sum: auto; n: int): float =
   onGpu(n):
     var part: array[2, float]
     for i in gpuRange(n):
-      let s = Site(i)
-      let product = dot(x[s], y[s])
+      let
+        s = Site(i)
+        product = dot(x[s], y[s])
       part[0] += product.re
       part[1] += product.im
     sum.reduce part
@@ -93,8 +95,9 @@ proc total(x, sum: auto; n: int): float =
   sum.value[0]
 
 proc main() =
-  let lo = lattice()
-  let n = lo.nSites
+  let
+    lo = lattice()
+    n = lo.nSites
   var
     rng = newRNGField(lo, MRG32k3a, 1)
     real = lo.Real

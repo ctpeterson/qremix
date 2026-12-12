@@ -51,10 +51,11 @@ func seedSequence*[M: static[int]](
   input: array[M, uint32];
   index: uint64 = 0
 ) {.untyped.} =
+  ## Key the engine from a seed_seq of the input. The counter starts with
+  ## `index` in its high word.
   var words = default(array[8, uint32])
   expandSeed(words, input)
-  for i in 0..<4:
-    r.key[i] = (uint64(words[2*i]) shl 32) or uint64(words[2*i+1])
+  for i in 0..<4: r.key[i] = (uint64(words[2*i]) shl 32) or uint64(words[2*i+1])
   r.restart(index)
 
 func seedIndep*[I, J: SomeInteger](
@@ -62,6 +63,8 @@ func seedIndep*[I, J: SomeInteger](
   seed: I;
   index: J
 ) {.untyped.} =
+  ## Key the engine from a seed_seq of `seed`. The site's counter starts with
+  ## `index` in its high word.
   let s = uint64(seed)
   r.seedSequence([uint32(s), uint32(s shr 32)], uint64(index))
 

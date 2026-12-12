@@ -36,25 +36,28 @@ proc run() =
   var
     src = full.newField(Real[D])
     shifted = full.newField(Real[D], layout = Lexicographic)
+    samples = newSeq[float64](7*full.globalSites)
 
   within Accelerator:
     var w = src.view(WriteDiscard)
+
     parallel for n in full.sites(Dense):
       w[n] = Real[D](full.globalLinear(n, UnsetParity))
 
   shifted.fill(Real[D](0))
   for p in [Even, Odd]:
     var a = half.newField(Real[D])
-    pickCheckerboard(p, a, src)
 
+    pickCheckerboard(p, a, src)
     let
       b = Cshift(a, 0, 3)
       c = Cshift(b, 1, -2)
+
     setCheckerboard(shifted, c)
 
-  var samples = newSeq[float64](7*full.globalSites)
   within Host:
     let v = shifted.view(Read)
+
     for n in full.sites(Dense):
       let
         g = full.globalCoords(n, UnsetParity)
@@ -62,12 +65,12 @@ proc run() =
         base = 7*full.globalLinear(n, UnsetParity)
 
       samples[base] = float64(worldRank())
-      samples[base+1] = float64(n.outer)
-      samples[base+2] = float64(n.lane)
-      samples[base+3] = float64(h.outer)
-      samples[base+4] = float64(h.lane)
-      samples[base+5] = float64(half.siteParity(g))
-      samples[base+6] = v[n].toDouble
+      samples[base + 1] = float64(n.outer)
+      samples[base + 2] = float64(n.lane)
+      samples[base + 3] = float64(h.outer)
+      samples[base + 4] = float64(h.lane)
+      samples[base + 5] = float64(half.siteParity(g))
+      samples[base + 6] = v[n].toDouble
 
   globalSumInPlace(samples)
   for i in 0..<samples.len: print "sample ", i, " ", samples[i]

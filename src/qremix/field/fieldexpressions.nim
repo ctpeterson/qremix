@@ -28,10 +28,13 @@ SOFTWARE.
 ## arithmetic.
 
 template remixInitExpr*(rhs: untyped): untyped {.untyped.} =
+  ## A field expression that initialises a variable in a context. The typed
+  ## plugin fuses it into one loop over sites, unless -d:remixNoFusion.
   when defined(remixNoFusion): rhs
   else: remixTypedInit(ExpressionLibrary, rhs)
 
 template remixAssignExpr*(dst, rhs: untyped) {.untyped.} =
+  ## The same for an assignment to dst
   when defined(remixNoFusion): remixStoreResult(dst, rhs)
   else: remixTypedAssign(ExpressionLibrary, dst, rhs)
 
@@ -40,6 +43,7 @@ template isLatticeField[T](a: Field[T]): bool = true
 template isLatticeField[T](a: T): bool = false
 
 template remixOperationScope*(body: untyped) {.untyped.} =
+  ## Run body in a new context where the enclosing one runs.
   block:
     const enclosingLocation = executionLocation
     within enclosingLocation: body
@@ -49,6 +53,9 @@ proc assignFieldAt*[T](
   src: Field[T];
   target: Location
 ) {.untyped.} =
+  ## Copy src into dst. A dst without a lattice becomes a new field like src,
+  ## and one without a parity takes that of src. Both have to be of the same
+  ## lattice and parity. If they share storage, nothing is copied.
   if dst.lattice.geometry.identity == 0: dst = src.newLike()
   require(
     dst.lattice.geometry.identity == src.lattice.geometry.identity,
@@ -66,6 +73,8 @@ proc assignFieldAt*[T](
     parallel for n in grid.sites(Dense): w[n] = v[n]
 
 template remixStoreResult*(dst, expr: untyped) {.untyped.} =
+  ## dst = expr in a context. A field is copied, a value fills every site of
+  ## a field dst, and anything else is assigned.
   when isLatticeField(dst) and isLatticeField(expr):
     assignFieldAt(dst, expr, operationLocation())
   elif isLatticeField(dst):
@@ -81,10 +90,12 @@ template remixStoreResult*(dst, expr: untyped) {.untyped.} =
   else: dst = expr
 
 template operationLocation*(): untyped {.untyped.} =
+  ## Where the enclosing context runs, or Accelerator outside of one
   when declared(executionLocation): executionLocation
   else: Accelerator
 
 template atLocation*(location, body: untyped) {.untyped.} =
+  ## Run body in a context at location, which may be known only at run time.
   if location == Host:
     within Host: body
   else:
@@ -102,6 +113,7 @@ proc remixNewResult*[T, U](
   shape: Field[T];
   t: typedesc[Field[U]]
 ): Field[U] {.untyped.} =
+  ## A new field with the layout and parity of shape
   result = shape.lattice.fieldWithLayout(U, shape.fieldLayout)
   if shape.parity != UnsetParity: result.setParity(shape.parity)
 
@@ -110,6 +122,9 @@ template remixAliases*(dst, x: untyped): untyped {.untyped.} =
   else: false
 
 template remixOpenResult*(dst, shape, preserve: untyped): untyped {.untyped.} =
+  ## The writer of a fused result. A dst without a lattice becomes a new field
+  ## like shape, and one without a parity takes that of shape. Preserve keeps
+  ## the values of dst, for when an operand is dst itself.
   block:
     if dst.lattice.geometry.identity == 0:
       dst = remixNewResult(shape, typeof(dst))
@@ -134,19 +149,55 @@ template remixOpenInput*(x, dst, writer: untyped): untyped {.untyped.} =
     else: float64(x)
   else: x
 
+template choosesSites[T](x: Field[T]): bool = true
+
+template choosesSites[T; L: static[int]](x: Word[T, L]): bool = true
+
+template choosesSites[T](x: T): bool = false
+
+template remixPlain*(x: untyped): bool {.untyped.} =
+  ## Whether a condition or a selector of an if or a case is a single value.
+  ## One that is a field or a packed word has one for each site, which makes
+  ## the if or the case data parallel.
+  not choosesSites(default(typeof(x)))
+
+template remixOpenOperand*(x, dst, writer: untyped): untyped {.untyped.} =
+  ## What a kernel reads of an operand. A number stays as it is written, and
+  ## remixSiteNumber makes it real where it meets real numbers.
+  when isLatticeField(x): remixOpenInput(x, dst, writer)
+  else: x
+
+template remixWholeContext*(context: untyped): bool {.untyped.} =
+  ## Whether a field expression, which is not evaluated, has whole numbers
+  isWholeField(default(typeof(context)))
+
+template remixSiteNumber*(
+  x: untyped;
+  whole: static[bool]
+): untyped {.untyped.} =
+  ## An operand at a site. A whole number is a real one, except where whole
+  ## numbers meet.
+  when whole or typeof(x) isnot SomeInteger: x
+  else: float64(x)
+
 template remixSiteValue*(x, n: untyped): untyped {.untyped.} =
   when isFieldView(x): x[n]
   else: x
 
 template remixPackedOperand*(x: untyped): untyped {.untyped.} =
+  ## Whether x allows a loop over packed sites: a field has to be packed.
   when isLatticeField(x): x.fieldLayout == AoSoA
   else: true
 
 template remixPackedMath*(
   x: untyped;
-  factor: static[bool]
+  factor, exact: static[bool]
 ): untyped {.untyped.} =
+  ## Whether x can take part in packed arithmetic. A field can, and so can a
+  ## number that only multiplies or divides, as factor says, or only is
+  ## compared or chosen, as exact says.
   when isLatticeField(x): true
+  elif exact: true
   else: factor and (typeof(x) is float64 or typeof(x) is SomeInteger)
 
 template remixPointLoop*(
@@ -156,6 +207,7 @@ template remixPointLoop*(
   index: untyped,
   body: untyped
 ) {.untyped.} =
+  ## Loop over packed sites if canPack and allPacked, else over dense sites.
   when canPack:
     if allPacked:
       parallel for index in grid.sites(Packed): body

@@ -1,5 +1,7 @@
 # QrEmiX
 
+**[Documentation](docs/README.md)** · [Quickstart](docs/first-program.md) · [API reference](docs/reference.md)
+
 QrEmiX ("Remix" for short) is a portable lattice field theory framework that reworks the design of [Quantum EXpressions](https://github.com/jcosborn/qex) (QEX) around syntactic elegance, performance, and portability. Its core structures combine ideas from both QEX and [Grid](https://github.com/paboyle/Grid). It is written entirely in [Nimony](https://github.com/nim-lang/nimony), a modern implementation of the elegant [Nim](https://nim-lang.org) programming language. 
 
 Understanding that researchers these days deploy agentic workflows to write their code, Remix is intended to make writing software in this manner safe, inspectable, and performant. 
@@ -47,13 +49,21 @@ A lattice divides its sites among MPI ranks and SIMD lanes. A field holds one va
 ```nim
 let lattice = newLattice([16, 16, 16, 32])
 var
-  phi = lattice.newField(Real[D])                   # a real number
+  phi = lattice.newField(Real[D])                      # a real number
   chi = lattice.newField(Real[D])
-  psi = lattice.newField(Vector[Complex[S]])        # a color vector
-  u = lattice.newField(Lorentz[Matrix[Complex[D]]]) # a gauge field
+  psi = lattice.newField(Vector[Complex[S]])           # a color vector
+  u = lattice.newField(Vector[Matrix[Complex[D]], 4])  # a gauge field
 ```
 
 `H`, `S` and `D` stand for half, single and double precision.
+
+Assigning a field with `=` never copies it. Copies are written out:
+
+```nim
+fork trial := u   # a new field with the values of u, to change
+stash old := u    # the same, which can only be read
+trial := old      # the values of old, into the field trial already has
+```
 
 ## `within`: where code runs
 
@@ -111,6 +121,20 @@ There is no kernel language, no list of captures, and only one version of the co
 - On a CPU, each step of the loop computes a whole SIMD word of sites.
 - On a GPU, each thread computes one lane. Neighbouring threads take neighbouring lanes of the same word, so their reads and writes coalesce.
 
+An `if` or a `case` works on SIMD words as well. A condition can hold in some lanes and not others, so every branch is computed and each lane takes the values of its own branch, as in Grid. The same goes for whole fields: [more](docs/qremix.md#choosing-values-site-by-site).
+
+```nim
+within Accelerator:
+  chi = if phi < 0.0: -phi else: phi # one loop over sites
+
+  let p = phi.view(Read)
+  var c = chi.view(WriteDiscard)
+
+  parallel for n in lattice.sites(Packed):
+    if p[n] < 0.0: c[n] = -p[n]
+    else: c[n] = p[n]
+```
+
 ## `reduce for`: loops that return
 
 A `reduce for` is a `parallel for` that returns a value, just as a procedure does. What the sites return is added up over every thread, GPU and MPI rank.
@@ -147,7 +171,21 @@ let positive = reduce for n in lattice.sites(Dense):
   if p[n] > 0.0: return 1
 ```
 
-[More on loops](docs/qremix.md#loops-over-sites)
+A loop can also read the fields of a coarser lattice made from its own, or of the lattice that `extend` gave a fifth dimension, and `reduce(coarse) for` sums over each block of a coarse lattice into a field on it:
+
+```nim
+let
+  five = lattice.extend(8)
+  coarse = lattice.coarsen([4, 4, 4, 4])
+
+parallel for n in five.sites(Packed):
+  d[n] = u[n -> lattice]*psi[n]
+
+let blocks = reduce(coarse) for n in five.sites(Packed):
+  return norm2(psi[n])
+```
+
+[More on loops](docs/qremix.md#loops-over-sites) · [Lattices of a family](docs/qremix.md#lattices-of-a-family)
 
 ## `sequester`: how long something is held
 
@@ -195,13 +233,51 @@ sequester IO[Read]("checkpoint.lime"):
   u.read(1) # the second record
 ```
 
+## `smooth`: procedures that differentiate
+
+A `smooth` procedure is written like a `proc`, and promises its derivatives by setting two variables: `tangent`, how its result changes along the tangents of its arguments, and `cotangent`, a procedure that carries the cotangent of its result back to theirs. A field's `phi.tangent` and `phi.cotangent` are fields like it.
+
+```nim
+smooth action(phi: Field[Real[D]]; coupling {.fixed.}: float64): float64 =
+  let l = phi.lattice
+  var force = phi.newLike()
+  within Accelerator:
+    let p = phi.view(Read)
+    var f = force.view(WriteDiscard)
+
+    result = reduce for n in l.sites(Packed):
+      let square = p[n]*p[n]
+      f[n] = p[n] + 4.0*coupling*square*p[n]
+      return 0.5*square + coupling*square*square
+  within Accelerator: tangent = innerProduct(force, phi.tangent)
+  cotangent = proc (sigma: float64) =
+    within Accelerator: phi.cotangent += sigma*force
+```
+
+A smooth procedure that sets neither has both derived from the smooth procedures and the arithmetic it calls. `{.fixed.}` parameters are not differentiated, and a plain call runs no rules at all. Functors run a call and differentiate it:
+
+```nim
+var forward = newTangentFunctor()
+forward.tangent(phi) = duplicate(direction)
+let (value, slope) = forward.run action(phi, 0.1)
+
+var reverse = newCotangentFunctor()
+discard reverse.run action(phi, 0.1)
+reverse.seed 1.0
+within Accelerator: momentum -= 0.1*reverse.cotangent(phi)
+```
+
+The functor owns the cotangent it added up. `stash gradient := reverse.cotangent(phi)` keeps a copy.
+
+[More on smooth procedures](docs/qremix.md#smooth-procedures)
+
 ## Random numbers
 
 Every site has its own generator, so the numbers do not depend on how many ranks there are.
 
 ```nim
 var rng = lattice.newRNGField(Philox4x64, 1234'u64)
-gaussian(phi, rng)
+rng.gaussian(phi)
 ```
 
 A field of generators can be written to a file like any other.

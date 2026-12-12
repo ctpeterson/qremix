@@ -1,0 +1,121 @@
+--- a/src/nifler2/nimgrammar.nim
++++ b/src/nifler2/nimgrammar.nim
+@@ -920,6 +920,12 @@
+   simpleStmt """(returnStmt | raiseStmt | yieldStmt | discardStmt | breakStmt
+              | continueStmt | pragmaStmt | importStmt | exportStmt | fromStmt
+              | includeStmt | commentStmt) trailComment?"""
++  simpleStmt """&routineWord cmd[ symbol routine({ProcL}) ]""":
++    enter: pushInfo p
++    leave: popInfo p
++  # Not in GRAMMAR.TXT: a word in front of a routine header, as in
++  # `smooth f(x: T): T = body`, is the command `smooth` applied to the
++  # routine. `routineWord` reads the header ahead in the source.
+   simpleStmt "&(exprStart) exprStmt trailComment?"
+   # GRAMMAR.TXT: `/ exprStmt` is guarded by `isExprStart` in parser.nim, and
+   # any other token makes the statement empty: `of x` or `.foo` is not a
+--- a/src/nifler2/parserrt.nim
++++ b/src/nifler2/parserrt.nim
+@@ -720,6 +720,103 @@
+   for k in kids: text.add p.pool.strings[strId(k)]
+   emitIdent p, text, m.info
+ 
++proc skipNested(L: Lexer; i: var int; open, close: char): bool =
++  ## Past a bracketed group that starts at `i`, over strings, characters and
++  ## comments. False when the source ends first.
++  var depth = 0
++  while true:
++    let c = L.ch(i)
++    if c == '\0': return false
++    if c == open: inc depth
++    elif c == close:
++      dec depth
++      if depth == 0:
++        inc i
++        return true
++    elif c == '"':
++      inc i
++      while L.ch(i) notin {'"', '\n', '\0'}:
++        if L.ch(i) == '\\': inc i
++        inc i
++    elif c == '\'' and L.ch(i + 2) == '\'':
++      inc i, 2
++    elif c == '#':
++      while L.ch(i) notin {'\n', '\0'}: inc i
++      continue
++    inc i
++
++proc typedParameters(L: Lexer; i: var int): bool =
++  ## Past the parenthesised parameters that start at `i`. True when one of
++  ## them has a type: a `:` directly inside, which arguments of a call never
++  ## have. `sequester Halo(h): x = y` is then a command with a block.
++  var depth = 0
++  result = false
++  while true:
++    let c = L.ch(i)
++    case c
++    of '\0': return false
++    of '(', '[', '{': inc depth
++    of ')', ']', '}':
++      dec depth
++      if depth == 0:
++        inc i
++        return result
++    of ':':
++      if depth == 1: result = true
++    of '"':
++      inc i
++      while L.ch(i) notin {'"', '\n', '\0'}:
++        if L.ch(i) == '\\': inc i
++        inc i
++    of '\'':
++      if L.ch(i + 2) == '\'': inc i, 2
++    of '#':
++      while L.ch(i) notin {'\n', '\0'}: inc i
++      continue
++    else: discard
++    inc i
++
++proc routineWord*(p: Parser): bool =
++  ## A word in front of a routine header, as in
++  ##
++  ##   smooth action(u: Gauge; beta: float64): float64 =
++  ##
++  ## which is the command `smooth` with the routine as its argument: a
++  ## template can then rewrite the routine. The header decides it, read ahead
++  ## in the source: a name, perhaps exported and generic, its parameters with
++  ## at least one type, and then a result type, pragmas or the `=` on the same
++  ## line. `echo f(x)` and `check f(x) == y` are commands as before.
++  if p.tok.kind != tkSymbol or p.inPragma > 0: return false
++  var i = p.lex.pos
++  if p.lex.ch(i) notin {' ', '\t'}: return false
++  while p.lex.ch(i) in {' ', '\t'}: inc i
++  if p.lex.ch(i) == '`':
++    inc i
++    while p.lex.ch(i) notin {'`', '\n', '\0'}: inc i
++    if p.lex.ch(i) != '`': return false
++    inc i
++  elif p.lex.ch(i) in SymStartChars + {'_'}:
++    while p.lex.ch(i) in SymChars + {'_'}: inc i
++  else:
++    return false
++  if p.lex.ch(i) == '*': inc i
++  if p.lex.ch(i) == '[' and not skipNested(p.lex, i, '[', ']'): return false
++  if p.lex.ch(i) != '(' or not typedParameters(p.lex, i): return false
++  # The rest of the header is on this line: `: T`, `{. .}` and the `=`.
++  while true:
++    case p.lex.ch(i)
++    of '\n', '\r', '\0', '#': return false
++    of '(': (if not skipNested(p.lex, i, '(', ')'): return false)
++    of '[': (if not skipNested(p.lex, i, '[', ']'): return false)
++    of '{': (if not skipNested(p.lex, i, '{', '}'): return false)
++    of '=':
++      return p.lex.ch(i + 1) notin OpChars
++    of '.', '<', '>', '!', '+', '-', '/', '%', '&', '|', '^', '~', '@', '$':
++      # An operator: `==`, `<=` and friends read the line as an expression.
++      if p.lex.ch(i + 1) == '=': return false
++      inc i
++    else: inc i
++
+ proc inSemiStmtList*(p: Parser): bool {.inline.} =
+   ## `parseStmt`'s `if p.inSemiStmtList > 0: result = simpleStmt(p)`: inside
+   ## a parenthesised statement list a one-line body is the bare statement,

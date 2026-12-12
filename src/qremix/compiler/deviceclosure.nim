@@ -38,14 +38,14 @@ import std/tables
 import std/strutils
 import std/algorithm
 
+const BoundRoutines = ["nimIcheckB", "nimIcheckAB", "nimUcheckB", "nimUcheckAB"]
+
 type
   Closure = object
     m: MainModule
     visiting, done: HashSet[SymId]
     declarations: seq[Cursor]
     bounds: Table[string, SymId] ## The library's checks of indices
-
-const BoundRoutines = ["nimIcheckB", "nimIcheckAB", "nimUcheckB", "nimUcheckAB"]
 
 proc systemBounds(c: Closure; sym: SymId; d: Definition): string =
   ## The name of Nimony's own check of an index, which prints a message
@@ -60,6 +60,13 @@ proc visit(c: var Closure; sym: SymId)
 
 proc fail(c: Closure; sym: SymId; reason: string) {.noreturn.} =
   quit "device closure: " & c.m.pool.symString(sym) & ": " & reason
+
+proc definition(m: var MainModule; sym: SymId): Definition =
+  ## A copy of the definition of sym, which must exist
+  let found = m.getDeclOrNil(sym)
+  if found == nil:
+    quit "device closure: " & m.pool.symString(sym) & ": missing definition"
+  found[]
 
 proc scan(c: var Closure; node: Cursor) =
   var n = node
@@ -92,7 +99,9 @@ proc visit(c: var Closure; sym: SymId) =
   let found = c.m.getDeclOrNil(sym)
   if found == nil: c.fail(sym, "missing definition")
   # Copy metadata: subsequent loads can grow the loader's symbol table.
-  let d = found[]
+  let
+    d = found[]
+    check = c.systemBounds(sym, d)
 
   if d.isImport:
     # Nimony implements POD bit casts with system.c_memcpy. GPU toolchains
@@ -124,14 +133,16 @@ proc visit(c: var Closure; sym: SymId) =
 
     if not (copy or math or fma or stop or lanes):
       c.fail(sym, "external procedure needs a device implementation")
-  let check = c.systemBounds(sym, d)
+
+  # Nimony's check of an index runs the library's body, so scan that instead.
   if check.len > 0:
     if check notin c.bounds: c.fail(sym, "missing check of indices")
-    let ours = c.m.getDeclOrNil(c.bounds[check])[]
+    let ours = c.m.definition(c.bounds[check])
     c.scan(ours.pos)
     c.done.incl sym
     c.declarations.add d.pos
     return
+
   case d.kind
   of ProcY, TypeY, ConstY: discard
   of VarY: return # local with a retained module suffix
@@ -183,7 +194,8 @@ proc cudaDecl(dest: var TokenBuf; d: Cursor; tags: TagPool) =
 
 proc boundDecl(
   dest: var TokenBuf;
-  system, ours: ProcDecl;
+  system: ProcDecl,
+  ours: ProcDecl;
   tags: TagPool;
   cuda: bool
 ) =
@@ -203,22 +215,29 @@ proc boundDecl(
   dest.closeTag()
 
 proc writeDeviceClosure*(
-  input, output: string;
+  input: string,
+  output: string;
   objects: seq[string];
   cuda: bool
 ): seq[string] =
   ## Write the procedures reachable from this program's kernels to `output`
-  ## and return the exported name of each kernel. `input` is the main module.
+  ## and return the exported name of each kernel, sorted. `input` is the main
+  ## module. The `.c.nif` beside each of `objects` names the kernels, the host
+  ## kernels and the library's checks of indices. Host kernels are audited but
+  ## not written. With `cuda`, defined procedures and constants get the device
+  ## attribute. Quits with a message on code that a device cannot run, such as
+  ## recursion, an indirect call, global storage or a C procedure without a
+  ## device version.
   var
     c = Closure(m: load(input))
     entries: seq[string]
     candidates: seq[tuple[name: string, sym: SymId]]
     hostRoots: seq[SymId]
+    files: seq[string]
+    outbuf = createTokenBuf(1024, c.m.pool, c.m.tags)
 
   # The driver has completed all host modules. The stock loader resolves
   # references lazily; this scan identifies only explicitly exported roots.
-  var files: seq[string]
-
   for path in objects:
     let ir = path.changeFileExt("c.nif")
 
@@ -235,7 +254,7 @@ proc writeDeviceClosure*(
           var p = n
           let
             decl = takeProcDecl(p)
-            def = module.getDeclOrNil(decl.name.symId)[]
+            def = module.definition(decl.name.symId)
 
           if def.extern != StrId(0):
             let name = c.m.pool.strings[def.extern]
@@ -244,38 +263,39 @@ proc writeDeviceClosure*(
               candidates.add (name, decl.name.symId)
             elif name.startsWith("remix_nim"):
               c.bounds[name.substr("remix_".len)] = decl.name.symId
-            elif name.startsWith("remix_host_"):
-              hostRoots.add decl.name.symId
+            elif name.startsWith("remix_host_"): hostRoots.add decl.name.symId
         skip n
+
   # A Host kernel can race on the same global or indirect access as a device
   # kernel. Audit it as well; its body remains in the normal host executable.
   for sym in hostRoots: c.visit(sym)
   c.done.clear()
   c.declarations.setLen(0)
+
+  # Kernels in the order of their names, which must differ
   candidates.sort(proc (a, b: tuple[name: string, sym: SymId]): int =
     cmp(a.name, b.name))
   for root in candidates:
     if root.name in entries: quit "device closure: duplicate kernel export"
     entries.add root.name
     c.visit(root.sym)
-  var outbuf = createTokenBuf(1024, c.m.pool, c.m.tags)
 
+  # Each definition after those that it uses
   outbuf.openTag(c.m.tags.registerTag("stmts"))
   for d in c.declarations:
     if d.stmtKind == ProcS:
       var n = d
       let
         p = takeProcDecl(n)
-        info = c.m.getDeclOrNil(p.name.symId)[]
+        info = c.m.definition(p.name.symId)
         bounds = c.systemBounds(p.name.symId, info)
 
       if bounds.len > 0:
-        var ours = c.m.getDeclOrNil(c.bounds[bounds])[].pos
+        var ours = c.m.definition(c.bounds[bounds]).pos
         boundDecl(outbuf, p, takeProcDecl(ours), c.m.tags, cuda)
       elif info.isImport or not cuda: outbuf.addSubtree d
       else: cudaDecl(outbuf, d, c.m.tags)
-    elif d.stmtKind == ConstS and cuda:
-      cudaConstant(outbuf, d, c.m.tags)
+    elif d.stmtKind == ConstS and cuda: cudaConstant(outbuf, d, c.m.tags)
     else: outbuf.addSubtree d
   outbuf.closeTag()
   writeFile(output, toModuleString(outbuf))
