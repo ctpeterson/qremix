@@ -1,0 +1,79 @@
+#[
+file: tests/linalg/tgenerators.nim
+
+The MIT License (MIT)
+
+Copyright (c) 2026 Curtis Taylor Peterson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+]#
+
+## Generators, structure constants, coordinates and projections onto the
+## algebras (generatorchecks.nim), for every group and representation and
+## sizes from 1 to 15, at one site in double precision.
+## tgeneratorsprecision.nim checks single and half precision.
+
+import qremix
+import generatorchecks
+
+proc checkPrecisions[P: static[int]]() {.untyped.} =
+  let p = $P
+  checkAlgebra(SpecialUnitaryMatrix[P, 2], "SU(2) " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 3], "SU(3) " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 4], "SU(4) " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 6], "SU(6) " & p)
+  checkAlgebra(UnitaryMatrix[P, 1], "U(1) " & p)
+  checkAlgebra(UnitaryMatrix[P, 3], "U(3) " & p)
+  checkAlgebra(SpecialOrthogonalMatrix[P, 2], "SO(2) " & p)
+  checkAlgebra(SpecialOrthogonalMatrix[P, 3], "SO(3) " & p)
+  checkAlgebra(OrthogonalMatrix[P, 4], "O(4) " & p)
+  checkAlgebra(SymplecticMatrix[P, 2], "Sp(2) " & p)
+  checkAlgebra(SymplecticMatrix[P, 4], "Sp(4) " & p)
+  checkAlgebra(SymplecticMatrix[P, 6], "Sp(6) " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 8, Adjoint], "SU(3) adjoint " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 15, Adjoint], "SU(4) adjoint " & p)
+  checkAlgebra(UnitaryMatrix[P, 4, Adjoint], "U(2) adjoint " & p)
+  checkAlgebra(SpecialOrthogonalMatrix[P, 3, Adjoint], "SO(3) adjoint " & p)
+  checkAlgebra(SpecialOrthogonalMatrix[P, 6, Adjoint], "SO(4) adjoint " & p)
+  checkAlgebra(SymplecticMatrix[P, 10, Adjoint], "Sp(4) adjoint " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 3, TwoIndexSymmetric],
+               "SU(2) symmetric " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 6, TwoIndexSymmetric],
+               "SU(3) symmetric " & p)
+  checkAlgebra(SpecialUnitaryMatrix[P, 6, TwoIndexAntisymmetric],
+               "SU(4) antisymmetric " & p)
+  checkAlgebra(UnitaryMatrix[P, 3, TwoIndexAntisymmetric],
+               "U(3) antisymmetric " & p)
+  checkAlgebra(UnitaryMatrix[P, 6, TwoIndexSymmetric],
+               "U(3) symmetric " & p)
+  checkAlgebra(SpecialOrthogonalMatrix[P, 5, TwoIndexSymmetric],
+               "SO(3) symmetric " & p)
+  checkAlgebra(OrthogonalMatrix[P, 6, TwoIndexAntisymmetric],
+               "O(4) antisymmetric " & p)
+  checkAlgebra(SymplecticMatrix[P, 5, TwoIndexAntisymmetric],
+               "Sp(4) antisymmetric " & p)
+  checkAlgebra(SymplecticMatrix[P, 14, TwoIndexAntisymmetric],
+               "Sp(6) antisymmetric " & p)
+  checkAlgebra(SymplecticMatrix[P, 10, TwoIndexSymmetric],
+               "Sp(4) symmetric " & p)
+
+remix.init()
+checkPrecisions[D]()
+finish("generators")
+remix.finalize()
