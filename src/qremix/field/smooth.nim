@@ -35,8 +35,11 @@ SOFTWARE.
 ##     cotangent = proc (sigma: float64) = # into u.cotangent
 ##       u.cotangent += ...
 ##
-## The tangent and cotangent of a value have the value's own type: those of a
-## gauge field are fields of matrices, paired by Re tr(a† b) over all links.
+## The tangent and cotangent of a value have the value's type with every
+## matrix general, `generalType`: those of a gauge field are fields of
+## general matrices, paired by Re tr(a† b) over all links, even when its
+## matrices are tagged as in a group, since a tangent of SU(3) is not in
+## SU(3). Untagged values have tangents of their own type.
 ## The parameters are differentiated by type, fields and floats, unless they
 ## are marked `{.fixed.}`. A procedure that sets neither rule has its rules
 ## derived from what it calls. A plain call runs none of the rules.
@@ -64,6 +67,7 @@ SOFTWARE.
 
 import qremix/backend/execution
 import qremix/field/expressions
+import qremix/field/tensors
 import qremix/field/reductions
 import qremix/field/transfers
 
@@ -130,12 +134,24 @@ template differentiable*[T](x: T): bool = false
 template remixIsFieldValue*[T](x: Field[T]): bool = true
 template remixIsFieldValue*[T](x: T): bool = false
 
+template remixTangentOf*[T](x: Field[T]): untyped {.untyped.} =
+  ## A value of the type of the tangents and cotangents of x, for the types
+  ## that generated code declares
+  default(Field[generalType(T)])
+
+template remixTangentOf*[T](x: T): untyped {.untyped.} = x
+
 proc zeroOf*(x: float64): float64 = 0.0
 
-proc zeroOf*[T](x: Field[T]): Field[T] {.untyped.} =
+proc zeroOf*[T](x: Field[T]): Field[generalType(T)] {.untyped.} =
   ## A tangent or cotangent of zero
-  result = default(Field[T])
-  within Accelerator: result = 0.0*x
+  when generalType(T) is T:
+    result = default(Field[T])
+    within Accelerator: result = 0.0*x
+  else:
+    result = fieldWithLayout(x.lattice, generalType(T), x.fieldLayout)
+    if x.parity != UnsetParity: result.setParity(x.parity)
+    within Accelerator: result.fill(default(generalType(T)))
 
 proc duplicate*(x: float64): float64 = x
 
@@ -149,16 +165,23 @@ proc accumulate*(target: var float64; x: float64) = target += x
 proc accumulate*[T](target: var Field[T]; x: Field[T]) {.untyped.} =
   within Accelerator: target += x
 
-proc remixNilSlot*[T](x: T): unchecked ptr T = nil
+proc remixNilSlotOf*[U](t: typedesc[U]): unchecked ptr U = nil
+
+template remixNilSlot*[T](x: T): untyped {.untyped.} =
   ## No tangent or cotangent
+  remixNilSlotOf(typeof(remixTangentOf(x)))
 
 # Derived rules get these types from procedures, since the types cannot be
 # written in the declarations of generic procedures that are not checked
 # until they are instantiated.
 
 proc remixSlotOf*[T](p: ptr T): unchecked ptr T = p
-proc remixNoBack*[T](x: T): Back[T] = nil
-proc remixEmptyBox*[T](x: T): nil RemixBox[T] = nil
+proc remixNoBackOf*[U](t: typedesc[U]): Back[U] = nil
+template remixNoBack*[T](x: T): untyped {.untyped.} =
+  remixNoBackOf(typeof(remixTangentOf(x)))
+proc remixEmptyBoxOf*[U](t: typedesc[U]): nil RemixBox[U] = nil
+template remixEmptyBox*[T](x: T): untyped {.untyped.} =
+  remixEmptyBoxOf(typeof(remixTangentOf(x)))
 proc remixSomeBox*[T](x: sink T): nil RemixBox[T] = RemixBox[T](value: x)
 proc remixNewTape*(): seq[proc () {.closure.}] = @[]
 proc remixNewKeep*(): seq[RootRef] = @[]
@@ -312,25 +335,25 @@ proc `/`*(
 
 proc remixCopy*[T](x: T): T {.untyped.} = duplicate(x)
 
-proc remixCopy*[T](
+proc remixCopy*[T, U](
   m: TangentPass;
   point: var T,
-  tangent: var T;
+  tangent: var U;
   x: ptr T;
-  dx: unchecked ptr T
+  dx: unchecked ptr U
 ) {.untyped.} =
   point = duplicate(x[])
   tangent = duplicate(dx[])
 
-proc remixCopy*[T](
+proc remixCopy*[T, U](
   m: CotangentPass;
   point: var T;
-  back: var Back[T];
+  back: var Back[U];
   x: ptr T;
-  cx: unchecked ptr T
+  cx: unchecked ptr U
 ) {.untyped.} =
   point = duplicate(x[])
-  back = proc (sigma: T) {.closure.} =
+  back = proc (sigma: U) {.closure.} =
     if cx != nil: accumulate(cx[], sigma)
 
 proc newTangentFunctor*(): TangentFunctor = TangentFunctor()
@@ -347,22 +370,29 @@ proc remixHold*[T](f: var Functor; x: sink T): ptr T {.untyped.} =
   f.held.add box
   result = addr box.value
 
-proc remixTangentSlot*[T](
+proc remixTangentSlotOf*[T, U](
   f: var TangentFunctor;
-  key: ptr T
-): unchecked ptr T {.untyped.} =
+  key: ptr T;
+  t: typedesc[U]
+): unchecked ptr U {.untyped.} =
   ## The tangent of an argument: the one given, or else zero
   when differentiable(key[]):
     let found = f.find(pointer(key))
     if found != nil:
-      let held = cast[RemixBox[T]](found)
+      let held = cast[RemixBox[U]](found)
       return addr held.value
-    let box = RemixBox[T](value: zeroOf(key[]))
+    let box = RemixBox[U](value: zeroOf(key[]))
     f.entries.add Entry(key: pointer(key), box: box)
     result = addr box.value
   else: result = nil
 
-template tangent*[T](f: var TangentFunctor; x: T): untyped =
+template remixTangentSlot*[T](
+  f: var TangentFunctor;
+  key: ptr T
+): untyped {.untyped.} =
+  remixTangentSlotOf(f, key, typeof(remixTangentOf(key[])))
+
+template tangent*[T](f: var TangentFunctor; x: T): untyped {.untyped.} =
   ## The tangent of the variable x, to be set before `run`
   remixTangentSlot(f, addr x)[]
 
@@ -372,20 +402,27 @@ proc remixBegin*(f: var CotangentFunctor) =
   f.held = @[]
   f.backward = nil
 
-proc remixCotangentSlot*[T](
+proc remixCotangentSlotOf*[T, U](
   f: var CotangentFunctor;
-  key: ptr T
-): unchecked ptr T {.untyped.} =
+  key: ptr T;
+  t: typedesc[U]
+): unchecked ptr U {.untyped.} =
   ## Where the cotangent of an argument is added up
   when differentiable(key[]):
     let found = f.find(pointer(key))
     if found != nil:
-      let held = cast[RemixBox[T]](found)
+      let held = cast[RemixBox[U]](found)
       return addr held.value
-    let box = RemixBox[T](value: zeroOf(key[]))
+    let box = RemixBox[U](value: zeroOf(key[]))
     f.entries.add Entry(key: pointer(key), box: box)
     result = addr box.value
   else: result = nil
+
+template remixCotangentSlot*[T](
+  f: var CotangentFunctor;
+  key: ptr T
+): untyped {.untyped.} =
+  remixCotangentSlotOf(f, key, typeof(remixTangentOf(key[])))
 
 proc remixRecord*[T](f: var CotangentFunctor; back: Back[T]) {.untyped.} =
   ## Keeps the backward procedure of the call that ran, for `seed`
@@ -397,13 +434,23 @@ proc seed*[T](f: var CotangentFunctor; sigma: T) {.untyped.} =
   if f.backward == nil: quit "seed: the functor has not run anything"
   f.backward(addr sigma)
 
-proc remixCotangentOf*[T](f: CotangentFunctor; key: ptr T): ptr T {.untyped.} =
+proc remixCotangentOfKey*[T, U](
+  f: CotangentFunctor;
+  key: ptr T;
+  t: typedesc[U]
+): ptr U {.untyped.} =
   ## Where the cotangent of the argument at key was added up
   let found = f.find(pointer(key))
   if found == nil: quit "cotangent: the variable was not an argument of run"
-  let box = cast[RemixBox[T]](found)
+  let box = cast[RemixBox[U]](found)
   result = addr box.value
 
-template cotangent*[T](f: CotangentFunctor; x: T): untyped =
+template remixCotangentOf*[T](
+  f: CotangentFunctor;
+  key: ptr T
+): untyped {.untyped.} =
+  remixCotangentOfKey(f, key, typeof(remixTangentOf(key[])))
+
+template cotangent*[T](f: CotangentFunctor; x: T): untyped {.untyped.} =
   ## The cotangent of the variable x, after seeding
   remixCotangentOf(f, addr x)[]

@@ -418,30 +418,49 @@ proc typeHoles(r: Routine): seq[Hole] =
   for i in 0..<r.params.len:
     result.add Hole(name: "remixType" & $i, tree: r.params[i].typ)
 
-proc header(r: Routine; pass, second, slot: string; lazy: bool): Tree =
+proc header(r: Routine; pass, slot: string; lazy: bool): Tree =
   ## A face's declaration, without its body: `pass` is TangentPass or
-  ## CotangentPass, and `second` the declaration of what it gives besides
-  ## the point.
-  var code = "proc remixName"
-  if lazy: code.add "[remixMode: " & pass & "]"
+  ## CotangentPass. Tangents and cotangents have the types that
+  ## remixTangentOf gives, general where values are tagged. A generic face
+  ## takes them as type variables of its own, which the call infers, since a
+  ## parameter type computed from another type variable is not matched.
+  let
+    own = r.node.kids[3]
+    generic = lazy or own.tag == "typevars"
+  var
+    code = "proc remixName"
+    vars: seq[string] = @[]
+    ret = "typeof(remixTangentOf(default(remixRet)))"
+  if lazy: vars.add "remixMode: " & pass
+  if generic:
+    ret = "remixTanRet"
+    vars.add ret
+    for i in 0..<r.params.len: vars.add "remixTanType" & $i
+  if vars.len > 0:
+    code.add "["
+    for i in 0..<vars.len:
+      if i > 0: code.add "; "
+      code.add vars[i]
+    code.add "]"
   code.add "(remixPass: " & (if lazy: "remixMode" else: pass) &
-           "; remixPoint: var remixRet; " & second
+           "; remixPoint: var remixRet; " &
+           (if pass == "TangentPass": "tangent: var " & ret
+            else: "cotangent: var Back[" & ret & "]")
   for i in 0..<r.params.len: code.add "; remixIn" & $i & ": ptr remixType" & $i
   for i in 0..<r.params.len:
-    code.add "; " & slot & $i & ": unchecked ptr remixType" & $i
+    code.add "; " & slot & $i & ": unchecked ptr " &
+             (if generic: "remixTanType" & $i
+              else: "typeof(remixTangentOf(default(remixType" & $i & ")))")
   code.add ")"
   if lazy: code.add " {.untyped.}"
   code.add " = discard"
   result = parsed(code, r.info, r.typeHoles).kids[0]
   result.kids[0] = r.node.kids[0]
   result.kids[1] = r.node.kids[1]
-  let own = r.node.kids[3]
   if own.tag == "typevars":
-    if lazy:
-      var all = own.kids
-      for x in result.kids[3].kids: all.add x
-      result.kids[3].kids = all
-    else: result.kids[3] = own
+    var all = own.kids
+    for x in result.kids[3].kids: all.add x
+    result.kids[3].kids = all
   let pragmas = r.node.kids[6]
   if pragmas.tag == "pragmas":
     if lazy:
@@ -510,7 +529,7 @@ proc tangentFace(r: Routine): Tree =
     for st in parsed(code, r.info, @[]).kids: stmts.add st
   r.unused(uses, "tangent", stmts)
   for st in body.kids: stmts.add st
-  result = r.header("TangentPass", "tangent: var remixRet", "remixTan", false)
+  result = r.header("TangentPass", "remixTan", false)
   result.kids[8] = Tree(tag: "stmts", info: r.info, kids: stmts)
 
 proc closureRewritten(r: Routine; t: Tree; uses: var seq[int]): Tree =
@@ -569,8 +588,7 @@ proc cotangentFace(r: Routine): Tree =
   r.prologue(stmts)
   r.unused(uses, "cotangent", stmts)
   for st in body.kids: stmts.add st
-  result = r.header("CotangentPass", "cotangent: var Back[remixRet]",
-                    "remixCot", false)
+  result = r.header("CotangentPass", "remixCot", false)
   result.kids[8] = Tree(tag: "stmts", info: r.info, kids: stmts)
 
 proc plainFace(r: Routine; derived: bool): Tree =
@@ -865,7 +883,8 @@ proc step(d: var Derivation; e: Tree; o: var seq[Tree]): Atom =
              ".value\n"
   else:
     code.add "  var remixTmp" & n & " = default(remixType" & n & ")\n" &
-             "  var remixTan" & n & " = default(remixType" & n & ")\n" &
+             "  var remixTan" & n & " = default(typeof(remixTangentOf(" &
+             "remixTmp" & n & ")))\n" &
              "  when " & d.knownFace(callee) & "compiles(remixCallee(" &
              "TangentPass(), remixTmp" & n & ", remixTan" & n & inner &
              ")):\n" &
@@ -1061,7 +1080,8 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
              "const remixAct" & rn & " = " &
              d.activity(res, "remixResult") & "\n" &
              "when remixAct" & rn & ":\n" &
-             "  var remixTan" & rn & " = default(remixRet)\n"
+             "  var remixTan" & rn & " = default(typeof(remixTangentOf(" &
+             "remixResult)))\n"
   d.emitCode(code, r.info, r.typeHoles, o)
 
   # The steps, then the point and its rule
@@ -1069,7 +1089,7 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
   if reverse:
     code = "remixPoint = duplicate(remixResult)\n" &
            "let remixFinal = remixCotBox" & rn & "\n" &
-           "cotangent = proc (sigma: remixRet) {.closure.} =\n" &
+           "cotangent = proc (sigma: remixTanRet) {.closure.} =\n" &
            "  if remixFinal != nil:\n" &
            "    accumulate(remixFinal.value, sigma)\n" &
            "    for remixStep in countdown(remixTape.high, 0):\n" &
@@ -1083,12 +1103,8 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
            "  tangent = zeroOf(remixPoint)\n"
   d.emitCode(code, r.info, r.typeHoles, o)
 
-  if reverse:
-    result = r.header("CotangentPass", "cotangent: var Back[remixRet]",
-                      "remixCot", true)
-  else:
-    result = r.header("TangentPass", "tangent: var remixRet", "remixTan",
-                      true)
+  if reverse: result = r.header("CotangentPass", "remixCot", true)
+  else: result = r.header("TangentPass", "remixTan", true)
   result.kids[8] = Tree(tag: "stmts", info: r.info, kids: o)
 
 proc smoothed(node: Tree): Tree =
@@ -1157,7 +1173,8 @@ proc ran(functor, call: Tree; reverse: bool): Tree =
              "  remixRecord(remixFunctor, remixBack)\n" &
              "  remixPoint)\n"
   else:
-    code.add "  var remixTangent = default(typeof(remixPoint))\n" &
+    code.add "  var remixTangent = default(typeof(remixTangentOf(" &
+             "remixPoint)))\n" &
              "  remixCallee(TangentPass(), remixPoint, remixTangent" &
              pointers & slots & ")\n" &
              "  (remixPoint, remixTangent))\n"

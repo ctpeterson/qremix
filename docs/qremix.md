@@ -353,7 +353,7 @@ smooth action(u: Gauge; beta {.fixed.}: float64): float64 =
 
 - `tangent` is the derivative of the result along the tangents of the arguments, which it reads as `x.tangent`.
 - `cotangent` is a procedure. It receives `sigma`, the cotangent of the result, and adds what each argument contributes to `x.cotangent`. It runs once the forward pass is over, so it can use what the procedure computed.
-- A tangent or cotangent has the type of its value. The two are paired by `inner(a, b)`, which is Re⟨a, b⟩: Re tr(a† b) over every site for a field of matrices.
+- A tangent or cotangent has the type of its value, with every matrix an ordinary `Matrix`: those of a field of `SpecialUnitaryMatrix[D, 3]` are fields of `Matrix[Complex[D], 3]`, since a tangent of SU(3) is not in SU(3). The two are paired by `inner(a, b)`, which is Re⟨a, b⟩: Re tr(a† b) over every site for a field of matrices.
 - Fields and `float64` parameters are differentiated, unless they are marked `{.fixed.}`. Other parameters, such as stencils, never are.
 - A procedure that sets neither rule has both derived from the smooth procedures and the `float64` arithmetic it calls. A rule that one of those lacks is a compile error where a functor asks for it.
 - A plain call runs neither rule, and leaves out what only the rules need.
