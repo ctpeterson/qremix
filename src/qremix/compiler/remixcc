@@ -18,4 +18,12 @@ case " $* " in
   esac ;;
 esac
 
+# A program links only the libraries that it uses. MPI's wrapper names its
+# own for every program, and loading them costs each run of a compiler
+# plugin a tenth of a second.
+case " $* " in
+*" -c "*) ;;
+*) [ "$(uname -s)" = Darwin ] || set -- -Wl,--as-needed "$@" ;;
+esac
+
 exec ${MPICC:-mpicc} "$@"
