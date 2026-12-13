@@ -222,7 +222,7 @@ func normalizationOf*(
   representation: RepresentationKind;
   n: int;
   central: bool
-): float64 =
+): float64 {.acceleratorInline.} =
   ## kappa, where 2 Re tr(t'† t') = kappa for the image t' of a generator
   ## in the representation: 1 in the fundamental one. The index of the
   ## representation, which follows from the traces of squares,
@@ -362,7 +362,7 @@ func putGenerator*[S](
       t.put(k, k, 0.0, 0.5)
       t.put(k + m, k + m, 0.0, -0.5)
 
-func isCentral*(group: GroupKind; n, a: int): bool =
+func isCentral*(group: GroupKind; n, a: int): bool {.acceleratorInline.} =
   ## Whether generator a is the central one of U(n), i/sqrt(2n) times one
   group == UnitaryGroup and a == n*n - 1
 

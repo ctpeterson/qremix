@@ -79,10 +79,10 @@ func drawInto[T, R; N: static[int]](
 ) {.untyped.} =
   for i in 0..<N: drawInto(x[i], r, normal)
 
-func uniform*[T, R](x: var T; r: var R) {.untyped.} =
+func uniform*[T, R](x: var T; r: var R) {.untyped, acceleratorInline.} =
   ## Fill one site value, drawing one uniform variate per real component.
   drawInto(x, r, false)
 
-func gaussian*[T, R](x: var T; r: var R) {.untyped.} =
+func gaussian*[T, R](x: var T; r: var R) {.untyped, acceleratorInline.} =
   ## Fill one site with Gaussian draws in the same component order as uniform.
   drawInto(x, r, true)
