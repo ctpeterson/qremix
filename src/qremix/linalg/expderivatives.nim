@@ -68,15 +68,19 @@ SOFTWARE.
 ## k × k matrix with k = N² - 1, in each site. They form J by columns, the
 ## log-Jacobian from 3 × 3 and its tangent and cotangent above 4 × 4, and
 ## otherwise hold ad_F, D and φ(-ad_F) as well. Their memory grows as N⁴ and
-## their work as N⁶. On an AMD GPU the scratch per thread is 76 KB (the
-## log-Jacobian) and 154 KB (its tangent and cotangent) at N = 8, and 1.1 MB
-## and 1.6 MB at N = 16, within the 2 MiB of stack that the compiler allows a
-## thread. Growing as k², it would reach that at about N = 19 and N = 17,
-## which has not been tried. Beyond, J would have to be factored across the
-## field, by a batched LU over the sites, rather than in each site. For now,
-## like the general method of exp that they use, they and the second
-## derivative stop at 7 × 7 in a build for AMD GPUs of GFX12 (see
-## largestGeneralExp in exponentials.nim).
+## their work as N⁶. On a GPU, J is in the scratch of a thread, which LLVM
+## caps: at 131,056 bytes on AMD GPUs of CDNA 3, and 2,097,144 on those of
+## GFX12. A kernel past the cap fails to build, with LLVM's message that its
+## stack frame exceeds the limit. In double precision, on CDNA 3 the
+## log-Jacobian builds up to 9 × 9 (117,272 bytes) and needs 175,288 bytes
+## at 10 × 10, and its tangent and cotangent build up to 8 × 8 (113,448 and
+## 117,912 bytes) and need 174,504 and 178,208 bytes at 9 × 9. On GFX12 the
+## log-Jacobian builds up to 18 × 18 (1,762,552 bytes) and needs 2,177,552
+## bytes at 19 × 19, and its tangent and cotangent stop at 7 × 7 for now, as
+## the general method of exp, its tangent and its second derivative, which
+## they use, do there (see largestGeneralExp in exponentials.nim). Beyond,
+## J would have to be factored across the field, by a batched LU over the
+## sites, rather than in each site.
 
 import qremix/field/tensors
 import qremix/field/groups

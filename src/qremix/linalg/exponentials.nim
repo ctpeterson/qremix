@@ -61,6 +61,15 @@ SOFTWARE.
 ## do there (llvm/llvm-project pull request 248078). `largestGeneralExp` says
 ## how far the general method goes.
 ##
+## Elsewhere the general method has no stop of its own, but on a GPU each
+## thread keeps what its kernel spills in scratch, which LLVM caps per
+## thread: at 131,056 bytes on AMD GPUs of CDNA 3, and 2,097,144 on those of
+## GFX12. A kernel past the cap fails to build, with LLVM's message that its
+## stack frame exceeds the limit. On CDNA 3, in double precision, exp of
+## general complex matrices builds up to 15 × 15 (126,360 bytes) and needs
+## 143,720 bytes at 16 × 16, and its tangent builds up to 10 × 10 (51,720
+## bytes) and needs 147,408 bytes at 11 × 11.
+##
 ## Tangents and cotangents are general matrices, and their directions may be
 ## any matrices, in the algebra or not. The cotangent is the adjoint of the
 ## tangent under Re tr(a† b), which for the exponential is the tangent at x†:
@@ -115,7 +124,8 @@ const
   largestGeneralExp* = (when LastUseHints: 7 else: high(int))
     ## The largest n for which the general method of exp and its derivatives
     ## compile: 7 for now in a build for AMD GPUs of GFX12, or for HIP with
-    ## no `remixArch`, and no limit elsewhere
+    ## no `remixArch`, and no stop of its own elsewhere, where LLVM's cap on
+    ## the scratch of a GPU thread can still fail a build at large n
   generalExpLimit* = "exp by the general method stops at 7 × 7 for now in " &
     "builds for AMD GPUs of GFX12, or for HIP with no -d:remixArch: from " &
     "8 × 8 its kernels spill many registers, and LLVM miscompiles kernels " &
@@ -124,7 +134,11 @@ const
     "register allocation can then move that reload ahead of another reload " &
     "of the same value, which then reads memory that the spill never " &
     "reached. The fix is llvm/llvm-project pull request 248078. A build " &
-    "for architectures before GFX12, named with -d:remixArch, has no limit."
+    "for other architectures, named with -d:remixArch, has no such stop, " &
+    "but LLVM caps the scratch of a GPU thread, and a kernel past the cap " &
+    "fails to build, with LLVM's message that its stack frame exceeds the " &
+    "limit: on AMD GPUs of CDNA 3, exp from 16 × 16 and its tangent from " &
+    "11 × 11."
     ## Why, for a larger n
 
 template doublePrecision(T: untyped): bool {.untyped.} =
