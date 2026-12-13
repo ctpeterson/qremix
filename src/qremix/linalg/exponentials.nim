@@ -559,8 +559,10 @@ func so4Exp[T; G](
 ): Matrix[T, 4] {.untyped, acceleratorInline.} =
   ## so(4) is su(2) ⊕ su(2): x = x₊ + x₋, its self-dual and anti-self-dual
   ## parts, which commute and have x±² = -θ±², θ±² = |x±|²/4. So
-  ## e^x = (cos θ₊ + (sin θ₊/θ₊) x₊)(cos θ₋ + (sin θ₋/θ₋) x₋) (Fulton and
-  ## Harris, Representation Theory (Springer, 1991)).
+  ## e^x = (cos θ₊ + (sin θ₊/θ₊) x₊)(cos θ₋ + (sin θ₋/θ₋) x₋). The splitting
+  ## is the real form of so₄ℂ ≅ sl₂ℂ × sl₂ℂ (Fulton and Harris,
+  ## Representation Theory (Springer, 1991), the lecture on the orthogonal
+  ## Lie algebras).
   var dual = default(Matrix[T, 4])
   dual[0, 1] = x[2, 3]
   dual[0, 2] = x[3, 1]

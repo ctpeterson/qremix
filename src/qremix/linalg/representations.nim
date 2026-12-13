@@ -49,7 +49,9 @@ SOFTWARE.
 ## `GaugeGroupTwoIndex.h`, written here from the mathematics, with sparse
 ## bases so that every map costs O(n⁴) for matrices of size n; see
 ## ATTRIBUTION.md. The representation theory is that of Georgi, "Lie Algebras
-## in Particle Physics" (2nd ed., 1999), chapters 1 to 3.
+## in Particle Physics" (2nd ed., 1999): the adjoint representation in
+## chapter 2, "Lie Groups", and the two-index representations as tensors in
+## chapter 10, "Tensor Methods".
 
 import qremix/field/tensors
 import qremix/field/groups
