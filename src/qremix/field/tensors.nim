@@ -1155,10 +1155,22 @@ func widen*[P: static[int]](
   when P == H: Complex[D](float64(toSingle(x.re)), float64(toSingle(x.im)))
   else: Complex[D](float64(x.re), float64(x.im))
 
+func wideValue*[T](x: T): wideType(T) {.untyped, acceleratorInline.} =
+  ## x at double precision, as wideType(T), the type of a sum, holds it: as
+  ## widen(x), which keeps a matrix in its set, but a matrix leaves it
+  widen(x)
+
+func wideValue*[T; N: static[int]; G](
+  x: Matrix[T, N, G]
+): Matrix[wideType(T), N] {.untyped, acceleratorInline.} =
+  general(widen(x))
+
 func widen*[T; N: static[int]](
   x: Vector[T, N]
 ): Vector[wideType(T), N] {.untyped, acceleratorInline.} =
-  unrolled(i, N): result.data[i] = widen(x.data[i])
+  ## x at double precision, with the matrices it holds in no set, as
+  ## wideType has them
+  unrolled(i, N): result.data[i] = wideValue(x.data[i])
 
 func widen*[T; N: static[int]; G](
   x: Matrix[T, N, G]

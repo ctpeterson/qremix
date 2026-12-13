@@ -33,10 +33,10 @@ SOFTWARE.
 
 import expressions
 
-func wideValue[P: static[int]](t: typedesc[Real[P]]; x: float64): Real[P] =
+func totalValue[P: static[int]](t: typedesc[Real[P]]; x: float64): Real[P] =
   Real[P](x)
 
-func wideValue[T](t: typedesc[T]; x: T): T {.untyped.} = x
+func totalValue[T](t: typedesc[T]; x: T): T {.untyped.} = x
 
 proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
   let grid = f.lattice
@@ -47,12 +47,12 @@ proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
       let total = reduce for n in grid.sites(Packed):
         let x = v[n]
         return x
-      result = wideValue(wideType(T), total)
+      result = totalValue(wideType(T), total)
     else:
       let total = reduce for n in grid.sites(Dense):
         let x = v[n]
         return x
-      result = wideValue(wideType(T), total)
+      result = totalValue(wideType(T), total)
 
 template sum*[T](f: Field[T]): untyped {.untyped.} =
   ## The sum over the sites of every rank, as wideType(T). Every rank has to

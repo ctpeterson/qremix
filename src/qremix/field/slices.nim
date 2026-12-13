@@ -138,7 +138,7 @@ proc sliceAt[T](
       let x = f.view(Read)
       var y = wide.view(WriteDiscard)
 
-      parallel for n in l.sites(Dense): y[n] = widen(x[n])
+      parallel for n in l.sites(Dense): y[n] = wideValue(x[n])
     result = sliceWide(wide, axis, target)
 
 template sliceSum*[T](f: Field[T]; axis: int): untyped {.untyped.} =

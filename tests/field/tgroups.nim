@@ -157,6 +157,22 @@ proc fields() =
   let expected = trace(m*k).re*float64(l.globalSites)
   require(abs(total - expected) < 1e-9, "a reduction")
 
+  # The reductions of the field layer take a matrix of a group as a general
+  # one, alone at a site and in a vector, as gauge fields hold them
+  let
+    sites = float64(l.globalSites)
+    linkSum = sum(links)
+    slices = sliceSum(c, 3)
+  require(abs(norm2(a) - 3*sites) < 1e-9, "norm2 of a field of SU(3)")
+  require(abs(norm2(links) - 12*sites) < 1e-9, "norm2 of a gauge field")
+  require(abs(innerProduct(links, links).re - 12*sites) < 1e-9,
+          "innerProduct of gauge fields")
+  for mu in 0..<4:
+    close(linkSum[mu], sites*general(m), "the sum of a gauge field")
+  require(slices.len == 4, "the number of slices")
+  for t in 0..<4:
+    close(slices[t], 0.25*sites*general(m*k), "a slice sum of SU(3)")
+
 remix.init()
 sites()
 fields()
