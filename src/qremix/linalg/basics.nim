@@ -25,10 +25,11 @@ SOFTWARE.
 ]#
 
 ## The simplest operations on site matrices: transposes and conjugates, which
-## keep a matrix in its set, commutators, the Gram matrix a† a, the Hermitian
-## part, and checks that every number is finite, lane by lane. Each has a
-## count of its real floating-point operations for one site of a matrix type,
-## as `commutatorFlops(M)`.
+## keep a matrix in its set, commutators, the products that the
+## decompositions take, the Gram matrix a† a, the Hermitian part, and checks
+## that every number is finite, lane by lane. Each has a count of its real
+## floating-point operations for one site of a matrix type, as
+## `commutatorFlops(M)`.
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -76,6 +77,53 @@ func anticommutator*[T; N: static[int]; G, H](
 ): Matrix[T, N] {.untyped.} =
   ## {a, b} = a b + b a
   general(a)*general(b) + general(b)*general(a)
+
+# Products inside the decompositions. Up to N = 4 these are the field layer's
+# unrolled `*`. Above, they are loops: an unrolled product of two 8 by 8
+# complex matrices is about 14 KiB of GPU code, and a decomposition takes ten
+# of them, while a function that the GPU compiler keeps out of line must stay
+# within the 128 KiB that its branches reach.
+
+const loopedSize = 5 # the smallest N whose products are loops
+
+func productOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
+  untyped
+.} =
+  ## a b, unrolled up to N = 4 and a loop above
+  when N < loopedSize: result = a*b
+  else:
+    for i in 0..<N:
+      for j in 0..<N:
+        var sum = a.data[i][0]*b.data[0][j]
+
+        for k in 1..<N: sum = sum + a.data[i][k]*b.data[k][j]
+        result.data[i][j] = sum
+
+func adjointProductOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
+  untyped
+.} =
+  ## a† b, unrolled up to N = 4 and a loop above
+  when N < loopedSize: result = adj(a)*b
+  else:
+    for i in 0..<N:
+      for j in 0..<N:
+        var sum = conj(a.data[0][i])*b.data[0][j]
+
+        for k in 1..<N: sum = sum + conj(a.data[k][i])*b.data[k][j]
+        result.data[i][j] = sum
+
+func productAdjointOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
+  untyped
+.} =
+  ## a b†, unrolled up to N = 4 and a loop above
+  when N < loopedSize: result = a*adj(b)
+  else:
+    for i in 0..<N:
+      for j in 0..<N:
+        var sum = a.data[i][0]*conj(b.data[j][0])
+
+        for k in 1..<N: sum = sum + a.data[i][k]*conj(b.data[j][k])
+        result.data[i][j] = sum
 
 func gram*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.untyped.} =
   ## a† a, Hermitian and positive semidefinite
