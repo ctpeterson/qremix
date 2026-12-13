@@ -162,8 +162,9 @@ extern "C" __global__ void K_$1(
   const int thread = threadIdx.x;
 
   Result mine = start;
-  for (int64_t i = first + thread; i < past; i += 256)
-    program::$1(&captures, i, &mine);
+  for (int64_t i = first + thread; i < past; i += 256) {
+    REMIX_BODY program::$1(&captures, i, &mine);
+  }
 
   for (int half = 128; half > 0; half /= 2) {
     for (int part = 0; part < half; part += places) {
@@ -171,7 +172,9 @@ extern "C" __global__ void K_$1(
       const int some = half < places ? half : places;
       if (from >= 0 && from < some) shared[from] = mine;
       __syncthreads();
-      if (to >= 0 && to < some) program::$2(&mine, &shared[to]);
+      if (to >= 0 && to < some) {
+        REMIX_BODY program::$2(&mine, &shared[to]);
+      }
       __syncthreads();
     }
   }
@@ -191,6 +194,16 @@ proc entryPoints(kernels: seq[string]): string =
 #define __builtin_trap __trap
 #else
 #include <hip/hip_runtime.h>
+#endif
+
+// A kernel's body is a function that its entry point calls. HIP's clang
+// leaves a large body out of line, and a device function of more than
+// 128 KiB of code can lose its return address to the long branches that it
+// needs; folded into the entry point, the body has none to lose.
+#ifdef __HIP__
+#define REMIX_BODY [[clang::always_inline]]
+#else
+#define REMIX_BODY
 #endif
 
 #undef _GNU_SOURCE
@@ -229,7 +242,7 @@ template<class T, class R> struct Captures<void(*)(T*, int64_t, R*)> {
 extern "C" __global__ void K_$1(
     Captures<decltype(&program::$1)>::type captures, int64_t count) {
   const int64_t index = int64_t(blockIdx.x)*blockDim.x + threadIdx.x;
-  if (index < count) program::$1(&captures, index);
+  if (index < count) { REMIX_BODY program::$1(&captures, index); }
 }
 """ % name
 
