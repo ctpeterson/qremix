@@ -1,3 +1,5 @@
+<p align="center"><img src="qremix.png" alt="QrEmiX" width="520"></p>
+
 # QrEmiX
 
 **[Documentation](docs/README.md)** · [Quickstart](docs/first-program.md) · [API reference](docs/reference.md)
