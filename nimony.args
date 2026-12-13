@@ -1,4 +1,6 @@
 # Options for every program built in this tree, as if given to `nimony c`.
-# Programs may call MPI directly, so C is compiled with the MPI wrapper.
---cc:mpicc
+# QrEmiX's compiler driver runs the C compiler that CC names, clang unless it
+# names another, through MPI's compiler wrapper. remix and the nimble tasks put
+# it on PATH, which a direct call of nimony also needs.
+--cc:remixcc
 -d:release

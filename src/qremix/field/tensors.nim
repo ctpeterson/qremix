@@ -110,16 +110,6 @@ type
     ## L complex numbers, with real and imaginary parts in separate words
     re*, im*: Word[storageType(P), L]
 
-# All of these are inlined, so that small tensors stay in registers. Only to
-# GCC does a kernel seem too large for that. It also keeps more registers busy
-# by moving arithmetic to where the results are needed.
-{.passC: "--param=early-inlining-insns=10000".}
-{.passC: "--param=max-inline-insns-single=100000".}
-{.passC: "--param=large-function-growth=100000".}
-{.passC: "--param=large-stack-frame-growth=100000".}
-{.passC: "--param=inline-unit-growth=1000".}
-{.passC: "-fno-tree-sink".}
-
 # Clearing a result that is about to be assigned keeps it in memory. With noinit
 # the compiler does not notice one that is read first: a result to which a
 # function adds has to start from something.

@@ -24,6 +24,7 @@
 
 # The link driver reads Nimony's intermediate code with Nimony's own modules.
 import std/os
+import std/strutils
 
 let nimony = getEnv("NIMONY_ROOT", findExe("nimony").parentDir.parentDir)
 
@@ -36,3 +37,11 @@ switch("path", nimony / "src/lengc")
 switch("define", "nimonyBin=" & nimony / "bin")
 switch("hints", "off")
 switch("warnings", "off")
+
+# Built, like the programs, with the C compiler that CC names, or else clang
+let cc = getEnv("CC", "clang")
+let family = if "clang" in gorgeEx(cc & " --version").output: "clang"
+             else: "gcc"
+switch("cc", family)
+put(family & ".exe", cc)
+put(family & ".linkerexe", cc)

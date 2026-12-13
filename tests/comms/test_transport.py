@@ -31,6 +31,9 @@ import subprocess
 import tempfile
 
 here = Path(__file__).resolve().parent
+# QrEmiX's compiler driver, which nimony.args names
+driver = here.parents[1]/'src/qremix/compiler/remixcc'
+os.environ['PATH'] = f'{driver.parent}{os.pathsep}{os.environ["PATH"]}'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--backend', choices=('cpu','hip','cuda'), default='cpu')
 parser.add_argument('--arch')
@@ -43,7 +46,7 @@ with tempfile.TemporaryDirectory(prefix='remix-transport-') as tmp:
     options = [f'--nimcache:{tmp}/nimcache',f'-d:remixBackend={args.backend}']
     if args.arch: options.append(f'-d:remixArch={args.arch}')
     subprocess.run(['nimony','c',*options,f'-o:{binary}',here/'tneighbours.nim'],check=True)
-    subprocess.run([os.getenv('MPICC','mpicc'),'-shared','-fPIC',here/'virtual_nodes.c','-o',fixture],check=True)
+    subprocess.run([driver,'-shared','-fPIC',here/'virtual_nodes.c','-o',fixture],check=True)
     def check(ranks, transport, expected, preload=None):
         env=dict(os.environ,OMP_NUM_THREADS='2',OMPI_MCA_rmaps_base_oversubscribe='1',
                  REMIX_EXPECT_RANKS=str(ranks),

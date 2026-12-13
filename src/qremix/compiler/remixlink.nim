@@ -247,36 +247,50 @@ extern "C" __global__ void K_$1(
 """ % name
 
 proc compiler(p: Program): string =
+  ## The device compiler that HIPCC or CUDACXX names, or else LLVM's: hipcc,
+  ## ROCm's driver of its clang, or clang++
   case p.backend
   of "hip": getEnv("HIPCC", "hipcc")
-  of "cuda":
-    let nvcc = findExe("nvcc")
-    getEnv("CUDACXX", if nvcc.len > 0: nvcc else: "/usr/local/cuda/bin/nvcc")
+  of "cuda": getEnv("CUDACXX", "clang++")
   else: fail "unknown backend " & p.backend
 
-proc compilerFlags(p: Program): seq[string] =
-  result = @["-O3", "-std=c++17"]
+proc gpuRoot(p: Program): string =
+  ## Where ROCm or CUDA is
   if p.backend == "hip":
-    let arch = if p.arch.len > 0: p.arch else: "native"
-    result.add ["--genco", "--offload-arch=" & arch, "-x", "hip"]
+    let found = execCmdEx("hipconfig --rocmpath 2>/dev/null")
+    getEnv("ROCM_PATH",
+           if found.exitCode == 0: found.output.strip else: "/opt/rocm")
   else:
-    result.add ["-fatbin", "--expt-relaxed-constexpr", "--diag-suppress=177",
-                "-x", "cu"]
+    let nvcc = findExe("nvcc")
+    getEnv("CUDA_HOME",
+           if nvcc.len > 0: nvcc.parentDir.parentDir else: "/usr/local/cuda")
+
+proc compilerFlags(p: Program): seq[string] =
+  ## How to make a device image: hipcc and nvcc have flags of their own, and
+  ## any other compiler is taken to be a clang.
+  let
+    name = p.compiler.splitWhitespace[0].extractFilename
+    arch = if p.arch.len > 0: p.arch else: "native"
+    root = p.gpuRoot
+  result = @["-O3", "-std=c++17"]
+  if name.startsWith("nvcc"):
+    # The C++ compiler that nvcc runs for the host is the one CXX names.
+    result.add ["-ccbin", getEnv("CXX", "clang++"), "-fatbin",
+                "--expt-relaxed-constexpr", "--diag-suppress=177", "-x", "cu"]
     if p.arch.len > 0: result.add "-arch=" & p.arch
+  else:
+    result.add "--offload-arch=" & arch
+    if name.startsWith("hipcc"): result.add "--genco"
+    else:
+      result.add "--cuda-device-only"
+      let flag = if p.backend == "hip": "--rocm-path=" else: "--cuda-path="
+      if dirExists(root): result.add flag & root
+    result.add ["-x", if p.backend == "hip": "hip" else: "cuda"]
 
 proc libraryPaths(p: Program): seq[string] =
   ## Find the GPU's libraries: its driver, and those that modules link with
   ## {.passL.}, such as the BLAS of the GPU's vendor.
-  let
-    (root, folder) =
-      if p.backend == "hip":
-        let found = execCmdEx("hipconfig --rocmpath 2>/dev/null")
-        (getEnv("ROCM_PATH",
-                if found.exitCode == 0: found.output.strip else: "/opt/rocm"),
-         "lib")
-      else:
-        (getEnv("CUDA_HOME", p.compiler.parentDir.parentDir), "lib64")
-    path = root / folder
+  let path = p.gpuRoot / (if p.backend == "hip": "lib" else: "lib64")
 
   if dirExists(path): @["-L" & path, "-Wl,-rpath," & path] else: @[]
 
@@ -335,7 +349,8 @@ proc main() =
     for file in p.objects: objects.add file.path
     let kernels = writeDeviceClosure(main, device, objects, p.backend == "cuda")
 
-    p.linker = getEnv("MPICC", "mpicc")
+    # The compiler driver of QrEmiX links MPI's libraries as well.
+    p.linker = currentSourcePath().parentDir / "remixcc"
     p.flags.add ["-lm", "-ldl"]
     if p.backend != "cpu":
       run quoteShell(nimonyBin / "lengc"), "cpp", "--compileOnly",

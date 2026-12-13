@@ -2,16 +2,16 @@
 
 # Installation
 
-QrEmiX needs Nim 2.2.12 or later, Git, an MPI installation and a C compiler. A GPU build also needs that GPU's compiler, hipcc or nvcc. The `remix` command and tests use Python 3.
+QrEmiX needs Nim 2.2.12 or later, Git, an MPI installation and LLVM's clang. A GPU build also needs ROCm or the CUDA toolkit. The `remix` command and tests use Python 3. [Choosing compilers](build.md#choosing-compilers) describes how to use other compilers.
 
 Build the Nimony compiler once, from the QrEmiX source directory:
 
 ```sh
 nimble toolchain
-export PATH="${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony/bin:$PATH"
+export PATH="${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony/bin:$PWD/src/qremix/compiler:$PATH"
 ```
 
-This clones the pinned Nimony revision, applies the fixes in `patches/`, and builds it in `${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony`. The `remix` script and the `nimble` tasks run this step themselves when it is needed, including after the pin or a patch changes. Set `NIMONY_URL` to clone from somewhere else, such as a local checkout.
+This clones the pinned Nimony revision, applies the fixes in `patches/`, and builds it in `${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony` with the C compiler that `CC` names, clang unless it names another. The second directory on `PATH` holds `remixcc`, the compiler driver of QrEmiX. The `remix` script and the `nimble` tasks run this step themselves when it is needed, including after the pin or a patch changes. Set `NIMONY_URL` to clone from somewhere else, such as a local checkout.
 
 To use a Nimony you built yourself with the same fixes, set `NIMONY_ROOT` to its source tree. If you call `nimony` directly, also put its `bin` directory on `PATH`.
 

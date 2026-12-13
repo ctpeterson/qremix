@@ -70,9 +70,14 @@ CASES = {
 }
 
 
+# These programs are outside the tree, whose nimony.args names this driver.
+driver = Path(__file__).resolve().parents[1] / "src/qremix/compiler/remixcc"
+
+
 def build(directory):
     compiled = subprocess.run(
-        ["nimony", "c", "--nimcache:cache", "-o:main", "main.nim"],
+        ["nimony", "c", f"--cc:{driver}", "--nimcache:cache", "-o:main",
+         "main.nim"],
         cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True,
     )

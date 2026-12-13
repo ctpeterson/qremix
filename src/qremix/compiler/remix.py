@@ -37,6 +37,10 @@ import time
 
 library=Path(__file__).resolve().parents[2]
 package=library.parent
+driver=library/'qremix/compiler/remixcc'
+# The compilers that a build uses; each names one, which remixcc and remixlink
+# replace with LLVM's when it is not set.
+compilers=['CC','MPICC','HIPCC','CUDACXX','CXX']
 
 examples='''examples:
   remix build app.nim                         build bin/app for the CPU
@@ -118,11 +122,13 @@ def command(args,nimony):
     if args.cpu_arch: options.append(f'--passC:-march={args.cpu_arch}')
     options+=[f'-d:{name}' for name in args.define]+args.extra
 
-    # Each set of options has its own cache, so changing back costs nothing.
-    cache=Path('nimcache')/f'{args.backend}-{digest(str(nimony),*options)}'
+    # Each set of options and compilers has its own cache, so changing back
+    # costs nothing.
+    chosen=[f'{name}={os.getenv(name,"")}' for name in compilers]
+    cache=Path('nimcache')/f'{args.backend}-{digest(str(nimony),*options,*chosen)}'
     cache.mkdir(parents=True,exist_ok=True)
     line=[nimony,'check' if args.command=='check' else 'c',f'--path:{library}',
-          f'--nimcache:{cache}',f'--cc:{os.getenv("MPICC","mpicc")}',*options]
+          f'--nimcache:{cache}',f'--cc:{driver}',*options]
     if args.force: line.append('-f')
     # Nimony does not relink while the executable is newer than its inputs, so
     # an executable must not be shared with another program or set of options.
@@ -151,8 +157,9 @@ def tidy(text):
 def compile_program(args):
     nimony=find_nimony()
     line=command(args,nimony)
-    env={**os.environ,'PATH':f'{nimony.parent}{os.pathsep}{os.environ["PATH"]}',
-         'NIMONY_ROOT':str(nimony.parent.parent)}
+    # Nimony compiles QrEmiX's plugins with the remixcc that nimony.args names.
+    path=os.pathsep.join([str(nimony.parent),str(driver.parent),os.environ['PATH']])
+    env={**os.environ,'PATH':path,'NIMONY_ROOT':str(nimony.parent.parent)}
     start=time.monotonic()
     if args.verbose:
         say(shlex.join(line))

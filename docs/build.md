@@ -5,7 +5,7 @@
 Nimony builds a QrEmiX program like any other. `import qremix` is enough: the library brings its own plugins, native sources and link step.
 
 ```sh
-nimony c -d:release -o:my_solver my_solver.nim
+nimony c -d:release --cc:remixcc -o:my_solver my_solver.nim
 mpiexec -n 2 ./my_solver
 ```
 
@@ -46,7 +46,7 @@ nimony c -d:release -d:remixBackend=cuda -d:remixArch=sm_80 -o:my_solver my_solv
 | `-d:remixArch=NAME` | Select the GPU architecture. HIP defaults to `native`. |
 | `-d:release` | Optimize. Programs in this repository get it from `nimony.args`. |
 | `--passC:-march=x86-64-v3` | Select the host architecture for CPU kernels. |
-| `--cc:mpicc` | Compile C with the MPI wrapper, for a program that calls MPI itself. |
+| `--cc:remixcc` | Compile C with the compiler driver of QrEmiX, as `remix` and this repository's programs do. |
 | `-d:RemixLanes=8`, `-d:nc=5` | Change the SIMD width or the default tensor extent. |
 | `-d:remixUnchecked` | Leave out the bounds checks of sites and components. |
 | `-d:remixCheckDiscard` | Detect incomplete writes through `WriteDiscard` views. |
@@ -62,13 +62,27 @@ nimony c -d:release --boundchecks:off -d:remixUnchecked --passC:-march=native -o
 
 Bind threads to cores and let them wait actively between loops: `OMP_PROC_BIND=close OMP_PLACES=cores OMP_WAIT_POLICY=active`.
 
-The environment variables `MPICC`, `HIPCC` and `CUDACXX` select the MPI wrapper, hipcc and nvcc.
-
 Alternating between backends in one directory is safe, but recompiles the program each time. To avoid that, give each its own `--nimcache:DIR` and its own `-o:FILE`. Nimony does not relink an executable that is newer than its inputs, so two caches must not share one.
+
+## Choosing compilers
+
+Every compiler is LLVM's unless an environment variable names another:
+
+| Variable | Compiler | Default |
+| --- | --- | --- |
+| `CC` | C for the host: programs, their link step and the Nimony toolchain | `clang` |
+| `MPICC` | The MPI compiler wrapper, which adds MPI's headers and libraries to `CC` | `mpicc` |
+| `HIPCC` | HIP kernels: hipcc or a clang that targets AMD GPUs | `hipcc`, ROCm's driver of its clang |
+| `CUDACXX` | CUDA kernels: nvcc or a clang | `clang++` |
+| `CXX` | C++ for the host, which nvcc runs | `clang++` |
+
+`remix`, the `nimble` tasks and this repository's [nimony.args](../nimony.args) compile C with [`remixcc`](../src/qremix/compiler/remixcc). It runs `CC` through `MPICC`, setting `OMPI_CC`, `MPICH_CC` and `I_MPI_CC`, which the wrappers of Open MPI, MPICH and Intel MPI read to choose a compiler. A direct call of `nimony` needs it on `PATH`, as [installation](install.md) describes. `ROCM_PATH` and `CUDA_HOME` say where ROCm and CUDA are, if the compilers do not find them.
+
+`remix` keeps a cache for each choice of compilers, and the `nimble` tasks one for each `CC`. Nimony itself does not notice a change of compiler, so give a direct `nimony c` its own `--nimcache:DIR` for each one, or pass `-f`. The toolchain keeps the compiler it was built with until `nimble toolchain` runs again.
 
 ## How it works
 
-`src/qremix/backend/target.nim` defines these options. It also names `src/qremix/compiler/remixlink.nim` in a `bundle` pragma, so Nimony runs that program as the link step. For a GPU, the link driver extracts the kernels from the compiled modules, has hipcc or nvcc compile them into one device image, and embeds that image in the program. Nimony's own linker does the rest. Run `nimony c -f` after editing `deviceclosure.nim`, which Nimony does not track.
+`src/qremix/backend/target.nim` defines these options. It also names `src/qremix/compiler/remixlink.nim` in a `bundle` pragma, so Nimony runs that program as the link step. For a GPU, the link driver extracts the kernels from the compiled modules, has the device compiler compile them into one device image, and embeds that image in the program. Nimony's own linker does the rest. Run `nimony c -f` after editing `deviceclosure.nim`, which Nimony does not track.
 
 ## Working on QrEmiX
 

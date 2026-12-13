@@ -42,7 +42,7 @@ batteries = ('SmallCrush', 'Crush', 'BigCrush')
 
 
 def build(output, prefix):
-    cc = shlex.split(os.environ.get('CC', 'cc'))
+    cc = shlex.split(os.environ.get('CC', 'clang'))
     includes = []
     libraries = []
     libdirs = []

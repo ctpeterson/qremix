@@ -34,6 +34,8 @@ import subprocess
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
+# QrEmiX's compiler driver, which nimony.args names
+os.environ['PATH'] = f'{root/"src/qremix/compiler"}{os.pathsep}{os.environ["PATH"]}'
 p = argparse.ArgumentParser(description=__doc__)
 p.add_argument('--reference', type=Path, default=root.parent/'grid-nimony-experiment')
 p.add_argument('--backend', choices=['cpu','hip','cuda'], default='cpu')

@@ -1,0 +1,21 @@
+#!/bin/sh
+# Copyright (c) 2026 Curtis Taylor Peterson. MIT License; see LICENSE.
+#
+# The C compiler and linker of QrEmiX programs, as nimony.args names it. It
+# runs the compiler that CC names, clang unless it names another, through the
+# MPI compiler wrapper that MPICC names, mpicc unless it names another, which
+# adds MPI's headers and libraries. Open MPI's wrapper runs the compiler in
+# OMPI_CC, MPICH's the one in MPICH_CC and Intel's the one in I_MPI_CC.
+
+cc=${CC:-clang}
+export OMPI_CC="$cc" MPICH_CC="$cc" I_MPI_CC="$cc"
+
+# Nimony asks for a GCC warning unless its compiler is named clang.
+case " $* " in
+*" -c "*)
+  case $($cc --version 2>/dev/null) in
+  *clang*) set -- -Wno-unknown-warning-option "$@" ;;
+  esac ;;
+esac
+
+exec ${MPICC:-mpicc} "$@"

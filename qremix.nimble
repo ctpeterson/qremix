@@ -47,8 +47,11 @@ let
   toolchainDir = cacheHome / "qremix" / "nimony"
 
 proc compile(source, exe: string; variant = "default"; options = "") =
-  # Programs built with the same options share their compiled modules.
-  let cache = "build/nimcache" / backend / variant
+  # Programs built with the same options and C compiler share their compiled
+  # modules.
+  let
+    compiler = getEnv("CC", "clang").extractFilename.replace(' ', '_')
+    cache = "build/nimcache" / compiler / backend / variant
 
   mkDir cache
   exec "nimony c --nimcache:$1 -d:remixBackend=$2 $3 -o:$4 $5" %
@@ -57,6 +60,13 @@ proc compile(source, exe: string; variant = "default"; options = "") =
 proc mpi(exe: string; setup = "") =
   exec "env $1 REMIX_EXPECT_RANKS=$3 $2 -n $3 $4" %
     [setup, launcher, ranks, exe]
+
+proc cCompiler(): tuple[command, family: string] =
+  ## The C compiler that CC names, or else clang, and its family as Nim names it
+  result.command = getEnv("CC", "clang")
+  result.family =
+    if "clang" in gorgeEx(result.command & " --version").output: "clang"
+    else: "gcc"
 
 proc toolchainId(): string =
   ## What the toolchain is built from. The `remix` script compares it as well.
@@ -83,10 +93,18 @@ task toolchain, "Build the pinned Nimony compiler with the fixes in patches/":
     var patches = listFiles(thisDir() / "patches")
     patches.sort()
     for patch in patches: exec "git apply " & quoteShell(patch)
+
+    # Nim builds Nimony's tools, and Nimony builds the rest, with the C
+    # compiler that CC names, clang unless it names another.
+    let (cc, family) = cCompiler()
+    writeFile "nim.cfg", "cc = $1\n$1.exe = \"$2\"\n$1.linkerexe = \"$2\"\n" %
+      [family, cc]
+    writeFile "nimony.args", "--cc:" & cc & "\n"
     exec "nim c --hints:off -r src/hastur/hastur build all"
   writeFile(stamp, toolchainId())
   echo "Nimony is ready. To call it directly:"
-  echo "  export PATH=", toolchainDir / "bin", ":$PATH"
+  echo "  export PATH=", toolchainDir / "bin", ":",
+       thisDir() / "src/qremix/compiler", ":$PATH"
 
 # After the toolchain task, which this calls.
 proc useNimony() =
@@ -100,7 +118,9 @@ proc useNimony() =
       (not fileExists(stamp) or readFile(stamp) != toolchainId()):
     toolchainTask()
   if not fileExists(root / "bin" / "nimony"): quit "No Nimony in " & root
-  putEnv("PATH", root / "bin" & ":" & getEnv("PATH"))
+  # Nimony compiles C with the remixcc that nimony.args names.
+  putEnv("PATH", root / "bin" & ":" & thisDir() / "src/qremix/compiler" & ":" &
+                 getEnv("PATH"))
 
 task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
   exec "python3 tests/check-source.py"

@@ -46,6 +46,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+# QrEmiX's compiler driver, which nimony.args names
+os.environ["PATH"] = os.pathsep.join(
+    [os.path.join(ROOT, "src", "qremix", "compiler"), os.environ["PATH"]])
 CODES = ["qremix", "grid", "qex"]
 NAMES = {"qremix": "QrEmiX", "grid": "Grid", "qex": "QEX"}
 PROGRAMS = ["links", "scalar", "staggered", "wilson", "algebra", "noise",
