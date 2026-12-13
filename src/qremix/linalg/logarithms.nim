@@ -86,10 +86,12 @@ SOFTWARE.
 import qremix/field/tensors
 import qremix/field/groups
 import qremix/linalg/inverses
+from qremix/linalg/basics import productOf, adjointProductOf,
+  productAdjointOf
 import qremix/linalg/eigensystems
 import qremix/linalg/algebraprojections
 from qremix/linalg/scalars import addFlops, multiplyFlops, realTimesFlops,
-  modulusSquaredFlops, matrixProductFlops, isComplexType
+  modulusSquaredFlops, matrixProductFlops, isComplexType, anyLane
 
 include private/special
 
@@ -150,11 +152,11 @@ func squareRoot[T; N: static[int]](
       yi = inverseOf(y)
       zi = inverseOf(z)
       next = 0.5*(y + zi)
-      dnext = 0.5*(dy - zi*dz*zi)
+      dnext = 0.5*(dy - productOf(productOf(zi, dz), zi))
     if going:
       going = anyLane(norm2(next - y) > Converged*norm2(next))
       if not going: k = MostIterations - 1
-    dz = 0.5*(dz - yi*dy*yi)
+    dz = 0.5*(dz - productOf(productOf(yi, dy), yi))
     z = 0.5*(z + yi)
     y = next
     dy = dnext
@@ -175,11 +177,12 @@ func generalLog[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
     scale = remixChoose(active, 2.0*scale, scale)
   let
     x = y - 1.0
-    z = x*inverseOf(x + 2.0)
-    w = z*z
+    z = productOf(x, inverseOf(x + 2.0))
+    w = productOf(z, z)
   var p = identity(Matrix[T, N])*(1.0/float64(2*AtanhTerms - 1))
-  for k in countdown(AtanhTerms - 2, 0): p = w*p + 1.0/float64(2*k + 1)
-  scale*(z*p)
+  for k in countdown(AtanhTerms - 2, 0):
+    p = productOf(w, p) + 1.0/float64(2*k + 1)
+  scale*productOf(z, p)
 
 func generalLogPair[T; N: static[int]](
   a, da: Matrix[T, N]
@@ -200,17 +203,17 @@ func generalLogPair[T; N: static[int]](
   let
     x = y - 1.0
     q = inverseOf(x + 2.0)
-    z = x*q
-    dz = (dy - z*dy)*q
-    w = z*z
-    dw = dz*z + z*dz
+    z = productOf(x, q)
+    dz = productOf(dy - productOf(z, dy), q)
+    w = productOf(z, z)
+    dw = productOf(dz, z) + productOf(z, dz)
   var
     p = identity(Matrix[T, N])*(1.0/float64(2*AtanhTerms - 1))
     dp = 0.0*dz
   for k in countdown(AtanhTerms - 2, 0):
-    dp = dw*p + w*dp
-    p = w*p + 1.0/float64(2*k + 1)
-  (scale*(z*p), scale*(dz*p + z*dp))
+    dp = productOf(dw, p) + productOf(w, dp)
+    p = productOf(w, p) + 1.0/float64(2*k + 1)
+  (scale*productOf(z, p), scale*(productOf(dz, p) + productOf(z, dp)))
 
 func generalLogTangent[T; N: static[int]](a, da: Matrix[T, N]): Matrix[T, N] {.
   untyped
@@ -297,6 +300,10 @@ func hermitianOfLog[T; N: static[int]](l: Matrix[T, N]): Matrix[T, N] {.
       let d = l.data[a][b] - conj(l.data[b][a])
       result.data[a][b] = entryOf(T, 0.5*imOf(d), -0.5*reOf(d))
 
+{.pop.}
+
+{.push inline, noinit.}
+
 func centeredLog[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
   untyped
 .} =
@@ -335,7 +342,7 @@ func centeredLogTangent[T; N: static[int]](
       e = default(Vector[typeof(k), N])
       v = default(Matrix[T, N])
     jacobiEigensystem(hermitianOfLog(l), e, v, WithVectors)
-    var m = adj(v)*dl*v
+    var m = productOf(adjointProductOf(v, dl), v)
     for i in 0..<N:
       for j in 0..<N:
         let
@@ -346,7 +353,7 @@ func centeredLogTangent[T; N: static[int]](
           g = remixChoose(dw*dw > 0.25, remixChoose(apart, dw/safe, 0.0*dw),
                           0.0*dw)
         m.data[i][j] = g*m.data[i][j]
-    result = dl - (2.0*Pi)*(v*m*adj(v))
+    result = dl - (2.0*Pi)*productAdjointOf(productOf(v, m), v)
 
 func groupLog[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
   untyped

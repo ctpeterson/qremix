@@ -106,6 +106,8 @@ proc run() =
   checkGroup(SymplecticMatrix[D, 4], "Sp(4) D")
   checkJacobian(SpecialUnitaryMatrix[D, 3], "SU(3) D")
   checkJacobian(SpecialUnitaryMatrix[D, 2], "SU(2) D")
+  checkJacobian(SpecialUnitaryMatrix[D, 5], "SU(5) D")
+  checkJacobian(SpecialUnitaryMatrix[D, 8], "SU(8) D")
   print "general 3 D: exp ", expFlops(Matrix[Complex[D], 3]), ", log ",
     logFlops(Matrix[Complex[D], 3]), ", power ",
     powerFlops(Matrix[Complex[D], 3]), ", cayley ",

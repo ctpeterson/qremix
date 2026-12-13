@@ -63,6 +63,17 @@ SOFTWARE.
 ## J. Matrix Anal. Appl. 30 (2009) 1639, for once), and the Jacobian as
 ## QEX's expProjMulLogJac: J = 1 + φ(-ad_F) D, F = P(m), D the derivative of
 ## the coordinates of F along those of the perturbation u → e^ω u.
+##
+## Open limit: the log-Jacobian, its tangent and its cotangent hold J, a
+## real k × k matrix with k = N² - 1, in each site; up to 4 × 4 they also
+## hold ad_F, D and φ(-ad_F), and above it they form J by columns. Their
+## memory grows as N⁴ and their work as N⁶. On an AMD GPU the scratch per
+## thread is 76 KB (the log-Jacobian) and 154 KB (its tangent and
+## cotangent) at N = 8, and 1.1 MB and 1.6 MB at N = 16, within the 2 MiB
+## of stack that the compiler allows a thread. Growing as k², it would reach
+## that at about N = 19 and N = 17, which has not been tried. Beyond, J
+## would have to be factored across the field, by a batched LU over the
+## sites, rather than in each site.
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -73,6 +84,10 @@ import qremix/linalg/basics
 import qremix/linalg/generators
 import qremix/linalg/algebraprojections
 import qremix/linalg/adjoint
+from qremix/linalg/eigensystems import jacobiEigensystem, WithVectors,
+  jacobiEigensystemFlops
+from qremix/linalg/factorizations import eliminate, substituteBackward,
+  luFlops, triangularSolveFlops
 
 include private/special
 
@@ -194,21 +209,23 @@ func secondTangent[T; N: static[int]](
     pb = 0.0*a
     pab = 0.0*a
   for k in countdown(Degree - 1, 1):
-    pab = ya*pb + yb*pa + y*pab
-    pa = ya*p + y*pa
-    pb = yb*p + y*pb
-    p = y*p + InverseFactorial[k]
+    pab = productOf(ya, pb) + productOf(yb, pa) + productOf(y, pab)
+    pa = productOf(ya, p) + productOf(y, pa)
+    pb = productOf(yb, p) + productOf(y, pb)
+    p = productOf(y, p) + InverseFactorial[k]
   var
-    r = y*p
-    ra = ya*p + y*pa
-    rb = yb*p + y*pb
-    rab = ya*pb + yb*pa + y*pab
+    r = productOf(y, p)
+    ra = productOf(ya, p) + productOf(y, pa)
+    rb = productOf(yb, p) + productOf(y, pb)
+    rab = productOf(ya, pb) + productOf(yb, pa) + productOf(y, pab)
   for k in 0..<largestLane(s):
     let
-      nrab = rab*(r + 2.0) + ra*rb + rb*ra + r*rab
-      nra = ra*(r + 2.0) + r*ra
-      nrb = rb*(r + 2.0) + r*rb
-      nr = r*(r + 2.0)
+      next = r + 2.0
+      nrab = productOf(rab, next) + productOf(ra, rb) + productOf(rb, ra) +
+        productOf(r, rab)
+      nra = productOf(ra, next) + productOf(r, ra)
+      nrb = productOf(rb, next) + productOf(r, rb)
+      nr = productOf(r, next)
     rab = remixChoose(k < s, nrab, rab)
     ra = remixChoose(k < s, nra, ra)
     rb = remixChoose(k < s, nrb, rb)
@@ -250,17 +267,256 @@ template jacobianParts(m, target: untyped): untyped {.untyped.} =
       for b in 0..<k: d.data[b][c] = v.data[b]
     (f, d, adjointAction(f))
 
+# J by columns. The k × k real matrices of ad_F, D and φ(-ad_F), k = N² - 1,
+# take memory that grows as N⁴ and work that grows as N⁶ in each site. For
+# matrices larger than 4 × 4 of complex numbers, J is formed one column at a
+# time from N × N matrices, J e_c = e_c + coordinates(φ(-ad_F)(P(t_c m))),
+# and is the only k × k matrix held, factored in place.
+
+{.push inline, noinit.}
+
+func timesMinusI[T; N: static[int]](f: Matrix[T, N]): Matrix[T, N] {.
+  untyped
+.} =
+  ## -i f
+  for a in 0..<N:
+    for b in 0..<N:
+      result.data[a][b] = entryOf(T, imOf(f.data[a][b]),
+                                  (-1.0)*reOf(f.data[a][b]))
+
+func phiOfAdjoint[T; N: static[int]](
+  f: Matrix[T, N]
+): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
+  ## (V, Φ) of an antihermitian f = V diag(iμ) V†: Φ_ab = φ(-i(μ_a - μ_b))
+  ## = e^(-iδ) sin δ/δ with δ = (μ_a - μ_b)/2, from the Jacobi eigensystem
+  ## of the Hermitian -i f. ad_f scales v_a v_b† by i(μ_a - μ_b), so that
+  ## φ(-ad_f)(y) = V (Φ ∘ (V† y V)) V†: the form of Daleckii and Krein for a
+  ## function of a normal matrix (Daleckii and Krein, Amer. Math. Soc.
+  ## Transl. (2) 47 (1965) 1; Higham, "Functions of Matrices" (SIAM, 2008),
+  ## theorem 3.11). Φ is smooth in μ, so equal eigenvalues need no care.
+  var
+    e = default(Vector[typeof(reOf(f.data[0][0])), N])
+    v = default(Matrix[T, N])
+    phi = default(Matrix[T, N])
+  jacobiEigensystem(timesMinusI(f), e, v, WithVectors)
+  for a in 0..<N:
+    for b in 0..<N:
+      let
+        d = 0.5*(e.data[a] - e.data[b])
+        s = sinc(d)
+      phi.data[a][b] = entryOf(T, s*cos(d), (-1.0)*(s*sin(d)))
+  (v, phi)
+
+func phiAction[T; N: static[int]](v, phi, y: Matrix[T, N]): Matrix[T, N] {.
+  untyped
+.} =
+  ## V (Φ ∘ (V† y V)) V†: φ(-ad_F)(y) for (V, Φ) of phiOfAdjoint, and
+  ## φ(ad_F)(y) for Φ transposed
+  var z = adjointProductOf(v, productOf(y, v))
+  for a in 0..<N:
+    for b in 0..<N: z.data[a][b] = phi.data[a][b]*z.data[a][b]
+  productAdjointOf(productOf(v, z), v)
+
+func timesGenerator[T; N: static[int]; E; V; R; K: static[int]](
+  m: Matrix[T, N, E];
+  target: typedesc[V];
+  unit: Vector[R, K]
+): Matrix[T, N] {.untyped.} =
+  ## P(t_c m) for the unit vector of c
+  general(lieAlgebraProjection(
+    productOf(general(fromCoordinates(V, unit)), general(m)), V
+  ))
+
+func columnsOf[T; N: static[int]; E; V; R; K: static[int]](
+  j: var Matrix[R, K];
+  m: Matrix[T, N, E];
+  target: typedesc[V];
+  v, phi: Matrix[T, N]
+) {.untyped.} =
+  ## J, column by column
+  var unit = default(Vector[R, K])
+  for c in 0..<K:
+    unit.data[c] = constant(R, 1.0)
+    let x = coordinates(lieAlgebraProjection(
+      phiAction(v, phi, timesGenerator(m, V, unit)), V
+    ))
+    unit.data[c] = default(R)
+    for b in 0..<K: j.data[b][c] = x.data[b]
+    j.data[c][c] = j.data[c][c] + constant(R, 1.0)
+
+func factorInPlace[R; K: static[int]](
+  j: var Matrix[R, K];
+  order: var Vector[R, K]
+) {.untyped.} =
+  ## Gaussian elimination with partial pivoting in place, as `eliminate`
+  ## does it: U above the diagonal of j, the multipliers of L below it, and
+  ## the rows of the input in their new order
+  var
+    sign = constant(R, 1.0)
+    unused = default(Vector[R, K])
+  for i in 0..<K: order.data[i] = constant(R, float64(i))
+  eliminate(j, unused, order, sign)
+
+func logAbsDeterminantOf[R; K: static[int]](j: Matrix[R, K]): R {.
+  untyped
+.} =
+  ## ln |det J| from the diagonal of its factor
+  result = default(R)
+  for i in 0..<K: result = result + ln(abs(j.data[i][i]))
+
+func solveFactored[R; K: static[int]](
+  j: Matrix[R, K];
+  order, b: Vector[R, K]
+): Vector[R, K] {.untyped.} =
+  ## J⁻¹ b from the factor of J: P b, then L, then U
+  for i in 0..<K:
+    var s = default(R)
+    for c in 0..<K:
+      s = s + remixChoose(order.data[i] == constant(R, float64(c)),
+                          b.data[c], default(R))
+    result.data[i] = s
+  for i in 0..<K:
+    for c in 0..<i:
+      result.data[i] = result.data[i] - j.data[i][c]*result.data[c]
+  substituteBackward(j, result)
+
+func solveFactoredTransposed[R; K: static[int]](
+  j: Matrix[R, K];
+  order, b: Vector[R, K]
+): Vector[R, K] {.untyped.} =
+  ## J⁻ᵀ b from the factor of J: Uᵀ, then Lᵀ, then Pᵀ
+  var z = b
+  for i in 0..<K:
+    for c in 0..<i: z.data[i] = z.data[i] - j.data[c][i]*z.data[c]
+    z.data[i] = z.data[i]/j.data[i][i]
+  for step in 0..<K:
+    let i = K - 1 - step
+    for c in i + 1..<K: z.data[i] = z.data[i] - j.data[c][i]*z.data[c]
+  for c in 0..<K:
+    var s = default(R)
+    for i in 0..<K:
+      s = s + remixChoose(order.data[i] == constant(R, float64(c)),
+                          z.data[i], default(R))
+    result.data[c] = s
+
+func logJacobianByColumns[T; N: static[int]; E; V; R](
+  m: Matrix[T, N, E];
+  target: typedesc[V];
+  real: typedesc[R]
+): R {.untyped.} =
+  ## ln |det J|, J formed by columns
+  const k = algebraDimension(V)
+  let (v, phi) = phiOfAdjoint(general(lieAlgebraProjection(m, V)))
+  var
+    j = default(Matrix[R, k])
+    order = default(Vector[R, k])
+  columnsOf(j, m, V, v, phi)
+  factorInPlace(j, order)
+  logAbsDeterminantOf(j)
+
+func logJacobianTangentByColumns[T; N: static[int]; E, H; V; R](
+  m: Matrix[T, N, E];
+  dm: Matrix[T, N, H];
+  target: typedesc[V];
+  real: typedesc[R]
+): R {.untyped.} =
+  ## tr(J⁻¹ dJ) = Σ_c (J⁻¹ dJ e_c)_c, with dJ e_c the coordinates of
+  ## dφ(Y_c) + φ(-ad_F)(P(t_c dm)), Y_c = P(t_c m). φ(-ad_F) is dexp at -F,
+  ## φ(-ad_F)(Y) = L(-F, Y) e^F with L(x, y) = expTangent(x, y) (Hairer,
+  ## Lubich and Wanner, "Geometric Numerical Integration", 2nd ed.
+  ## (Springer, 2006), lemma III.4.2), so that along dF = P(dm), dφ(Y) =
+  ## S(-F; Y, -dF) e^F + φ(-ad_F)(Y) e^(-F) L(F, dF), with S(x; a, b) =
+  ## expSecondTangent(x, a, b), the derivative of L (Al-Mohy and Higham,
+  ## SIAM J. Matrix Anal. Appl. 30 (2009) 1639)
+  const k = algebraDimension(V)
+  let
+    x = lieAlgebraProjection(m, V)
+    dx = lieAlgebraProjection(dm, V)
+    f = general(x)
+    (v, phi) = phiOfAdjoint(f)
+    e = general(exp(x))
+    l = productOf(adj(e), expTangent(x, dx))
+  var
+    j = default(Matrix[R, k])
+    order = default(Vector[R, k])
+    unit = default(Vector[R, k])
+  columnsOf(j, m, V, v, phi)
+  factorInPlace(j, order)
+  result = default(R)
+  for c in 0..<k:
+    unit.data[c] = constant(R, 1.0)
+    let
+      y = timesGenerator(m, V, unit)
+      dphi = productOf(expSecondTangent(-f, y, -general(dx)), e) +
+        productOf(phiAction(v, phi, y), l) +
+        phiAction(v, phi, timesGenerator(dm, V, unit))
+      w = solveFactored(j, order, coordinates(lieAlgebraProjection(dphi, V)))
+    result = result + w.data[c]
+    unit.data[c] = default(R)
+
+func logJacobianCotangentByColumns[T; N: static[int]; E; V; R](
+  m: Matrix[T, N, E];
+  sigma: R;
+  target: typedesc[V]
+): Matrix[T, N] {.untyped.} =
+  ## 2 P(Σ_c S(F; G_c e^(-F), Y_c) + L(-F, Σ_c e^F φ(-ad_F)(Y_c)† G_c)) +
+  ## 2 Σ_c t_c† φ(ad_F)(G_c), with G_c the algebra element of the
+  ## coordinates sigma J⁻ᵀ e_c and Y_c = P(t_c m): the adjoint of the tangent
+  ## of logJacobianTangentByColumns (lemma III.4.2 of Hairer, Lubich and
+  ## Wanner, and the second derivative of Al-Mohy and Higham, as there),
+  ## by the adjoints that the real power series of exp gives,
+  ## Re tr(M† L(x, y)) = Re tr(L(x†, M)† y) and Re tr(M† S(x; a, b)) =
+  ## Re tr(S(x†; M, a†)† b), and (-ad_F)* = ad_F for an antihermitian F
+  const k = algebraDimension(V)
+  let
+    x = lieAlgebraProjection(m, V)
+    f = general(x)
+    (v, phi) = phiOfAdjoint(f)
+    phiT = transpose(phi)
+    e = general(exp(x))
+    ei = adj(e)
+  var
+    j = default(Matrix[R, k])
+    order = default(Vector[R, k])
+    unit = default(Vector[R, k])
+    s = 0.0*f
+    q = 0.0*f
+    p = 0.0*f
+  columnsOf(j, m, V, v, phi)
+  factorInPlace(j, order)
+  for c in 0..<k:
+    unit.data[c] = constant(R, 1.0)
+    let
+      t = general(fromCoordinates(V, unit))
+      y = general(lieAlgebraProjection(productOf(t, general(m)), V))
+      g = general(fromCoordinates(V,
+        sigma*solveFactoredTransposed(j, order, unit)))
+    s = s + expSecondTangent(f, productOf(g, ei), y)
+    q = q + productOf(productOf(e, adj(phiAction(v, phi, y))), g)
+    p = p + adjointProductOf(t, phiAction(v, phiT, g))
+    unit.data[c] = default(R)
+  2.0*general(lieAlgebraProjection(s + expTangent(-f, q), V)) + 2.0*p
+
+{.pop.}
+
 template expProjectionLogJacobian*[T; N: static[int]; E; U; G: LieGroup](
   m: Matrix[T, N, E];
   target: typedesc[Matrix[U, N, G]]
 ): untyped {.untyped.} =
   ## ln det J of u → e^(P(m)) u at m = u s, J = 1 + φ(-ad_F) D, for the
   ## fundamental representation of the group of target: a real number of
-  ## m's precision and lanes
+  ## m's precision and lanes. Above 4 × 4, of complex numbers, J is formed
+  ## by columns and factored in place; otherwise from the k × k matrices.
+  ## J can be ill-conditioned, so that the accuracy of the log-Jacobian and
+  ## of its derivatives is about cond₁(J) ε, whatever the method: in tests
+  ## of SU(8) at m = u s with a general s, cond₁(J) reaches 10⁷.
   block:
     type V = Matrix[T, N, G]
-    let (f, d, ad) = jacobianParts(m, V)
-    logDeterminant(1.0 + phiOne(-ad)*d)
+    when N > 4 and isComplexType(T):
+      logJacobianByColumns(m, V, typeof(reOf(m.data[0][0])))
+    else:
+      let (f, d, ad) = jacobianParts(m, V)
+      logDeterminant(1.0 + phiOne(-ad)*d)
 
 template expProjectionLogJacobianTangent*[T; N: static[int]; E, H; U;
                                           G: LieGroup](
@@ -268,28 +524,32 @@ template expProjectionLogJacobianTangent*[T; N: static[int]; E, H; U;
   dm: Matrix[T, N, H];
   target: typedesc[Matrix[U, N, G]]
 ): untyped {.untyped.} =
-  ## The tangent of expProjectionLogJacobian at m along dm: tr(J⁻¹ dJ)
+  ## The tangent of expProjectionLogJacobian at m along dm: tr(J⁻¹ dJ), by
+  ## columns above 4 × 4 of complex numbers
   block:
     type V = Matrix[T, N, G]
-    let
-      (f, d, ad) = jacobianParts(m, V)
-      df = lieAlgebraProjection(dm, V)
-      t = generators(V)
-      (phi, dphi) = phiOne(-ad, -adjointActionTangent(f, df))
-    const k = algebraDimension(V)
-    var dd = 0.0*d
-    for c in 0..<k:
-      let v = coordinates(lieAlgebraProjection(
-        general(t[c])*general(dm), V
-      ))
-      for b in 0..<k: dd.data[b][c] = v.data[b]
-    let
-      ji = inverse(1.0 + phi*d)
-      dj = dphi*d + phi*dd
-    var total = 0.0*d.data[0][0]
-    for i in 0..<k:
-      for j in 0..<k: total = total + ji.data[i][j]*dj.data[j][i]
-    total
+    when N > 4 and isComplexType(T):
+      logJacobianTangentByColumns(m, dm, V, typeof(reOf(m.data[0][0])))
+    else:
+      let
+        (f, d, ad) = jacobianParts(m, V)
+        df = lieAlgebraProjection(dm, V)
+        t = generators(V)
+        (phi, dphi) = phiOne(-ad, -adjointActionTangent(f, df))
+      const k = algebraDimension(V)
+      var dd = 0.0*d
+      for c in 0..<k:
+        let v = coordinates(lieAlgebraProjection(
+          general(t[c])*general(dm), V
+        ))
+        for b in 0..<k: dd.data[b][c] = v.data[b]
+      let
+        ji = inverse(1.0 + phi*d)
+        dj = dphi*d + phi*dd
+      var total = 0.0*d.data[0][0]
+      for i in 0..<k:
+        for j in 0..<k: total = total + ji.data[i][j]*dj.data[j][i]
+      total
 
 template expProjectionLogJacobianCotangent*[T; N: static[int]; E; R; U;
                                             G: LieGroup](
@@ -299,24 +559,28 @@ template expProjectionLogJacobianCotangent*[T; N: static[int]; E; R; U;
 ): untyped {.untyped.} =
   ## The cotangent of expProjectionLogJacobian at m of the real number
   ## sigma: the general matrix g with Re tr(g† dm) = sigma tr(J⁻¹ dJ), from
-  ## Γ = sigma J⁻ᵀ: 2 Σ_bc (φᵀΓ)_bc t_c† t_b - P(ad*(L_φ(-ad_Fᵀ)[Γ Dᵀ]))
+  ## Γ = sigma J⁻ᵀ: 2 Σ_bc (φᵀΓ)_bc t_c† t_b - P(ad*(L_φ(-ad_Fᵀ)[Γ Dᵀ]));
+  ## by columns above 4 × 4 of complex numbers
   block:
     type V = Matrix[T, N, G]
-    let
-      (f, d, ad) = jacobianParts(m, V)
-      t = generators(V)
-      phi = phiOne(-ad)
-      gamma = sigma*transpose(inverse(1.0 + phi*d))
-      lambda = transpose(phi)*gamma
-      (unused, xi) = phiOne(-transpose(ad), gamma*transpose(d))
-    const k = algebraDimension(V)
-    var g = -general(lieAlgebraProjection(
-      adjointActionCotangent(f, xi), V
-    ))
-    for b in 0..<k:
-      for c in 0..<k:
-        g = g + (2.0*lambda.data[b][c])*(adj(general(t[c]))*general(t[b]))
-    g
+    when N > 4 and isComplexType(T):
+      logJacobianCotangentByColumns(m, sigma, V)
+    else:
+      let
+        (f, d, ad) = jacobianParts(m, V)
+        t = generators(V)
+        phi = phiOne(-ad)
+        gamma = sigma*transpose(inverse(1.0 + phi*d))
+        lambda = transpose(phi)*gamma
+        (unused, xi) = phiOne(-transpose(ad), gamma*transpose(d))
+      const k = algebraDimension(V)
+      var g = -general(lieAlgebraProjection(
+        adjointActionCotangent(f, xi), V
+      ))
+      for b in 0..<k:
+        for c in 0..<k:
+          g = g + (2.0*lambda.data[b][c])*(adj(general(t[c]))*general(t[b]))
+      g
 
 # Counts of real floating-point operations, as scalars.nim counts them, with
 # the steps that depend on the matrices given as for expFlops and logFlops:
@@ -402,50 +666,111 @@ template jacobianPartsFlops[T; N: static[int]; G](
       coordinatesFlops(Matrix[T, N, Algebra[G]])) +
     adjointActionFlops(Matrix[T, N, Algebra[G]])
 
+func phiActionFlops(n: int): int =
+  ## phiAction of n by n complex matrices
+  4*matrixProductFlops(n, true) + n*n*multiplyFlops(true)
+
+func solveFactoredFlops(k: int): int =
+  ## solveFactored or solveFactoredTransposed of a k by k real factor
+  k*k + triangularSolveFlops(k, 1, true, false) +
+    triangularSolveFlops(k, 1, false, false)
+
+template timesGeneratorFlops[T; N: static[int]; G](
+  m: typedesc[Matrix[T, N, G]]
+): int {.untyped.} =
+  ## P(t_c m) from the unit vector of c
+  fromCoordinatesFlops(Matrix[T, N, Algebra[G]]) +
+    matrixProductFlops(N, true) + lieAlgebraProjectionFlops(Matrix[T, N], m)
+
+template byColumnsFlops[T; N: static[int]; G](
+  m: typedesc[Matrix[T, N, G]]
+): int {.untyped.} =
+  ## F = P(m), (V, Φ) of phiOfAdjoint, J by columns and its factor
+  lieAlgebraProjectionFlops(Matrix[T, N], m) +
+    jacobiEigensystemFlops(N, true, true) + 7*N*N +
+    algebraDimension(m)*(timesGeneratorFlops(m) + phiActionFlops(N) +
+      lieAlgebraProjectionFlops(Matrix[T, N], m) +
+      coordinatesFlops(Matrix[T, N, Algebra[G]]) + 1) +
+    luFlops(algebraDimension(m), false) +
+    triangularSolveFlops(algebraDimension(m), 1, true, false)
+
 template expProjectionLogJacobianFlops*[T; N: static[int]; G](
   target: typedesc[Matrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expProjectionLogJacobian(m, target),
-  ## m general, with the squarings of φ(-ad_F)
-  jacobianPartsFlops(target) +
-    phiOneFlops(algebraDimension(target), squarings, false, false) +
-    matrixProductFlops(algebraDimension(target), false) +
-    algebraDimension(target) +
-    algebraDimension(target)*algebraDimension(target) + 4 +
-    determinantFlops(algebraDimension(target), false)
+  ## m general, with the squarings of φ(-ad_F); by columns, for matrices
+  ## larger than 4 × 4 of complex numbers, with none
+  when N > 4 and isComplexType(T):
+    byColumnsFlops(target) + 2*algebraDimension(target)
+  else:
+    jacobianPartsFlops(target) +
+      phiOneFlops(algebraDimension(target), squarings, false, false) +
+      matrixProductFlops(algebraDimension(target), false) +
+      algebraDimension(target) +
+      algebraDimension(target)*algebraDimension(target) + 4 +
+      determinantFlops(algebraDimension(target), false)
 
 template expProjectionLogJacobianTangentFlops*[T; N: static[int]; G](
   target: typedesc[Matrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
-  ## Real floating-point operations of expProjectionLogJacobianTangent
-  jacobianPartsFlops(target) + lieAlgebraProjectionFlops(Matrix[T, N], target) +
-    adjointActionTangentFlops(Matrix[T, N, Algebra[G]]) +
-    phiOneFlops(algebraDimension(target), squarings, false, true) +
-    algebraDimension(target)*(matrixProductFlops(N, isComplexType(T)) +
+  ## Real floating-point operations of expProjectionLogJacobianTangent, with
+  ## the squarings of φ(-ad_F), or by columns those of e^F
+  when N > 4 and isComplexType(T):
+    byColumnsFlops(target) + lieAlgebraProjectionFlops(Matrix[T, N], target) +
+      expFlops(Matrix[T, N, Algebra[G]], squarings) +
+      expTangentFlops(Matrix[T, N, Algebra[G]], squarings) +
+      matrixProductFlops(N, true) +
+      algebraDimension(target)*(2*timesGeneratorFlops(target) +
+        secondTangentFlops(N, squarings, true) +
+        2*matrixProductFlops(N, true) + 2*phiActionFlops(N) +
+        2*N*N*addFlops(true) + lieAlgebraProjectionFlops(Matrix[T, N], target) +
+        coordinatesFlops(Matrix[T, N, Algebra[G]]) +
+        solveFactoredFlops(algebraDimension(target)) + 1)
+  else:
+    jacobianPartsFlops(target) +
       lieAlgebraProjectionFlops(Matrix[T, N], target) +
-      coordinatesFlops(Matrix[T, N, Algebra[G]])) +
-    3*matrixProductFlops(algebraDimension(target), false) +
-    2*algebraDimension(target)*algebraDimension(target) +
-    2*algebraDimension(target) +
-    inverseFlops(algebraDimension(target), false) +
-    2*algebraDimension(target)*algebraDimension(target)
+      adjointActionTangentFlops(Matrix[T, N, Algebra[G]]) +
+      phiOneFlops(algebraDimension(target), squarings, false, true) +
+      algebraDimension(target)*(matrixProductFlops(N, isComplexType(T)) +
+        lieAlgebraProjectionFlops(Matrix[T, N], target) +
+        coordinatesFlops(Matrix[T, N, Algebra[G]])) +
+      3*matrixProductFlops(algebraDimension(target), false) +
+      2*algebraDimension(target)*algebraDimension(target) +
+      2*algebraDimension(target) +
+      inverseFlops(algebraDimension(target), false) +
+      2*algebraDimension(target)*algebraDimension(target)
 
 template expProjectionLogJacobianCotangentFlops*[T; N: static[int]; G](
   target: typedesc[Matrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
-  ## Real floating-point operations of expProjectionLogJacobianCotangent
-  jacobianPartsFlops(target) +
-    phiOneFlops(algebraDimension(target), squarings, false, false) +
-    phiOneFlops(algebraDimension(target), squarings, false, true) +
-    3*matrixProductFlops(algebraDimension(target), false) +
-    algebraDimension(target) +
-    3*algebraDimension(target)*algebraDimension(target) +
-    inverseFlops(algebraDimension(target), false) +
-    adjointActionCotangentFlops(Matrix[T, N, Algebra[G]]) +
-    lieAlgebraProjectionFlops(Matrix[T, N], target) +
-    algebraDimension(target)*algebraDimension(target)*(
-      matrixProductFlops(N, isComplexType(T)) +
-      N*N*(realTimesFlops(isComplexType(T)) + addFlops(isComplexType(T))) + 1)
+  ## Real floating-point operations of expProjectionLogJacobianCotangent,
+  ## with the squarings of φ(-ad_F), or by columns those of e^F
+  when N > 4 and isComplexType(T):
+    byColumnsFlops(target) + expFlops(Matrix[T, N, Algebra[G]], squarings) +
+      expTangentFlops(Matrix[T, N, Algebra[G]], squarings) +
+      lieAlgebraProjectionFlops(Matrix[T, N], target) +
+      2*N*N*realTimesFlops(true) + 2*N*N*addFlops(true) +
+      algebraDimension(target)*(timesGeneratorFlops(target) +
+        solveFactoredFlops(algebraDimension(target)) +
+        algebraDimension(target) +
+        fromCoordinatesFlops(Matrix[T, N, Algebra[G]]) +
+        secondTangentFlops(N, squarings, true) +
+        4*matrixProductFlops(N, true) + 2*phiActionFlops(N) +
+        3*N*N*addFlops(true))
+  else:
+    jacobianPartsFlops(target) +
+      phiOneFlops(algebraDimension(target), squarings, false, false) +
+      phiOneFlops(algebraDimension(target), squarings, false, true) +
+      3*matrixProductFlops(algebraDimension(target), false) +
+      algebraDimension(target) +
+      3*algebraDimension(target)*algebraDimension(target) +
+      inverseFlops(algebraDimension(target), false) +
+      adjointActionCotangentFlops(Matrix[T, N, Algebra[G]]) +
+      lieAlgebraProjectionFlops(Matrix[T, N], target) +
+      algebraDimension(target)*algebraDimension(target)*(
+        matrixProductFlops(N, isComplexType(T)) +
+        N*N*(realTimesFlops(isComplexType(T)) +
+          addFlops(isComplexType(T))) + 1)

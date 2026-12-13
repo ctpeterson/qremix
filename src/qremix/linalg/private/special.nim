@@ -198,12 +198,6 @@ func doublings[P, L: static[int]](
 ): Word[Real[P], L] {.untyped.} =
   for i in 0..<L: result.data[i] = doublings(s.data[i], n.data[i])
 
-func anyLane(b: bool): bool = b
-
-func anyLane[L: static[int]](b: Word[bool, L]): bool {.untyped.} =
-  result = false
-  for i in 0..<L: result = result or b.data[i]
-
 func nearestWhole(x: float64): float64 =
   ## The integer nearest x, halves away from zero
   deviceTrunc(x + deviceCopySign(0.5, x))

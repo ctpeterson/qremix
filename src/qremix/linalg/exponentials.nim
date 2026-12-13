@@ -73,6 +73,7 @@ SOFTWARE.
 
 import qremix/field/tensors
 import qremix/field/groups
+from qremix/linalg/basics import productOf
 
 include private/special
 
@@ -113,61 +114,62 @@ func expm1Taylor16[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
 .} =
   ## Degree 16 in blocks of 4: six products
   let
-    a2 = a*a
-    a3 = a2*a
-    a4 = a2*a2
+    a2 = productOf(a, a)
+    a3 = productOf(a2, a)
+    a4 = productOf(a2, a2)
   var r = c(12) + c(13)*a + c(14)*a2 + c(15)*a3 + c(16)*a4
-  r = c(8) + c(9)*a + c(10)*a2 + c(11)*a3 + r*a4
-  r = c(4) + c(5)*a + c(6)*a2 + c(7)*a3 + r*a4
-  c(1)*a + c(2)*a2 + c(3)*a3 + r*a4
+  r = c(8) + c(9)*a + c(10)*a2 + c(11)*a3 + productOf(r, a4)
+  r = c(4) + c(5)*a + c(6)*a2 + c(7)*a3 + productOf(r, a4)
+  c(1)*a + c(2)*a2 + c(3)*a3 + productOf(r, a4)
 
 func expm1Taylor16[T; N: static[int]](
   a, da: Matrix[T, N]
 ): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
   ## The same and its tangent along da: eighteen products
   let
-    a2 = a*a
-    da2 = da*a + a*da
-    a3 = a2*a
-    da3 = da2*a + a2*da
-    a4 = a2*a2
-    da4 = da2*a2 + a2*da2
+    a2 = productOf(a, a)
+    da2 = productOf(da, a) + productOf(a, da)
+    a3 = productOf(a2, a)
+    da3 = productOf(da2, a) + productOf(a2, da)
+    a4 = productOf(a2, a2)
+    da4 = productOf(da2, a2) + productOf(a2, da2)
   var
     r = c(12) + c(13)*a + c(14)*a2 + c(15)*a3 + c(16)*a4
     dr = c(13)*da + c(14)*da2 + c(15)*da3 + c(16)*da4
-  dr = c(9)*da + c(10)*da2 + c(11)*da3 + dr*a4 + r*da4
-  r = c(8) + c(9)*a + c(10)*a2 + c(11)*a3 + r*a4
-  dr = c(5)*da + c(6)*da2 + c(7)*da3 + dr*a4 + r*da4
-  r = c(4) + c(5)*a + c(6)*a2 + c(7)*a3 + r*a4
-  (c(1)*a + c(2)*a2 + c(3)*a3 + r*a4,
-   c(1)*da + c(2)*da2 + c(3)*da3 + dr*a4 + r*da4)
+  dr = c(9)*da + c(10)*da2 + c(11)*da3 + productOf(dr, a4) + productOf(r, da4)
+  r = c(8) + c(9)*a + c(10)*a2 + c(11)*a3 + productOf(r, a4)
+  dr = c(5)*da + c(6)*da2 + c(7)*da3 + productOf(dr, a4) + productOf(r, da4)
+  r = c(4) + c(5)*a + c(6)*a2 + c(7)*a3 + productOf(r, a4)
+  (c(1)*a + c(2)*a2 + c(3)*a3 + productOf(r, a4),
+   c(1)*da + c(2)*da2 + c(3)*da3 + productOf(dr, a4) + productOf(r, da4))
 
 func expm1Taylor9[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
   untyped
 .} =
   ## Degree 9 in blocks of 3: four products
   let
-    a2 = a*a
-    a3 = a2*a
+    a2 = productOf(a, a)
+    a3 = productOf(a2, a)
   var r = c(6) + c(7)*a + c(8)*a2 + c(9)*a3
-  r = c(3) + c(4)*a + c(5)*a2 + r*a3
-  c(1)*a + c(2)*a2 + r*a3
+  r = c(3) + c(4)*a + c(5)*a2 + productOf(r, a3)
+  c(1)*a + c(2)*a2 + productOf(r, a3)
 
 func expm1Taylor9[T; N: static[int]](
   a, da: Matrix[T, N]
 ): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
   ## The same and its tangent along da: twelve products
   let
-    a2 = a*a
-    da2 = da*a + a*da
-    a3 = a2*a
-    da3 = da2*a + a2*da
+    a2 = productOf(a, a)
+    da2 = productOf(da, a) + productOf(a, da)
+    a3 = productOf(a2, a)
+    da3 = productOf(da2, a) + productOf(a2, da)
   var
     r = c(6) + c(7)*a + c(8)*a2 + c(9)*a3
     dr = c(7)*da + c(8)*da2 + c(9)*da3
-  dr = c(4)*da + c(5)*da2 + dr*a3 + r*da3
-  r = c(3) + c(4)*a + c(5)*a2 + r*a3
-  (c(1)*a + c(2)*a2 + r*a3, c(1)*da + c(2)*da2 + dr*a3 + r*da3)
+  dr = c(4)*da + c(5)*da2 + productOf(dr, a3) + productOf(r, da3)
+  r = c(3) + c(4)*a + c(5)*a2 + productOf(r, a3)
+  (c(1)*a + c(2)*a2 + productOf(r, a3),
+   c(1)*da + c(2)*da2 + productOf(dr, a3) + productOf(r, da3))
 
 func expm1Scaled[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
   untyped
@@ -184,7 +186,8 @@ func expm1Scaled[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
     s = squarings(n, Theta, MostSquarings)
     a = halvings(s, n)*x
   var r = (when doublePrecision(T): expm1Taylor16(a) else: expm1Taylor9(a))
-  for k in 0..<largestLane(s): r = remixChoose(k < s, r*(r + 2.0), r)
+  for k in 0..<largestLane(s):
+    r = remixChoose(k < s, productOf(r, r + 2.0), r)
   r
 
 func expm1Scaled[T; N: static[int]](
@@ -205,8 +208,8 @@ func expm1Scaled[T; N: static[int]](
     let
       grow = k < s
       next = r + 2.0
-      dnext = dr*next + r*dr
-    r = remixChoose(grow, r*next, r)
+      dnext = productOf(dr, next) + productOf(r, dr)
+    r = remixChoose(grow, productOf(r, next), r)
     dr = remixChoose(grow, dnext, dr)
   (r, dr)
 
