@@ -170,7 +170,8 @@ proc run() =
   checkValues(l, SpecialUnitaryMatrix[D, 4], "SU(4) D", 100.0)
   checkValues(l, SpecialUnitaryMatrix[D, 5], "SU(5) D", 100.0)
   checkValues(l, SpecialUnitaryMatrix[D, 6], "SU(6) D", 100.0)
-  checkValues(l, SpecialUnitaryMatrix[D, 8], "SU(8) D", 100.0)
+  when 8 <= largestGeneralExp:
+    checkValues(l, SpecialUnitaryMatrix[D, 8], "SU(8) D", 100.0)
   checkValues(l, SpecialUnitaryMatrix[S, 3], "SU(3) S", 100.0)
   checkValues(l, SpecialUnitaryMatrix[S, 4], "SU(4) S", 100.0)
   checkValues(l, SpecialUnitaryMatrix[H, 3], "SU(3) H", 100.0)

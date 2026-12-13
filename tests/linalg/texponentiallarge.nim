@@ -32,36 +32,43 @@ SOFTWARE.
 ## algebra and by the general method, and in a dense loop one site at a time;
 ## all must agree with the reference to a few hundred roundings per unit of
 ## norm. Every algebra of size 8 takes the general method, so its packed loop
-## computes that once. See exponentialchecks.nim.
+## computes that once. A build in which the general method stops below 8 × 8
+## (see largestGeneralExp) has only the cases in half precision. See
+## exponentialchecks.nim.
 
 import qremix
+import qremix/linalg/exponentials
 import exponentialcases
 import exponentialchecks
 
 proc run() =
   let l = newLattice([4, 4, 4, 4])
-  checkValues(l, SpecialUnitaryAlgebraMatrix[D, 8], Su8,
-              "su(8) D", 100.0, Once)
-  checkValues(l, UnitaryAlgebraMatrix[D, 8], U8, "u(8) D", 100.0, Once)
-  checkValues(l, SpecialOrthogonalAlgebraMatrix[D, 8], So8,
-              "so(8) D", 100.0, Once)
-  checkValues(l, SymplecticAlgebraMatrix[D, 8], Sp8, "sp(8) D", 100.0, Once)
-  checkValues(
-    l, SpecialUnitaryAlgebraMatrix[D, 8, Adjoint], Su3adjoint8,
-    "adjoint su(3) D", 100.0, Once
-  )
-  checkValues(l, Matrix[Complex[D], 8], General8, "general 8 D", 100.0, Once)
-  checkValues(l, SpecialUnitaryAlgebraMatrix[S, 8], Su8,
-              "su(8) S", 100.0, Once)
-  checkValues(l, UnitaryAlgebraMatrix[S, 8], U8, "u(8) S", 100.0, Once)
-  checkValues(l, SpecialOrthogonalAlgebraMatrix[S, 8], So8,
-              "so(8) S", 100.0, Once)
-  checkValues(l, SymplecticAlgebraMatrix[S, 8], Sp8, "sp(8) S", 100.0, Once)
-  checkValues(
-    l, SpecialUnitaryAlgebraMatrix[S, 8, Adjoint], Su3adjoint8,
-    "adjoint su(3) S", 100.0, Once
-  )
-  checkValues(l, Matrix[Complex[S], 8], General8, "general 8 S", 100.0, Once)
+  when 8 <= largestGeneralExp:
+    checkValues(l, SpecialUnitaryAlgebraMatrix[D, 8], Su8,
+                "su(8) D", 100.0, Once)
+    checkValues(l, UnitaryAlgebraMatrix[D, 8], U8, "u(8) D", 100.0, Once)
+    checkValues(l, SpecialOrthogonalAlgebraMatrix[D, 8], So8,
+                "so(8) D", 100.0, Once)
+    checkValues(l, SymplecticAlgebraMatrix[D, 8], Sp8, "sp(8) D", 100.0, Once)
+    checkValues(
+      l, SpecialUnitaryAlgebraMatrix[D, 8, Adjoint], Su3adjoint8,
+      "adjoint su(3) D", 100.0, Once
+    )
+    checkValues(l, Matrix[Complex[D], 8], General8, "general 8 D", 100.0, Once)
+    checkValues(l, SpecialUnitaryAlgebraMatrix[S, 8], Su8,
+                "su(8) S", 100.0, Once)
+    checkValues(l, UnitaryAlgebraMatrix[S, 8], U8, "u(8) S", 100.0, Once)
+    checkValues(l, SpecialOrthogonalAlgebraMatrix[S, 8], So8,
+                "so(8) S", 100.0, Once)
+    checkValues(l, SymplecticAlgebraMatrix[S, 8], Sp8, "sp(8) S", 100.0, Once)
+    checkValues(
+      l, SpecialUnitaryAlgebraMatrix[S, 8, Adjoint], Su3adjoint8,
+      "adjoint su(3) S", 100.0, Once
+    )
+    checkValues(l, Matrix[Complex[S], 8], General8, "general 8 S", 100.0, Once)
+  else:
+    print "texponentiallarge: no 8 × 8 cases, as the general method stops ",
+      "at ", largestGeneralExp, " × ", largestGeneralExp, " in this build"
   checkValues(l, SpecialUnitaryAlgebraMatrix[H, 2], Su2, "su(2) H", 100.0)
   checkValues(l, SpecialUnitaryAlgebraMatrix[H, 3], Su3, "su(3) H", 100.0)
   checkValues(l, UnitaryAlgebraMatrix[H, 3], U3, "u(3) H", 100.0)

@@ -73,7 +73,9 @@ SOFTWARE.
 ## of stack that the compiler allows a thread. Growing as k², it would reach
 ## that at about N = 19 and N = 17, which has not been tried. Beyond, J
 ## would have to be factored across the field, by a batched LU over the
-## sites, rather than in each site.
+## sites, rather than in each site. For now, like the general method of
+## exp that they use, they and the second derivative stop at 7 × 7 in a build
+## for AMD GPUs of GFX12 (see largestGeneralExp in exponentials.nim).
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -200,6 +202,7 @@ func secondTangent[T; N: static[int]](
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## e^y - 1 = Σ y^k/k! of y = x/2^s by Horner's rule and r → r (r + 2),
   ## each step differentiated along a, along b, and along both
+  when N > largestGeneralExp: {.error: generalExpLimit.}
   let
     n = sqrt(norm2(x))
     s = squarings(n, Theta, MostSquarings)

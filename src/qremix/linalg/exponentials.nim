@@ -55,6 +55,12 @@ SOFTWARE.
 ## single precision the general method, with its Taylor polynomial of degree
 ## 9, was faster than the closed form.
 ##
+## For now, a build for AMD GPUs of GFX12, or for HIP with no `remixArch`,
+## stops the general method at 7 × 7, with a message at compile time: from
+## 8 × 8 its kernels spill many registers, and LLVM miscompiles kernels that
+## do there (llvm/llvm-project pull request 248078). `largestGeneralExp` says
+## how far the general method goes.
+##
 ## Tangents and cotangents are general matrices, and their directions may be
 ## any matrices, in the algebra or not. The cotangent is the adjoint of the
 ## tangent under Re tr(a† b), which for the exponential is the tangent at x†:
@@ -74,6 +80,8 @@ SOFTWARE.
 import qremix/field/tensors
 import qremix/field/groups
 from qremix/linalg/basics import productOf
+from qremix/backend/target import remixBackend, remixArch
+from std/strutils import contains
 
 {.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
 
@@ -98,6 +106,26 @@ const
     ## 1/k! for k = 0, ..., 16
   Su3Terms = 20
     ## Terms of the series of e^x for su(3) with |x|² < 2
+  LastUseHints = remixBackend == "hip" and (remixArch == "" or
+    remixArch == "native" or remixArch.contains("gfx12"))
+    ## Whether LLVM may mark the last reload of a spilled register as its
+    ## last use, which its scheduler after register allocation can break
+
+const
+  largestGeneralExp* = (when LastUseHints: 7 else: high(int))
+    ## The largest n for which the general method of exp and its derivatives
+    ## compile: 7 for now in a build for AMD GPUs of GFX12, or for HIP with
+    ## no `remixArch`, and no limit elsewhere
+  generalExpLimit* = "exp by the general method stops at 7 × 7 for now in " &
+    "builds for AMD GPUs of GFX12, or for HIP with no -d:remixArch: from " &
+    "8 × 8 its kernels spill many registers, and LLVM miscompiles kernels " &
+    "that do there. LLVM marks the last reload of each spilled value as its " &
+    "last use, so that the cache may drop it, and its scheduler after " &
+    "register allocation can then move that reload ahead of another reload " &
+    "of the same value, which then reads memory that the spill never " &
+    "reached. The fix is llvm/llvm-project pull request 248078. A build " &
+    "for architectures before GFX12, named with -d:remixArch, has no limit."
+    ## Why, for a larger n
 
 template doublePrecision(T: untyped): bool {.untyped.} =
   sizeof(wideType(T)) == sizeof(T)
@@ -183,6 +211,7 @@ func expm1Scaled[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
   ## Appl. 31 (2009) 970; Al-Mohy and Higham, SIAM J. Sci. Comput. 33 (2011)
   ## 488). Taylor polynomials of degree 16 (double) and 9 (single) by
   ## Paterson and Stockmeyer (SIAM J. Comput. 2 (1973) 60).
+  when N > largestGeneralExp: {.error: generalExpLimit.}
   let
     n = sqrt(norm2(x))
     s = squarings(n, Theta, MostSquarings)
@@ -198,6 +227,7 @@ func expm1Scaled[T; N: static[int]](
   ## The same and its tangent along dx, by differentiating every step, which
   ## gives the Fréchet derivative as accurately as the exponential (Al-Mohy
   ## and Higham, SIAM J. Matrix Anal. Appl. 30 (2009) 1639)
+  when N > largestGeneralExp: {.error: generalExpLimit.}
   let
     n = sqrt(norm2(x))
     s = squarings(n, Theta, MostSquarings)

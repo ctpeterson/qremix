@@ -545,12 +545,15 @@ proc run() =
     checkJacobian(l, SpecialUnitaryMatrix[D, 2], "SU(2) D", 1e-5, 100.0, kind)
     checkJacobian(l, SpecialUnitaryMatrix[D, 3], "SU(3) D", 1e-5, 100.0, kind)
     checkJacobian(l, SpecialUnitaryMatrix[D, 5], "SU(5) D", 1e-5, 100.0, kind)
-    checkJacobian(l, SpecialUnitaryMatrix[D, 8], "SU(8) D", 1e-5, 100.0, kind)
+    when 8 <= largestGeneralExp:
+      checkJacobian(l, SpecialUnitaryMatrix[D, 8], "SU(8) D", 1e-5, 100.0,
+                    kind)
     checkJacobianGroupMap(l, SpecialUnitaryMatrix[D, 2], "SU(2) D", 1e-7, kind)
     checkJacobianGroupMap(l, SpecialUnitaryMatrix[D, 3], "SU(3) D", 1e-7, kind)
     checkJacobianGroupMap(l, SpecialUnitaryMatrix[D, 5], "SU(5) D", 1e-7, kind)
-  checkJacobianOnHost(l, SpecialUnitaryMatrix[D, 12], "SU(12) D", 1e-5, 1e8,
-                      100.0)
+  when 12 <= largestGeneralExp:
+    checkJacobianOnHost(l, SpecialUnitaryMatrix[D, 12], "SU(12) D", 1e-5,
+                        1e8, 100.0)
   require(failures() == 0, "texpderivatives: some checks failed")
   print "texpderivatives: every check of the derivatives passed"
 
