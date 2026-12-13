@@ -164,12 +164,26 @@ proc sumGroup[T](s: ptr Summation; group: int) {.untyped.} =
         addWord[T](addr sums[to + c*Together], addr values[(at + c)*Together])
   else:
     let step = if s.packed: RemixLanes else: 1
-    for k in 0..<past - first:
+    var k = 0
+    # Together sites at a time, from a k that is a multiple of Together, whose
+    # sums are next to each other: a word of them for each component. Each
+    # sum gets the same sites in the same order as one at a time, below.
+    when Together > 1:
+      while k + Together <= past - first:
+        let to = (k and (span - 1))*count
+        var at {.noinit.}: array[Together, int]
+        for j in 0..<Together: at[j] = numberAt(s, first + k + j, component)
+        for c in 0..<count:
+          for j in 0..<Together:
+            sums[to + c*Together + j] += values[at[j] + c*step]
+        k += Together
+    while k < past - first:
       let
         n = k and (span - 1)
         to = n div Together*Together*count + n mod Together
         at = numberAt(s, first + k, component)
       for c in 0..<count: sums[to + c*Together] += values[at + c*step]
+      inc k
 
   # As in the kernels, two folds
   for word in Folded div Together..<span div Together:
