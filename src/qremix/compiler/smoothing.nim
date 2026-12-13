@@ -24,10 +24,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## The compiler of smooth procedures. `smooth` stands where `proc` would, and
-## the procedure may promise derivatives by setting two variables of its own:
+## The compiler of smooth procedures, which carry the pragma `smooth`. Such a
+## procedure may promise derivatives by setting two variables of its own:
 ##
-##   smooth action(u: Gauge; beta {.fixed.}: float64): float64 =
+##   proc action(u: Gauge; beta {.fixed.}: float64): float64 {.smooth.} =
 ##     result = ...                        # the point
 ##     tangent = ...                       # from u.tangent: forward mode
 ##     cotangent = proc (sigma: float64) = # into u.cotangent: reverse mode
@@ -48,9 +48,9 @@ SOFTWARE.
 ## `run` hands a call to a functor. The functors, and the helpers that the
 ## generated code calls, are in `qremix/field/smooth.nim`.
 ##
-## `smooth f(...)` parses as the command `smooth` applied to the routine
-## because of `patches/smooth-routines.patch`. Set `REMIX_SMOOTH_DUMP` to a
-## file to have the plugin append what it generates there, as trees.
+## Nimony hands a routine with the pragma to the template `smooth`, whose
+## plugin this is, as the only statement of a list. Set `REMIX_SMOOTH_DUMP` to
+## a file to have the plugin append what it generates there, as trees.
 
 import plugins
 import nimparser
@@ -1144,7 +1144,7 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
 proc smoothed(node: Tree): Tree =
   result = Tree(tag: "stmts", info: node.info)
   if node.tag != "proc" or node.kids.len < 9 or node.kids[0].text.len == 0:
-    fail("smooth goes in front of a procedure with a name", node.info)
+    fail("smooth is a pragma of a procedure with a name", node.info)
     return
   var r = Routine(node: node, ret: node.kids[5], body: node.kids[8],
                   info: node.info)
@@ -1250,7 +1250,11 @@ proc main() =
   var
     args = callArgs(input)
     tree: Tree
-  if which == "smooth": tree = smoothed(load(args))
+  if which == "smooth":
+    var routine = load(args)
+    if routine.tag == "stmts" and routine.kids.len == 1:
+      routine = routine.kids[0]
+    tree = smoothed(routine)
   else:
     let functor = load(args)
     skip args

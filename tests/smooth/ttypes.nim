@@ -59,7 +59,7 @@ proc times(a, b: Scalar): Scalar =
     var z = result.view(WriteDiscard)
     parallel for n in l.sites(Packed): z[n] = x[n]*y[n]
 
-smooth cubed[K](phi: Scalar; kind: typedesc[K]): Scalar {.untyped.} =
+proc cubed[K](phi: Scalar; kind: typedesc[K]): Scalar {.untyped, smooth.} =
   ## factorOf(K) phi³ at every site, with both rules written out
   let l = phi.lattice
   var slope = phi.newLike()
@@ -78,26 +78,26 @@ smooth cubed[K](phi: Scalar; kind: typedesc[K]): Scalar {.untyped.} =
     let g = times(slope, sigma)
     within Accelerator: phi.cotangent += (factorOf(kind)/factorOf(K))*g
 
-smooth paired(x: Scalar; c {.fixed.}: Scalar): float64 =
+proc paired(x: Scalar; c {.fixed.}: Scalar): float64 {.smooth.} =
   ## Σ x c over the sites
   within Accelerator: result = inner(x, c)
   within Accelerator: tangent = inner(x.tangent, c)
   cotangent = proc (sigma: float64) =
     within Accelerator: x.cotangent += sigma*c
 
-smooth bare(phi: Scalar; c {.fixed.}: Scalar): float64 =
+proc bare(phi: Scalar; c {.fixed.}: Scalar): float64 {.smooth.} =
   ## Derived: the type given as a type
   result = paired(cubed(phi, Twice), c)
 
-smooth passed[K](
+proc passed[K](
   phi: Scalar; c {.fixed.}: Scalar; kind: typedesc[K]
-): float64 {.untyped.} =
+): float64 {.untyped, smooth.} =
   ## Derived: the type given as the generic parameter
   result = paired(cubed(phi, K), c)
 
-smooth named[K](
+proc named[K](
   phi: Scalar; c {.fixed.}: Scalar; kind: typedesc[K]
-): float64 {.untyped.} =
+): float64 {.untyped, smooth.} =
   ## Derived: the type given as the typedesc parameter
   result = paired(cubed(phi, kind), c)
 

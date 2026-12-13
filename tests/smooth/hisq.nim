@@ -224,11 +224,11 @@ proc gaugeAction(
         return total
   beta*loops + scale*traces
 
-smooth luscherWeisz*(
+proc luscherWeisz*(
   u: Gauge;
   beta {.fixed.}: float64;
   h: Stencil[Rectangles]
-): float64 =
+): float64 {.smooth.} =
   ## beta times the sum over plaquettes P and 2×1 rectangles R of
   ## 5/3 (1 - Re tr P/3) - 1/12 (1 - Re tr R/3)
   var gradient = newGauge(u.lattice)
@@ -453,7 +453,7 @@ proc fat7Cotangent(u, sigma: Gauge; c: Fat7; h: Stencil[Staples]): Gauge =
       addTo(result, mu, 1.0, lower)
       arm(result, g1, link, u, mu, nu, h)
 
-smooth fat7*(u: Gauge; c: Fat7; h: Stencil[Staples]): Gauge =
+proc fat7*(u: Gauge; c: Fat7; h: Stencil[Staples]): Gauge {.smooth.} =
   ## c.one U + c.three (3-staples) + c.five (5-staples) + c.seven (7-staples)
   ## + c.lepage (Lepage staples), along each direction
   result = fat7Value(u, c, h)
@@ -496,7 +496,7 @@ proc unitarizedCotangent(v, sigma: Gauge): Gauge =
     parallel for n in l.sites(Packed):
       for mu in 0..<4: z[n][mu] = polarCotangent(a[n][mu], b[n][mu])
 
-smooth unitarize*(v: Gauge): Gauge =
+proc unitarize*(v: Gauge): Gauge {.smooth.} =
   ## V (V† V)^(-1/2) on each link
   result = unitarized(v)
   tangent = unitarizedTangent(v, v.tangent)
@@ -504,7 +504,7 @@ smooth unitarize*(v: Gauge): Gauge =
     let g = unitarizedCotangent(v, sigma)
     within Accelerator: v.cotangent += g
 
-smooth hisq*(u: Gauge; h: Stencil[Staples]): Gauge =
+proc hisq*(u: Gauge; h: Stencil[Staples]): Gauge {.smooth.} =
   ## HISQ smearing without the Naik term. Its rules are derived.
   let
     v = fat7(u, First, h)
@@ -626,12 +626,12 @@ proc fermionForce(
           e[n][mu] = scale*(outer(here, next, zero) -
                             outer(source, there, zero))
 
-smooth staggered*(
+proc staggered*(
   u: Gauge;
   phi {.fixed.}: Fermion;
   mass {.fixed.}: float64;
   h: Stencil[Near]
-): float64 =
+): float64 {.smooth.} =
   ## Re⟨phi, (M† M)^-1 phi⟩ for the staggered operator M on the links u
   let
     p = phased(u)
@@ -643,14 +643,14 @@ smooth staggered*(
     let g = phased(fermionForce(p, y, chi, sigma, h))
     within Accelerator: u.cotangent += g
 
-smooth hamiltonian*(
+proc hamiltonian*(
   u: Gauge;
   p {.fixed.}: Gauge;
   phi {.fixed.}: Fermion;
   beta {.fixed.}: float64;
   mass {.fixed.}: float64;
   s: Stencils
-): float64 =
+): float64 {.smooth.} =
   ## Momenta, gauge action, and the pseudofermion on HISQ links. Its rules
   ## are derived.
   let fat = hisq(u, s.staples)

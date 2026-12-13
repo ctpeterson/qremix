@@ -340,10 +340,10 @@ Each asynchronous exchange holds its source for reading until its `Async` scope 
 
 ## Smooth procedures
 
-`smooth` stands where `proc` would. The procedure promises a forward rule by setting `tangent`, and a reverse rule by setting `cotangent`:
+A smooth procedure is a `proc` with the pragma `smooth`. It promises a forward rule by setting `tangent`, and a reverse rule by setting `cotangent`:
 
 ```nim
-smooth action(u: Gauge; beta {.fixed.}: float64): float64 =
+proc action(u: Gauge; beta {.fixed.}: float64): float64 {.smooth.} =
   var gradient = newGauge(u.lattice)
   result = gaugeAction(gradient, u, beta)
   within Accelerator: tangent = innerProduct(gradient, u.tangent).re
@@ -487,7 +487,7 @@ The statement pass in `src/qremix/compiler/remixstatements.nim` selects candidat
 
 For accelerators, `src/qremix/compiler/deviceclosure.nim` walks Nimony's lowered symbol graph from the outlined kernel entry points. The link driver, `src/qremix/compiler/remixlink.nim`, emits one device translation unit with the required private procedures and data, and embeds the compiled image in the program. Each kernel's entry point calls its body, and on HIP the body is inlined into the entry point however large it is: a separate device function of more than 128 KiB of code can lose its return address to the long branches that it needs. Everything else is Nimony too: streams and device memory are in `src/qremix/backend/device.nim` and `src/qremix/backend/memory.nim`, threads in `src/qremix/backend/threads.nim`, and MPI in `src/qremix/comms/mpi.nim`. The compiler plugins use the Nimony plugin interface. A kernel can capture ordinary numerical values and use directly called numerical routines. A GPU receives what a kernel captures at every launch, so the loop's lattice comes as the shape of its slots. A lattice that the body only asks for the coordinates of its sites, with `globalCoords(n, parity)`, `globalLinear`, `coordinate` or `siteParity`, comes as the few numbers that they need. Any other use of a lattice captures the whole of it. Indirect calls, recursion, managed captures and unapproved host FFI are diagnosed during compilation.
 
-The plugin in `src/qremix/compiler/smoothing.nim` compiles each smooth procedure into overloads of its name: the plain procedure, and the tangent and cotangent faces that take `TangentPass()` or `CotangentPass()` first. It derives the rules a procedure does not set from the faces of what it calls. `smooth f(...)` parses as the command `smooth` applied to a routine because of `patches/smooth-routines.patch`, which the toolchain task applies. Set `REMIX_SMOOTH_DUMP` to a file name to have the plugin append what it generates there.
+The plugin in `src/qremix/compiler/smoothing.nim` compiles each smooth procedure into overloads of its name: the plain procedure, and the tangent and cotangent faces that take `TangentPass()` or `CotangentPass()` first. It derives the rules a procedure does not set from the faces of what it calls. Nimony passes a procedure with the pragma to the template `smooth`, which runs the plugin. Set `REMIX_SMOOTH_DUMP` to a file name to have the plugin append what it generates there.
 
 The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The projected-spinor case applies Grid's spin projectors after shifting a full field, then compares those outputs with QrEmiX’s reduced payloads projected before exchange.
 

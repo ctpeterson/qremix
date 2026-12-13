@@ -35,7 +35,7 @@ import std/syncio
 
 type Scalar = Field[Real[D]]
 
-smooth action(phi: Scalar; coupling {.fixed.}: float64): float64 =
+proc action(phi: Scalar; coupling {.fixed.}: float64): float64 {.smooth.} =
   ## The sum over sites of phi²/2 + coupling phi⁴
   let l = phi.lattice
   var force = phi.newLike()
@@ -51,7 +51,7 @@ smooth action(phi: Scalar; coupling {.fixed.}: float64): float64 =
   cotangent = proc (sigma: float64) =
     within Accelerator: phi.cotangent += sigma*force
 
-smooth energy(phi: Scalar; coupling {.fixed.}: float64): float64 =
+proc energy(phi: Scalar; coupling {.fixed.}: float64): float64 {.smooth.} =
   ## S²/(1 + S) for the action S. Its rules are derived.
   let s = action(phi, coupling)
   result = s*s/(1.0 + s)

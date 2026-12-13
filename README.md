@@ -237,10 +237,10 @@ sequester IO[Read]("checkpoint.lime"):
 
 ## `smooth`: procedures that differentiate
 
-A `smooth` procedure is written like a `proc`, and promises its derivatives by setting two variables: `tangent`, how its result changes along the tangents of its arguments, and `cotangent`, a procedure that carries the cotangent of its result back to theirs. A field's `phi.tangent` and `phi.cotangent` are fields like it.
+A `smooth` procedure is a `proc` with the pragma `smooth`, and promises its derivatives by setting two variables: `tangent`, how its result changes along the tangents of its arguments, and `cotangent`, a procedure that carries the cotangent of its result back to theirs. A field's `phi.tangent` and `phi.cotangent` are fields like it.
 
 ```nim
-smooth action(phi: Field[Real[D]]; coupling {.fixed.}: float64): float64 =
+proc action(phi: Field[Real[D]]; coupling {.fixed.}: float64): float64 {.smooth.} =
   let l = phi.lattice
   var force = phi.newLike()
   within Accelerator:

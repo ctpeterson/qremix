@@ -1,6 +1,6 @@
 --- a/src/nifler2/nimgrammar.nim
 +++ b/src/nifler2/nimgrammar.nim
-@@ -917,6 +917,10 @@
+@@ -917,9 +917,18 @@
    # `parseStmtPragma` makes a pragma with a block an `nkPragmaBlock`, which
    # nifler writes as `(pragmax pragmas body)`.
  
@@ -11,10 +11,6 @@
    simpleStmt """(returnStmt | raiseStmt | yieldStmt | discardStmt | breakStmt
               | continueStmt | pragmaStmt | importStmt | exportStmt | fromStmt
               | includeStmt | commentStmt) trailComment?"""
-@@ -926,6 +930,11 @@
-   # Not in GRAMMAR.TXT: a word in front of a routine header, as in
-   # `smooth f(x: T): T = body`, is the command `smooth` applied to the
-   # routine. `routineWord` reads the header ahead in the source.
 +  simpleStmt "&wordAssignment cmd[ symbol wordAssigned ] trailComment?"
 +  # Not in GRAMMAR.TXT: a word in front of an assignment, as in
 +  # `fork trial = u`, is the command `fork` applied to the assignment, as
@@ -25,9 +21,9 @@
    # any other token makes the statement empty: `of x` or `.foo` is not a
 --- a/src/nifler2/parserrt.nim
 +++ b/src/nifler2/parserrt.nim
-@@ -817,6 +817,23 @@
-       inc i
-     else: inc i
+@@ -720,6 +720,23 @@
+   for k in kids: text.add p.pool.strings[strId(k)]
+   emitIdent p, text, m.info
  
 +proc wordAssignment*(p: Parser): bool =
 +  ## A word in front of an assignment, as in

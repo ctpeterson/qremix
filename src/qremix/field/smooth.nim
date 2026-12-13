@@ -26,10 +26,10 @@ SOFTWARE.
 
 ## Smooth procedures and the functors that differentiate them.
 ##
-## A smooth procedure is written as a procedure with `smooth` in place of
-## `proc`. It may promise a tangent, a cotangent, or both, by setting them:
+## A smooth procedure is a procedure with the pragma `smooth`. It may promise
+## a tangent, a cotangent, or both, by setting them:
 ##
-##   smooth action(u: Gauge; beta {.fixed.}: float64): float64 =
+##   proc action(u: Gauge; beta {.fixed.}: float64): float64 {.smooth.} =
 ##     result = ...
 ##     tangent = ...                       # from u.tangent
 ##     cotangent = proc (sigma: float64) = # into u.cotangent
@@ -102,7 +102,7 @@ type
     backward: unchecked proc (seed: pointer) {.closure.}
 
 template smooth*(routine: untyped) {.plugin: "../compiler/smoothing".}
-  ## Write `smooth f(...)` in place of `proc f(...)`
+  ## Makes a procedure smooth, as in `proc f(...): T {.smooth.} =`
 
 template remixRunTangent(
   functor: untyped,
