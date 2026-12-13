@@ -46,14 +46,14 @@ func drawInto[P: static[int]; R](
   x: var Real[P];
   r: var R;
   normal: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   drawInto(x.value, r, normal)
 
 func drawInto[P: static[int]; R](
   x: var Complex[P];
   r: var R;
   normal: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   drawInto(x.re, r, normal)
   drawInto(x.im, r, normal)
 
@@ -61,7 +61,7 @@ func drawInto[T, R; N: static[int]](
   x: var Vector[T, N];
   r: var R;
   normal: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N: drawInto(x.data[i], r, normal)
 
 func drawInto[T, R; N: static[int]](
@@ -76,7 +76,7 @@ func drawInto[T, R; N: static[int]](
   x: var array[N, T];
   r: var R;
   normal: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N: drawInto(x[i], r, normal)
 
 func uniform*[T, R](x: var T; r: var R) {.untyped, acceleratorInline.} =
