@@ -267,6 +267,11 @@ proc releaseMemory*(p: Address) =
 
 proc mainStream*(): Stream = opened().main
 
+func driverHandle*(s: Stream): Address =
+  ## The driver's handle of the stream, for a library that takes one, such as
+  ## the BLAS of the GPU's vendor
+  s.handle
+
 proc sideStream*(): Stream =
   ## A stream for work that overlaps the main one. It starts after what is in
   ## the main stream now.

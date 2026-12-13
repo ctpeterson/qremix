@@ -49,6 +49,7 @@ type
     ## What QrEmiX knows about this process. Its one instance is `remix`.
     ready: bool
     facts: Facts
+    finalizers: seq[proc ()] ## What finalize runs, the last first
 
 # Nimony lets procedures use a global only if it cannot be assigned.
 let remix* = Remix()
@@ -89,10 +90,20 @@ proc wait*(r: Remix) =
   ## a program needs this only to measure the time that kernels take.
   when onGpu: finish(mainStream())
 
+proc atFinalize*(r: Remix; action: proc ()) =
+  ## Run the action in finalize, once the device has done its work and before
+  ## communication ends, as a library releases what it holds on the device.
+  ## Actions run in the reverse order of these calls, and once.
+  r.finalizers.add action
+
 proc finalize*(r: Remix) =
-  ## End communication. MPI ends with it unless the application started MPI.
-  ## What remix knows about the process can still be read.
+  ## Run the actions of atFinalize and end communication. MPI ends with it
+  ## unless the application started MPI. What remix knows about the process
+  ## can still be read.
   wait(r)
+  while r.finalizers.len > 0:
+    let action = r.finalizers.pop()
+    action()
   finishJob()
 
 proc known(r: Remix): Facts =

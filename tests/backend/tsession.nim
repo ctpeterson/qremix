@@ -25,11 +25,21 @@ SOFTWARE.
 ]#
 
 ## Start QrEmiX through the remix object, and compare what the object says with
-## the communicator, the build and the environment.
+## the communicator, the build and the environment. Actions given to
+## atFinalize run in finalize, the last first.
 
 import qremix
 
 import std/envvars
+
+type Order = ref object
+  ran: seq[int] ## The actions of atFinalize that ran, in order
+
+let order = Order(ran: @[])
+
+proc first() = order.ran.add 1
+
+proc second() = order.ran.add 2
 
 proc check() =
   # Local variables can have the names of facts.
@@ -74,5 +84,12 @@ check()
 
 let ranks = remix.worldSize
 
+remix.atFinalize(first)
+remix.atFinalize(second)
+require(order.ran.len == 0, "actions before finalize")
 remix.finalize()
 require(remix.worldSize == ranks, "facts after the end")
+require(
+  order.ran.len == 2 and order.ran[0] == 2 and order.ran[1] == 1,
+  "finalize runs its actions, the last first"
+)

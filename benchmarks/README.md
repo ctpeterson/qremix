@@ -44,6 +44,15 @@ Some comparisons need care:
 - QEX's CPU solvers apply the operator once more than the others.
 - QrEmiX's Gaussian numbers do not depend on the number of ranks or on the backend. That costs more than what Grid does.
 
+## QrEmiX alone
+
+[qremix/vendor.nim](qremix/vendor.nim) times the batched linear algebra of the GPU's vendor (rocBLAS and rocSOLVER, or cuBLAS and cuSOLVER) against QrEmiX's own site code, for complex matrices of size 3 to 64. Only QrEmiX has it, so run.py leaves it out. It takes the usual arguments and then the sizes, and prints the arithmetic of each call and how far the two results differ:
+
+```sh
+./remix build benchmarks/qremix/vendor.nim -b hip -a ARCHITECTURE -d remixUnchecked -X=--boundchecks:off -o build/vendor
+build/vendor 16.16.16.16 1.1.1.1 . 3 8 16 32 64
+```
+
 ## Clusters
 
 [cluster-cpu.sh](machines/cluster-cpu.sh) and [cluster-gpu.sh](machines/cluster-gpu.sh) are Slurm jobs for CPU and GPU nodes, which use [cluster-cpu.ini](machines/cluster-cpu.ini) and [cluster-gpu.ini](machines/cluster-gpu.ini). Copy all of them to `machines/local`, and check the launcher and the sizes of nodes against your cluster's documentation before the first job. The commands for NVIDIA GPUs have not been run yet.

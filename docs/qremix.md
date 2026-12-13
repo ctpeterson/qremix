@@ -379,7 +379,7 @@ Another type can be differentiated once it has `differentiable`, `zeroOf`, `dupl
 
 ## MPI and devices
 
-Begin every program with `remix.init()`, on the process's main thread, and end it with `remix.finalize()`. An application that initializes MPI itself must request at least `MPI_THREAD_FUNNELED`. The QrEmiX job communicator is duplicated from the world communicator. `MPI_Comm_split_type` discovers ranks on each physical node. The node rank selects a local device by default. `REMIX_DEVICE` overrides its index.
+Begin every program with `remix.init()`, on the process's main thread, and end it with `remix.finalize()`. An application that initializes MPI itself must request at least `MPI_THREAD_FUNNELED`. The QrEmiX job communicator is duplicated from the world communicator. `MPI_Comm_split_type` discovers ranks on each physical node. The node rank selects a local device by default. `REMIX_DEVICE` overrides its index. A library that holds something on the device, such as a handle of the vendor's BLAS, gives `remix.atFinalize` a procedure that releases it: `remix.finalize()` runs these once the device has done its work and before MPI ends, the last given first.
 
 Importing QrEmiX exports the `remix` object, which also describes what the process runs on. After `remix.init()` it holds:
 

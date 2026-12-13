@@ -251,22 +251,26 @@ proc compilerFlags(p: Program): seq[string] =
                 "-x", "cu"]
     if p.arch.len > 0: result.add "-arch=" & p.arch
 
-proc driverFlags(p: Program): seq[string] =
-  ## Link the driver of the GPU.
+proc libraryPaths(p: Program): seq[string] =
+  ## Find the GPU's libraries: its driver, and those that modules link with
+  ## {.passL.}, such as the BLAS of the GPU's vendor.
   let
-    (root, folder, libraries) =
+    (root, folder) =
       if p.backend == "hip":
         let found = execCmdEx("hipconfig --rocmpath 2>/dev/null")
         (getEnv("ROCM_PATH",
                 if found.exitCode == 0: found.output.strip else: "/opt/rocm"),
-         "lib", @["-lamdhip64"])
+         "lib")
       else:
-        (getEnv("CUDA_HOME", p.compiler.parentDir.parentDir), "lib64",
-         @["-lcudart", "-lcuda"])
+        (getEnv("CUDA_HOME", p.compiler.parentDir.parentDir), "lib64")
     path = root / folder
 
-  if dirExists(path): @["-L" & path, "-Wl,-rpath," & path] & libraries
-  else: libraries
+  if dirExists(path): @["-L" & path, "-Wl,-rpath," & path] else: @[]
+
+proc driverFlags(p: Program): seq[string] =
+  ## Link the driver of the GPU.
+  p.libraryPaths &
+    (if p.backend == "hip": @["-lamdhip64"] else: @["-lcudart", "-lcuda"])
 
 proc addKernels(p: var Program; kernels: seq[string]; work: string) =
   ## Compile the kernels in device.cpp. Programs change more often than their
@@ -324,6 +328,9 @@ proc main() =
       run quoteShell(nimonyBin / "lengc"), "cpp", "--compileOnly",
         "--nimcache:" & work, device
       p.addKernels(kernels, work)
+  elif p.backend != "cpu":
+    # They still link the libraries that the program's modules ask for.
+    p.flags.add p.libraryPaths
 
   link(p, work / "link.nif")
 
