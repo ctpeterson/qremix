@@ -136,7 +136,7 @@ func errorOf[E; N: static[int]](
             (size*matrixSize(d))),
       abs(widened(y[2]).re - size*size)/(size*size))
 
-# norm2 of a group element: against numpy for U(N), SU(N) and SO(N), and
+# lieNorm2 of a group element: against numpy for U(N), SU(N) and SO(N), and
 # against 2 Σ θ² from eigenphases for every group, which checks the closed
 # forms of U(1), SU(2), Sp(2), SO(2) and SO(3); absolute, since both are
 # of order N π²
@@ -147,7 +147,7 @@ func apply[T; N: static[int]; U, G](
 ): Vector[T, 1] {.untyped, acceleratorInline.} =
   let u = trusted(Matrix[U, N, G], numbersLike(x, laneType(U)))
   result = default(Vector[T, 1])
-  result[0] = element(T, norm2(u))
+  result[0] = element(T, lieNorm2(u))
 
 func eigenphaseNorm[N: static[int]; G](
   u: Matrix[Complex[D], N];
@@ -189,13 +189,14 @@ func errorOf[E; N: static[int]; U, G](
   result = result/float64(N)
 
 # The inner product of two algebra elements against the dot product of
-# their coordinates, and norm2 against the inner product, relative to the
-# sizes
+# their coordinates, lieNorm2 against the inner product, and the Frobenius
+# norm2, which algebra elements keep, at half of lieNorm2 in the
+# fundamental representation, relative to the sizes
 
 func apply[T; N: static[int]; U, G](
   f: typedesc[AlgebraCheck[U, G]];
   x: Matrix[T, N]
-): Vector[T, 3] {.untyped, acceleratorInline.} =
+): Vector[T, 4] {.untyped, acceleratorInline.} =
   let
     a = lieAlgebraProjection(x, Matrix[U, N, G])
     b = lieAlgebraProjection(direction(Matrix[T, N], 0, 2), Matrix[U, N, G])
@@ -207,21 +208,22 @@ func apply[T; N: static[int]; U, G](
   for i in 1..<ca.data.len:
     cross = cross + ca[i]*cb[i]
     own = own + ca[i]*ca[i]
-  result = default(Vector[T, 3])
-  result[0] = element(T, innerProduct(a, b))
+  result = default(Vector[T, 4])
+  result[0] = element(T, lieInnerProduct(a, b))
   result[1] = element(T, cross)
-  result[2] = element(T, norm2(a) - own)
+  result[2] = element(T, lieNorm2(a) - own)
+  result[3] = element(T, 2.0*norm2(a) - own)
 
 func errorOf[E; N: static[int]; U, G](
   f: typedesc[AlgebraCheck[U, G]];
   site: int;
   x: Matrix[E, N];
-  y: Vector[E, 3]
+  y: Vector[E, 4]
 ): float64 {.untyped.} =
   if skipped(E, N, site, 2): return 0.0
   let size = max(largest(N, site), 1e-300)
-  (abs(widened(y[0]).re - widened(y[1]).re) + abs(widened(y[2]).re)/size)/
-    size
+  (abs(widened(y[0]).re - widened(y[1]).re) +
+   (abs(widened(y[2]).re) + abs(widened(y[3]).re))/size)/size
 
 proc checkNorms[E; N: static[int]](l: Lattice[RemixLanes]; name: string) {.
   untyped
@@ -254,7 +256,7 @@ proc checkAlgebra[E; N: static[int]; U; K: static[int]; G](
   name: string
 ) {.untyped.} =
   let x = fillCases(l, Matrix[E, N], GeneralCases)
-  report(name, checkSites(l, x, AlgebraCheck[U, G], Vector[E, 3]),
+  report(name, checkSites(l, x, AlgebraCheck[U, G], Vector[E, 4]),
          16.0*float64(N)*roundoff(E))
 
 proc run() =
@@ -267,7 +269,7 @@ proc run() =
   checkNorms[Complex[D], 8](l, "Complex[D], N = 8")
   checkNorms[Complex[S], 3](l, "Complex[S], N = 3")
   checkNorms[Real[D], 3](l, "Real[D], N = 3")
-  print "norm2 of group elements"
+  print "lieNorm2 of group elements"
   checkGroupNorm(l, Matrix[Complex[D], 1], UnitaryMatrix[D, 1], UnitaryCases,
                  "U(1), D")
   checkGroupNorm(l, Matrix[Complex[D], 3], UnitaryMatrix[D, 3], UnitaryCases,

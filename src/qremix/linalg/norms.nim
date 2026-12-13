@@ -24,35 +24,33 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Norms and inner products of site matrices: the general matrix norms, and
-## through the same entry points `norm2`, `norm` and `innerProduct` the own
-## norm and inner product of each Lie algebra and Lie group.
+## Norms and inner products of site matrices: the matrix norms of every
+## matrix, and under their own names, `lieNorm2`, `lieNorm` and
+## `lieInnerProduct`, the norm and inner product of each Lie algebra and Lie
+## group.
 ##
-## - A General matrix: norm2(a) = Re tr(a† a), the square of the Frobenius
-##   norm (tensors' norm2), and innerProduct(a, b) = tr(a† b), complex for
-##   complex matrices, whose real part is `redot`. Vectors keep `dot`.
-## - An algebra element x = Σ_a x^a t_a: innerProduct(x, y) = Σ_a x^a y^a
-##   and norm2(x) = Σ_a (x^a)², in the normalization of the generators t_a
-##   (see generators.nim): 2 Re tr(x† y) in the fundamental representation,
-##   as Grid and QEX normalize theirs, and through the coordinates in every
-##   other representation.
-## - A group element u: norm2(u) = d(1, u)², the square of the invariant
+## - Every matrix, of a set or not: norm2(a) = Re tr(a† a), the square of
+##   the Frobenius norm (tensors' norm2), and innerProduct(a, b) = tr(a† b),
+##   complex for complex matrices, whose real part is `redot`. Vectors keep
+##   `dot`. These are what the reductions of fields sum, so a field's norm2
+##   is the sum of its sites' norm2.
+## - An algebra element x = Σ_a x^a t_a: lieInnerProduct(x, y) =
+##   Σ_a x^a y^a and lieNorm2(x) = Σ_a (x^a)², in the normalization of the
+##   generators t_a (see generators.nim): 2 Re tr(x† y) in the fundamental
+##   representation, as Grid and QEX normalize theirs, and through the
+##   coordinates in every other representation.
+## - A group element u: lieNorm2(u) = d(1, u)², the square of the invariant
 ##   (geodesic) distance from the identity in the metric of the algebra's
 ##   inner product, |log u|² for the shortest logarithm in the algebra:
 ##   2 Σ_i θ_i² over the eigenphases θ_i of u in (-π, π], with those of
 ##   SU(n) moved by 2π so that they add to zero, as the shortest logarithm
 ##   in su(n) has them. An orthogonal matrix of determinant -1, which no path
 ##   joins to the identity, has norm +∞. Defined in the fundamental
-##   representation. innerProduct of two group elements is that of General
-##   matrices.
+##   representation. Groups have no lieInnerProduct.
 ##
 ## The other norms treat every matrix as General: maxNorm, the largest
 ## |a_ij|; oneNorm and infinityNorm, the largest column and row sums of
 ## |a_ij|; and operatorNorm, the largest singular value.
-##
-## These overloads of norm2 make the norm of a tagged matrix depend on
-## whether this module is imported: without it, tensors' Frobenius norm2
-## applies to every matrix, as it does in the field reductions.
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -69,7 +67,7 @@ import qremix/linalg/algebraprojections
 
 # Inner products
 
-template innerProduct*[T; N: static[int]; G](
+template lieInnerProduct*[T; N: static[int]; G](
   x: Matrix[T, N, Algebra[G]];
   y: Matrix[T, N, Algebra[G]]
 ): untyped {.untyped.} =
@@ -87,7 +85,7 @@ func innerProduct*[T; N: static[int]; G, H](
   b: Matrix[T, N, H]
 ): T {.untyped, acceleratorInline.} =
   ## tr(a† b), complex for complex matrices: the Hermitian inner product of
-  ## General matrices, also for matrices of groups
+  ## matrices, of a set or not
   dot(general(a), general(b))
 
 func innerProduct*[T; N: static[int]](
@@ -98,18 +96,18 @@ func innerProduct*[T; N: static[int]](
 
 # Norms of algebras and groups
 
-template norm2*[T; N: static[int]; G](
+template lieNorm2*[T; N: static[int]; G](
   x: Matrix[T, N, Algebra[G]]
 ): untyped {.untyped.} =
   ## ⟨x, x⟩ = Σ_a (x^a)², the squared norm of the algebra element x: 2 Re
   ## tr(x† x) in the fundamental representation
-  innerProduct(x, x)
+  lieInnerProduct(x, x)
 
 func groupDistance2Into*[T; N: static[int]; G: LieGroup; R](
   u: Matrix[T, N, G];
   r: var R
 ) {.untyped, acceleratorInline.} =
-  ## r = norm2(u), in double precision
+  ## r = lieNorm2(u), in double precision
   const group = groupKind(G)
 
   when representationKind(G) != FundamentalRepresentation:
@@ -179,7 +177,7 @@ func groupDistance2Into*[T; N: static[int]; G: LieGroup; R](
                       inv(realConstant(typeof(d), 0.0)), d)
   r = convertPrecision(R, d)
 
-template norm2*[T; N: static[int]; G: LieGroup](
+template lieNorm2*[T; N: static[int]; G: LieGroup](
   u: Matrix[T, N, G]
 ): untyped {.untyped.} =
   ## d(1, u)², the squared invariant distance of the group element u from
@@ -197,6 +195,11 @@ template norm2*[T; N: static[int]; G: LieGroup](
 template norm*(x: untyped): untyped {.untyped.} =
   ## sqrt(norm2(x)), for every type that has norm2
   sqrt(norm2(x))
+
+template lieNorm*(x: untyped): untyped {.untyped.} =
+  ## sqrt(lieNorm2(x)): the norm of an algebra element, or the invariant
+  ## distance of a group element from the identity
+  sqrt(lieNorm2(x))
 
 # The norms of General matrices
 
@@ -269,15 +272,17 @@ template innerProductFlops*[T; N: static[int]; G](
   m: typedesc[Matrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of innerProduct of two sites of type m,
-  ## and of norm2 of an algebra element, in the fundamental representation
+  ## and of lieInnerProduct and lieNorm2 of algebra elements, in the
+  ## fundamental representation
   N*N*multiplyAddFlops(isComplexType(T)) + 1
 
-template groupNorm2Flops*[T; N: static[int]; G: LieGroup](
+template lieNorm2Flops*[T; N: static[int]; G](
   m: typedesc[Matrix[T, N, G]]
 ): int {.untyped.} =
-  ## Real floating-point operations of norm2 of a group element of type m,
-  ## by its eigenphases (the closed forms take far fewer)
-  shiftedQrFlops(N, isComplexType(T)) + 4*N + 4
+  ## Real floating-point operations of lieNorm2 of a site of type m: for a
+  ## group element, by its eigenphases (the closed forms take far fewer)
+  when G is LieGroup: shiftedQrFlops(N, isComplexType(T)) + 4*N + 4
+  else: innerProductFlops(m)
 
 template operatorNormFlops*[T; N: static[int]; G](
   m: typedesc[Matrix[T, N, G]]
