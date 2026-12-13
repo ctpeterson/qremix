@@ -488,6 +488,44 @@ For a reproducible stream inside a kernel, pass the global site number to `siteS
 
 QrEmiX chooses streams by global coordinate across MPI decompositions. For MT19937 and RANLUX48 it seeds the standard engine with a C++ seed sequence containing the low and high 32-bit words of the seed followed by the low and high words of the site number. This differs from Grid’s hierarchical seeding for those two engines. SITMO derives the key from the two seed words and puts the site number in Grid’s high counter word. Use `seedScalar` on these three engines to reproduce the independent C++ scalar-seed sequences. [Integer reference cases](../tests/rng/tgridengines.nim) · [Statistical tests](../tests/README.md#random-number-generators)
 
+### Site linear algebra
+
+`import qremix/linalg` provides dense linear algebra on the matrices of one site, in kernels on every backend, and many of the same algorithms on whole fields of them. Each algorithm has one name for every group, Lie algebra and general matrix, and the type of the matrix chooses the method: closed forms for the small groups where they are faster, and general methods for any size. A matrix whose type names no set is a general matrix.
+
+```nim
+import qremix, qremix/linalg
+
+var
+  rng = lattice.newRNGField(Philox4x64, seed)
+  u = lattice.newField(Vector[SpecialUnitaryMatrix[D, 3], 4])
+  p = lattice.newField(Vector[SpecialUnitaryAlgebraMatrix[D, 3], 4])
+haar(rng, u)                        # a random gauge field
+gaussianAlgebra(rng, p)             # momenta of hybrid Monte Carlo
+let
+  v = exp(p)                        # SU(3) on every link
+  x = log(v)                        # su(3) on every link
+  d = determinant(u)                # Vector[Complex[D], 4] on every site
+```
+
+A procedure of the last column applies the site procedure of the same name at every site, on fields of matrices and on fields of vectors of them, as gauge fields hold them. Most of those that map matrices smoothly have their tangent and cotangent beside them, at a site and on fields, as `expTangent` and `expCotangent`, and on fields many are [smooth procedures](#smooth-procedures), `exp`, `log`, `inverse`, `polar`, the projections and the Hermitian square roots, logarithm and exponential among them. `expFlops` and the like count the floating-point operations of a site procedure. `eachSite` and `eachLink` of [sitewise](../src/qremix/linalg/sitewise.nim) make a field procedure of any other site procedure.
+
+| Category | At a site | Also on fields |
+| --- | --- | --- |
+| Exponentials and logarithms ([exponentials](../src/qremix/linalg/exponentials.nim), [expderivatives](../src/qremix/linalg/expderivatives.nim), [logarithms](../src/qremix/linalg/logarithms.nim), [cayley](../src/qremix/linalg/cayley.nim), [powers](../src/qremix/linalg/powers.nim)) | `exp`, `log`, `dexp`, `dexpInverse`, `expSecondTangent`, `expProjectionLogJacobian`, `cayley`, `cayleyInverse`, `dcay`, `dcayInverse`, `power`, `geodesic` | `exp`, `log`, `dexp`, `dexpInverse`, `cayley`, `cayleyInverse`, `dcay`, `dcayInverse`, `power`, `geodesic` |
+| Lie algebras and representations ([algebraprojections](../src/qremix/linalg/algebraprojections.nim), [generators](../src/qremix/linalg/generators.nim), [adjoint](../src/qremix/linalg/adjoint.nim), [representations](../src/qremix/linalg/representations.nim), [random](../src/qremix/linalg/random.nim)) | `lieAlgebraProjection`, `coordinates`, `fromCoordinates`, `generators`, `structureConstants`, `adjointAction`, `representation`, `gaussianAlgebra` | `lieAlgebraProjection`, `coordinates`, `fromCoordinates`, `adjointAction`, `representation`, `gaussianAlgebra` |
+| Groups ([groupprojections](../src/qremix/linalg/groupprojections.nim), [random](../src/qremix/linalg/random.nim), [deviation](../src/qremix/linalg/deviation.nim), [subgroups](../src/qremix/linalg/subgroups.nim), [compressed](../src/qremix/linalg/compressed.nim)) | `lieGroupProjection`, `haar`, `haarFromGaussian`, `deviation`, `subgroupCount`, `extractSubgroup`, `embedSubgroup`, `applySubgroup`, `overrelaxation`, `compressed`, `reconstructed` | `lieGroupProjection`, `haar` |
+| Inverses and factorizations ([inverses](../src/qremix/linalg/inverses.nim), [factorizations](../src/qremix/linalg/factorizations.nim), [pseudoinverses](../src/qremix/linalg/pseudoinverses.nim)) | `inverse`, `determinant`, `adjugate`, `solve`, `characteristicPolynomial`, `logDeterminant`, `luDecomposition`, `cholesky`, `qrDecomposition`, `gramSchmidt`, `pseudoInverse`, `leastSquares`, `conditionNumber` | `inverse`, `determinant`, `logDeterminant` |
+| Spectra and functions of Hermitian matrices ([eigensystems](../src/qremix/linalg/eigensystems.nim), [polar](../src/qremix/linalg/polar.nim), [hermitian](../src/qremix/linalg/hermitian.nim)) | `eigenvalues`, `generalEigenvalues`, `eigensystem`, `eigenphases`, `singularValues`, `singularValueDecomposition`, `sylvester`, `polar`, `polarDecomposition`, `hermitianSqrt`, `hermitianInverseSqrt`, `hermitianLog`, `hermitianExp`, `hermitianPower`, `hermitianFunction` | `eigenvalues`, `eigenphases`, `singularValues`, `polar`, `hermitianSqrt`, `hermitianInverseSqrt`, `hermitianLog`, `hermitianExp`, `hermitianPower` |
+| Products and norms ([basics](../src/qremix/linalg/basics.nim), [norms](../src/qremix/linalg/norms.nim)) | `commutator`, `anticommutator`, `gram`, `hermitianPart`, `lieNorm2`, `lieNorm`, `lieInnerProduct`, `norm`, `oneNorm`, `infinityNorm`, `maxNorm`, `operatorNorm` | |
+
+[Field procedures](../src/qremix/linalg/fields.nim) · [Tests](../tests/linalg) · [Upstream credits](../ATTRIBUTION.md)
+
+Each module's documentation gives its methods, the papers they come from, and where closed forms take over. A group or algebra has its own norm, under its own name: `lieNorm2(x)` of an element of an algebra is the sum of the squares of its coordinates, 2 Re tr(x†x) in the fundamental representation, and `lieNorm2(u)` of an element of a group in its fundamental representation is its squared geodesic distance from the identity, +∞ for an orthogonal matrix of determinant −1. `lieNorm` and `lieInnerProduct` go with it. `norm2` and `innerProduct` stay the Frobenius norm and tr(a†b) of every matrix, at a site as in the reductions of fields.
+
+For now, a HIP build for GFX12, or without `-d:remixArch`, stops the general method of `exp` and of its tangent and second derivative at 7 × 7, with a message at compile time, since LLVM miscompiles their kernels of larger matrices there (llvm/llvm-project pull request 248078). That stops `dexp`, `power` and `geodesic` of the larger groups as well. On any GPU, a kernel that needs more scratch memory per thread than LLVM allows, 131,056 bytes on CDNA 3, fails to build with LLVM's message.
+
+`import qremix/linalg/vendor` adds the batched routines of the GPU vendor's BLAS and LAPACK (rocBLAS and rocSOLVER, cuBLAS and cuSOLVER) on whole fields of matrices: products, inverses, solves, determinants, Hermitian eigensystems, singular values and singular value decompositions. It links those libraries, so a program imports it by name, and its procedures do not compile for the CPU. Every rank calls them together, and those that can fail at a site return the number of sites, on all ranks, where they did. The CUDA build has not yet run. [Vendor routines](../src/qremix/linalg/vendor/batched.nim)
+
 ## Compiler and runtime boundaries
 
 Field arithmetic lives in `src/qremix/field/expressions.nim`. Assignment and view preparation live in `src/qremix/field/fieldexpressions.nim`, which the execution module includes so generated kernel code can use the same view operations. The package entry point is `src/qremix.nim`. Applications can use `import qremix` or import individual modules such as `qremix/field/expressions`, `qremix/backend/execution`, and `qremix/comms/communicator`.

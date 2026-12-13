@@ -43,8 +43,11 @@ func trusted*[T, U; N: static[int]; G, H](
   ## `lieAlgebraProjection` put a matrix in a set.
   Matrix[T, N, G](data: m.data)
 
-func unit[T: SomeFloat](t: typedesc[T]): T = T(1)
-func unit[P: static[int]](t: typedesc[Real[P]]): Real[P] = Real[P](1.0)
+func unit[T: SomeFloat](t: typedesc[T]): T {.acceleratorInline.} = T(1)
+func unit[P: static[int]](
+  t: typedesc[Real[P]]
+): Real[P] {.acceleratorInline.} =
+  Real[P](1.0)
 func unit[P: static[int]](
   t: typedesc[Complex[P]]
 ): Complex[P] {.acceleratorInline.} =
@@ -52,10 +55,12 @@ func unit[P: static[int]](
 
 func unit[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   broadcast(Complex[P](1.0, 0.0), L)
 
-func unit[T; L: static[int]](t: typedesc[Word[T, L]]): Word[T, L] {.untyped.} =
+func unit[T; L: static[int]](
+  t: typedesc[Word[T, L]]
+): Word[T, L] {.untyped, acceleratorInline.} =
   broadcast(unit(T), L)
 
 func identity*[T; N: static[int]; G](
@@ -75,41 +80,41 @@ func `*`*[P, L, N: static[int]; G: LieGroup](
   a: Matrix[PackedComplex[P, L], N, G];
   b: Matrix[PackedComplex[P, L], N, G]
 ): Matrix[PackedComplex[P, L], N, G] {.
-  untyped, semantics: "remix.packedMatrixProduct"
+  untyped, semantics: "remix.packedMatrixProduct", acceleratorInline
 .} =
   Matrix[PackedComplex[P, L], N, G](data: (general(a)*general(b)).data)
 
 func `+`*[T; N: static[int]; G](
   a: Matrix[T, N, Algebra[G]];
   b: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   Matrix[T, N, Algebra[G]](data: (general(a) + general(b)).data)
 
 func `-`*[T; N: static[int]; G](
   a: Matrix[T, N, Algebra[G]];
   b: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   Matrix[T, N, Algebra[G]](data: (general(a) - general(b)).data)
 
 func `-`*[T; N: static[int]; G](
   a: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   Matrix[T, N, Algebra[G]](data: (-general(a)).data)
 
 func `*`*[T; A: SomeNumber|Real|Word; N: static[int]; G](
   a: Matrix[T, N, Algebra[G]];
   b: A
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   Matrix[T, N, Algebra[G]](data: (general(a)*b).data)
 
 func `*`*[T; A: SomeNumber|Real|Word; N: static[int]; G](
   b: A;
   a: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   Matrix[T, N, Algebra[G]](data: (b*general(a)).data)
 
 func `/`*[T; A: SomeNumber|Real|Word; N: static[int]; G](
   a: Matrix[T, N, Algebra[G]];
   b: A
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   Matrix[T, N, Algebra[G]](data: (general(a)/b).data)

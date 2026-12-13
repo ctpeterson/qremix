@@ -33,12 +33,13 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | Compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim` |
 | Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/job.nim`, `comms/packets.nim`, `backend/device.nim` |
 | Gauge groups and their representations as parameters of a type, and the compact symplectic group with its Ω | `qcd/utils/GaugeGroup.h`, `qcd/utils/GaugeGroupTwoIndex.h`, `qcd/utils/Sp2n.impl.h` | `field/groups/sets.nim` |
-| The generators of SU(n) and Sp(2n), their order and normalization, and projection onto a Lie algebra | `qcd/utils/SUn.impl.h`, `qcd/utils/Sp2n.impl.h`, `qcd/utils/GaugeGroup.h` | `linalg/algebrabases.nim`, `linalg/generators.nim`, `linalg/algebraprojections.nim` |
+| The generators of SU(n) and Sp(2n), their order and normalization, and projection onto a Lie algebra | `qcd/utils/SUn.impl.h`, `qcd/utils/Sp2n.impl.h`, `qcd/utils/GaugeGroup.h`, `tensors/Tensor_Ta.h` | `linalg/algebrabases.nim`, `linalg/generators.nim`, `linalg/algebraprojections.nim` |
 | The adjoint and two-index representations and their bases | `qcd/utils/SUnAdjoint.h`, `qcd/utils/GaugeGroupTwoIndex.h` | `linalg/representations.nim`, `linalg/representationmaps.nim`, `linalg/representationkernels.nim` |
 | The indexing of SU(2) subgroups, and extracting and inserting them | `qcd/utils/SUn.impl.h` | `linalg/subgroups.nim` |
 | Gaussian Lie algebra elements, the momenta of hybrid Monte Carlo, and their normalization | `qcd/utils/GaugeGroup.h` | `linalg/random.nim` |
-| Hermitian eigenvalues in closed form, Jacobi eigensystems and singular values, Hermitian square roots, and the polar decomposition with its derivatives and the HISQ force filter, from Grid-HISQ's fork of Grid | `qcd/utils/MatrixMath.h` in Grid-HISQ | `linalg/eigensystems.nim`, `linalg/hermitian.nim`, `linalg/polar.nim` |
+| Hermitian eigenvalues in closed form, Jacobi eigensystems and singular values, Hermitian square roots, and the polar decomposition with its derivatives and the HISQ force filter, from Grid-HISQ's fork of Grid | `qcd/utils/MatrixMath.h` and `qcd/utils/UnitaryProjection.h` in Grid-HISQ | `linalg/eigensystems.nim`, `linalg/hermitian.nim`, `linalg/polar.nim`, `linalg/scalars.nim` |
 | Projection onto a gauge group, SU(n) by removing the phase of the determinant, and the group tags that select it | `qcd/utils/GaugeGroup.h`, `qcd/utils/SUn.impl.h`, `qcd/utils/Sp2n.impl.h` | `linalg/groupprojections.nim` |
+| One handle of the vendor's BLAS and its batched GEMM on lattice data | `algorithms/blas/BatchedBlas.h` | `linalg/vendor/batched.nim` |
 
 Library paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one. Test paths start at each repository’s root.
 

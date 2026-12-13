@@ -77,10 +77,10 @@ SOFTWARE.
 ## The routines are described in AMD's rocBLAS and rocSOLVER documentation
 ## and NVIDIA's cuBLAS and cuSOLVER Library documentation.
 ##
-## Grid's GridBLAS (Grid/algorithms/blas/BatchedBlas.h) also keeps one handle
-## of the vendor's BLAS and calls its batched GEMM on lattice data; the
-## batches here are gathered from whole fields instead, and LAPACK's
-## routines are added.
+## The design of one handle of the vendor's BLAS, whose batched GEMM works
+## on lattice data, follows GridBLAS of Grid (https://github.com/paboyle/Grid,
+## Grid/algorithms/blas/BatchedBlas.h); see ATTRIBUTION.md. The batches here
+## are gathered from whole fields instead, and LAPACK's routines are added.
 
 import qremix/backend/execution
 import qremix/backend/target
