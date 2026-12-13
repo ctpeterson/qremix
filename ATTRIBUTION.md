@@ -32,6 +32,7 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | Compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim` |
 | Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/job.nim`, `comms/packets.nim`, `backend/device.nim` |
 | Gauge groups and their representations as parameters of a type, and the compact symplectic group with its Ω | `qcd/utils/GaugeGroup.h`, `qcd/utils/GaugeGroupTwoIndex.h`, `qcd/utils/Sp2n.impl.h` | `field/groups/sets.nim` |
+| Hermitian eigenvalues in closed form, Jacobi eigensystems and singular values, Hermitian square roots, and the polar decomposition with its derivatives and the HISQ force filter, from Grid-HISQ's fork of Grid | `qcd/utils/MatrixMath.h` in Grid-HISQ | `linalg/eigensystems.nim`, `linalg/hermitian.nim`, `linalg/polar.nim` |
 
 Library paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one. Test paths start at each repository’s root.
 
@@ -57,6 +58,7 @@ update its entry here along with the file header.
 | `src/qremix/field/tensors` | `elementary.nim` |
 | `src/qremix/io` | `crc32.nim` |
 | `src/qremix/io/formats` | `arrays.nim`, `modfile.nim` |
+| `src/qremix/linalg` | `inverses.nim` |
 | `src/qremix/layout` | `transfers.nim` |
 | `src/qremix/rng` | `distribution.nim`, `randomfields.nim`, `sitestreams.nim`, `sitevalues.nim` |
 | `src/qremix/rng/generators` | `adapters.nim`, `counterstream.nim`, `milc.nim`, `mrg32k3a.nim`, `philox4x64.nim`, `threefry4x64.nim` |
