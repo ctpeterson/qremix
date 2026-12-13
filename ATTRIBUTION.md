@@ -48,6 +48,8 @@ The QrEmiX library does not include Grid or link to it. The comparison programs 
 
 [QEX](https://github.com/jcosborn/qex) (Quantum EXpressions) is a Nim library by James C. Osborn and other contributors. Files that contain code from QEX carry its copyright notice. Both libraries use the MIT License, reproduced in [LICENSE](LICENSE).
 
+The derivatives of the exponential in `src/qremix/linalg/expderivatives.nim` are adapted from Xiao-Yong Jin's routines in QEX's `src/maths/groupOps.nim` (`diffExp`, `diffDiffExp`, `expProjMulLogJac`).
+
 The following files carry the QEX notice. When moving or porting QEX code,
 update its entry here along with the file header.
 
@@ -62,7 +64,7 @@ update its entry here along with the file header.
 | `src/qremix/field/tensors` | `elementary.nim` |
 | `src/qremix/io` | `crc32.nim` |
 | `src/qremix/io/formats` | `arrays.nim`, `modfile.nim` |
-| `src/qremix/linalg` | `inverses.nim` |
+| `src/qremix/linalg` | `expderivatives.nim`, `exponentials.nim`, `inverses.nim` |
 | `src/qremix/layout` | `transfers.nim` |
 | `src/qremix/rng` | `distribution.nim`, `randomfields.nim`, `sitestreams.nim`, `sitevalues.nim` |
 | `src/qremix/rng/generators` | `adapters.nim`, `counterstream.nim`, `milc.nim`, `mrg32k3a.nim`, `philox4x64.nim`, `threefry4x64.nim` |
