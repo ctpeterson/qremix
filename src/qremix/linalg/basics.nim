@@ -154,7 +154,7 @@ func isFinite*[P: static[int]](
 func isFinite*[P: static[int]](
   x: Complex[P]
 ): bool {.untyped, acceleratorInline.} =
-  isFinite(realPart(x)) and isFinite(imagPart(x))
+  isFinite(realComponent(x)) and isFinite(imagPart(x))
 
 func isFinite*[P, L: static[int]](
   x: Word[Real[P], L]
@@ -165,7 +165,7 @@ func isFinite*[P, L: static[int]](
 func isFinite*[P, L: static[int]](
   x: PackedComplex[P, L]
 ): Word[bool, L] {.untyped, acceleratorInline.} =
-  isFinite(realPart(x)) and isFinite(imagPart(x))
+  isFinite(realComponent(x)) and isFinite(imagPart(x))
 
 template isFinite*[T; N: static[int]](
   v: Vector[T, N]

@@ -45,7 +45,7 @@ proc compareAdjoint[T; N: static[int]; G](
   name: string
 ) {.untyped.} =
   const k = algebraDimension(Matrix[T, N, G])
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   let
     u = randomGeneral(Matrix[T, N, G], 1)
     du = randomGeneral(Matrix[T, N, G], 2)

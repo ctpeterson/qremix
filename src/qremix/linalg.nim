@@ -31,7 +31,8 @@ SOFTWARE.
 ## procedure of the same name on fields (linalg/fields.nim), which applies
 ## it at every site. With them come the operations on numbers of scalars.nim
 ## and the operation counts of algebraflops.nim, which the site modules
-## export. See "Site linear algebra" in docs/qremix.md.
+## export. `import qremix` includes it. See "Site linear algebra" in
+## docs/qremix.md.
 ##
 ## The routines of the GPU vendors' BLAS and LAPACK are a separate, explicit
 ## import, qremix/linalg/vendor, since it links those libraries.

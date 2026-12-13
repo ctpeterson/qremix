@@ -167,7 +167,7 @@ func realProduct*[T; N: static[int]; G, H](
   result = 0.0
   for i in 0..<N:
     for j in 0..<N:
-      result += toDouble(realPart(conj(a.data[i][j])*b.data[i][j]))
+      result += toDouble(realComponent(conj(a.data[i][j])*b.data[i][j]))
 
 func squaredDistance*[T; N: static[int]; G, H](
   a: Matrix[T, N, G];

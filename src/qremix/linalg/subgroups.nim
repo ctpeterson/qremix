@@ -227,7 +227,7 @@ func overrelaxation*[T; G](
     ok = d > 0.0
     scale = inv(remixChoose(ok, d, realConstant(T, 1.0)))
     a = conj(alpha)
-    c = (2.0*realPart(alpha))*scale
+    c = (2.0*realComponent(alpha))*scale
     one = constant(T, 1.0)
     zero = default(T)
   result.data[0][0] = remixChoose(ok, (a*a - element(T, b))*scale, one)

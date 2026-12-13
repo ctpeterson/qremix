@@ -67,7 +67,7 @@ func adjointGroupSparseInto*[T, E; N, K: static[int]; G, H; S](
   ## antihermitian, so that only its upper triangle is needed: Ad as Hall,
   ## "Lie Groups, Lie Algebras, and Representations", 2nd ed., Springer
   ## 2015, chapter 3, defines it.
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   const group = groupKind(S)
   var t = default(array[K, SparseMatrix[N + 2]])
 
@@ -114,7 +114,7 @@ func adjointAlgebraSparseInto*[T, E; N, K: static[int]; G, H; S](
   antihermitian: bool
 ) {.untyped, acceleratorInline.} =
   ## Column b of ad(x) holds the coordinates of [x, t_b].
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   const group = groupKind(S)
   var t = default(array[K, SparseMatrix[N + 2]])
 
@@ -135,7 +135,7 @@ func adjointAlgebraCotangentInto*[T, E; N, K: static[int]; G; S](
 ) {.untyped, acceleratorInline.} =
   ## y = 2 Σ_ab Re(σ_ab) [t_b, t_a] = 2 Σ_a [z_a, t_a] with
   ## z_a = Σ_b Re(σ_ab) t_b, the adjoint of x → ad(x) under Re tr(a† b)
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   const group = groupKind(S)
   var t = default(array[K, SparseMatrix[N + 2]])
 
@@ -147,7 +147,7 @@ func adjointAlgebraCotangentInto*[T, E; N, K: static[int]; G; S](
   for p in 0..<N:
     for q in 0..<N: y.data[p][q] = default(T)
   for a in 0..<K:
-    for b in 0..<K: row.data[b] = scaled(2.0, realPart(sigma.data[a][b]))
+    for b in 0..<K: row.data[b] = scaled(2.0, realComponent(sigma.data[a][b]))
     combinationInto(z, S, row)
     for e in 0..<t[a].count:
       let
@@ -167,7 +167,7 @@ func adjointGroupTangentSparseInto*[T, E; N, K: static[int]; G, H, I; S](
 ) {.untyped, acceleratorInline.} =
   ## Column b holds the coordinates of du t_b u† + u t_b du†, which is
   ## antihermitian.
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   const group = groupKind(S)
   var t = default(array[K, SparseMatrix[N + 2]])
 
@@ -208,7 +208,7 @@ func adjointGroupCotangentInto*[T, E; N, K: static[int]; G, H; S](
     for q in 0..<N: c.data[p][q] = default(T)
   for a in 0..<K:
     for b in 0..<K:
-      let s = scaled(-4.0, realPart(sigma.data[a][b]))
+      let s = scaled(-4.0, realComponent(sigma.data[a][b]))
 
       for e in 0..<t[a].count:
         let

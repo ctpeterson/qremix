@@ -112,7 +112,7 @@ func scaleRow[T; N: static[int]](
 
 template magnitude(x: untyped): untyped {.untyped.} =
   # |re| + |im|, which orders pivots as LAPACK does, without overflow
-  abs(realPart(x)) + abs(imagPart(x))
+  abs(realComponent(x)) + abs(imagPart(x))
 
 func eliminate*[T; N: static[int]; B; O](
   w: var Matrix[T, N];
@@ -180,7 +180,7 @@ func factorLu[T; N: static[int]](a: Matrix[T, N]): LuDecomposition[T, N] {.
 .} =
   var
     w = a
-    order = default(Vector[typeof(realPart(a.data[0][0])), N])
+    order = default(Vector[typeof(realComponent(a.data[0][0])), N])
     sign = constant(T, 1.0)
     unused = default(Vector[T, N])
 
@@ -243,7 +243,7 @@ func factorCholesky*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
   ## The Cholesky factor of a Hermitian a, in its working precision
   result = default(Matrix[T, N])
   for j in 0..<N:
-    var d = realPart(a.data[j][j])
+    var d = realComponent(a.data[j][j])
 
     for k in 0..<j: d = d - norm2(result.data[j][k])
 
@@ -275,11 +275,11 @@ template maxAbs*[T; N: static[int]; G](
   ## The largest |re| or |im| of the numbers of a
   block:
     let x = a
-    var s = abs(realPart(x.data[0][0]))
+    var s = abs(realComponent(x.data[0][0]))
 
     for i in 0..<N:
       for j in 0..<N:
-        s = max(s, abs(realPart(x.data[i][j])))
+        s = max(s, abs(realComponent(x.data[i][j])))
         when isComplexType(T): s = max(s, abs(imagPart(x.data[i][j])))
     s
 

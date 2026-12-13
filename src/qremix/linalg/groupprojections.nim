@@ -122,7 +122,7 @@ func converted[P, Q: static[int]](
   x: Complex[P];
   t: typedesc[Real[Q]]
 ): Real[P] {.untyped, acceleratorInline.} =
-  realPart(x)
+  realComponent(x)
 
 func converted[P, L, Q: static[int]](
   x: Word[Real[P], L];
@@ -134,7 +134,7 @@ func converted[P, L, Q: static[int]](
   x: PackedComplex[P, L];
   t: typedesc[Real[Q]]
 ): Word[Real[P], L] {.untyped, acceleratorInline.} =
-  realPart(x)
+  realComponent(x)
 
 func converted[P, Q: static[int]](
   x: Real[P];
@@ -208,7 +208,7 @@ func phaseFactor[T; N: static[int]](
   # e^(-iθ/N) with θ = arg det w
   let
     d = determinantOf(w)
-    theta = atan2(imagPart(d), realPart(d))*(1.0/float64(N))
+    theta = atan2(imagPart(d), realComponent(d))*(1.0/float64(N))
 
   element(T, cos(theta), -sin(theta))
 
@@ -254,11 +254,11 @@ func specialOrthogonalGeneral*[T; N: static[int]](
   ## projection on SO(N)
   var
     u, v = a
-    s = default(Vector[typeof(realPart(a.data[0][0])), N])
+    s = default(Vector[typeof(realComponent(a.data[0][0])), N])
 
   oneSidedJacobi(a, u, s, v, WithVectors)
 
-  let flip = sign(realPart(determinantOf(productAdjointOf(u, v))))
+  let flip = sign(realComponent(determinantOf(productAdjointOf(u, v))))
 
   for i in 0..<N: u.data[i][N - 1] = flip*u.data[i][N - 1]
   productAdjointOf(u, v)
@@ -301,7 +301,7 @@ func specialOrthogonalOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
     # The polar factor is the rotation where it is one, det = 1 rather than
     # -1. The sign of det a decides that only away from singular a: at a
     # singular a, det a rounds to either sign.
-    let ok = realPart(determinantOf(result)) > 0.0
+    let ok = realComponent(determinantOf(result)) > 0.0
 
     fallBack(ok, result, specialOrthogonalGeneral, a)
   else: result = specialOrthogonalGeneral(x*inv(scaleOf(x)))
@@ -401,7 +401,7 @@ func symplecticOfFour[T; M](s: Matrix[T, 4]; ok: var M): Matrix[T, 4] {.
   let
     a = s*inv(scaleOf(s))
     q = adj(a)*a
-    t = 0.5*realPart(trace(q))
+    t = 0.5*realComponent(trace(q))
     p = 0.5*(t*t - 0.5*norm2(q))
     root = sqrt(p)
     z = (element(T, t + root) - q)*inv(root*sqrt(t + 2.0*root))
@@ -421,7 +421,7 @@ func symplecticOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
 
     result = remixChoose(r2 > 0.0, s*rsqrt(r2), identity(Matrix[T, N]))
   elif N == 4:
-    var ok = allLanes(realPart(s.data[0][0]), true)
+    var ok = allLanes(realComponent(s.data[0][0]), true)
 
     result = symplecticOfFour(s, ok)
     fallBack(ok, result, symplecticGeneral, s)
@@ -434,7 +434,7 @@ func sylvesterQuadratic[T](
   # π: x = (σ c - h c - c h + (h c h + π c)/σ)/(2π), or from the
   # eigensystem of h where that fails its backward error check
   let
-    sigma = 0.5*realPart(trace(h))
+    sigma = 0.5*realComponent(trace(h))
     product = 0.5*(sigma*sigma - 0.5*norm2(h))
     hc = h*c
     ch = c*h
@@ -467,7 +467,7 @@ func symplecticTangentOf[T; N: static[int]](
     let
       r = sqrt(norm2(s.data[0][0]) + norm2(s.data[0][1]))
       w = s*inv(r)
-      dr = realPart(trace(adjugateOf(s)*ds))*inv(2.0*r)
+      dr = realComponent(trace(adjugateOf(s)*ds))*inv(2.0*r)
 
     result = (ds - w*dr)*inv(r)
   else:
@@ -487,7 +487,7 @@ func symplecticCotangentOf[T; N: static[int]](
     let
       r = sqrt(norm2(s.data[0][0]) + norm2(s.data[0][1]))
       w = s*inv(r)
-      k = realPart(trace(adj(g)*w))*inv(2.0*r)
+      k = realComponent(trace(adj(g)*w))*inv(2.0*r)
 
     result = quaternionicPart((g - k*adj(adjugateOf(s)))*inv(r))
   else:
@@ -504,10 +504,10 @@ func symplecticCotangentOf[T; N: static[int]](
 template realParts(x, n: untyped): untyped {.untyped.} =
   block:
     let y = x
-    var r = default(Matrix[typeof(realPart(y.data[0][0])), n])
+    var r = default(Matrix[typeof(realComponent(y.data[0][0])), n])
 
     for i in 0..<n:
-      for j in 0..<n: r.data[i][j] = realPart(y.data[i][j])
+      for j in 0..<n: r.data[i][j] = realComponent(y.data[i][j])
     r
 
 func fromReal[T; N: static[int]; R](

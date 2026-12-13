@@ -262,7 +262,7 @@ func groupDeviation2[T; N: static[int]; G; R](
     var q = default(Matrix[R, N])
 
     for i in 0..<N:
-      for j in 0..<N: q.data[i][j] = realPart(w.data[i][j])
+      for j in 0..<N: q.data[i][j] = realComponent(w.data[i][j])
     when not isReal(group):
       for i in 0..<N:
         for j in 0..<N:
@@ -283,7 +283,7 @@ func deviationOf*[T; N: static[int]; G; R](
 ): R {.untyped, acceleratorInline.} =
   ## The deviation of m, as a number of type R. `deviation` computes R.
   let wide = widen(m)
-  type W = typeof(realPart(wide.data[0][0]))
+  type W = typeof(realComponent(wide.data[0][0]))
 
   when G is LieGroup:
     result = convertPrecision(R, sqrt(groupDeviation2(wide, W)))
@@ -299,7 +299,7 @@ template deviation*[T; N: static[int]; G](
 ): untyped {.untyped.} =
   ## How far m is from the group or algebra of its tag, as above: a real
   ## number of m's precision and lanes. A General matrix has none.
-  deviationOf(m, typeof(realPart(m.data[0][0])))
+  deviationOf(m, typeof(realComponent(m.data[0][0])))
 
 func extendedCount(group: GroupKind; n, k: int): int =
   ## extendedInto, of complex numbers

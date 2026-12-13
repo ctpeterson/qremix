@@ -490,10 +490,10 @@ QrEmiX chooses streams by global coordinate across MPI decompositions. For MT199
 
 ### Site linear algebra
 
-`import qremix/linalg` provides dense linear algebra on the matrices of one site, in kernels on every backend, and many of the same algorithms on whole fields of them. Each algorithm has one name for every group, Lie algebra and general matrix, and the type of the matrix chooses the method: closed forms for the small groups where they are faster, and general methods for any size. A matrix whose type names no set is a general matrix.
+`import qremix` includes `qremix/linalg`, dense linear algebra on the matrices of one site, in kernels on every backend, and many of the same algorithms on whole fields of them. Each algorithm has one name for every group, Lie algebra and general matrix, and the type of the matrix chooses the method: closed forms for the small groups where they are faster, and general methods for any size. A matrix whose type names no set is a general matrix.
 
 ```nim
-import qremix, qremix/linalg
+import qremix
 
 var
   rng = lattice.newRNGField(Philox4x64, seed)
@@ -524,7 +524,7 @@ Each module's documentation gives its methods, the papers they come from, and wh
 
 For now, a HIP build for GFX12, or without `-d:remixArch`, stops the general method of `exp` and of its tangent and second derivative at 7 × 7, with a message at compile time, since LLVM miscompiles their kernels of larger matrices there (llvm/llvm-project pull request 248078). That stops `dexp`, `power` and `geodesic` of the larger groups as well. On any GPU, a kernel that needs more scratch memory per thread than LLVM allows, 131,056 bytes on CDNA 3, fails to build with LLVM's message.
 
-`import qremix/linalg/vendor` adds the batched routines of the GPU vendor's BLAS and LAPACK (rocBLAS and rocSOLVER, cuBLAS and cuSOLVER) on whole fields of matrices: products, inverses, solves, determinants, Hermitian eigensystems, singular values and singular value decompositions. It links those libraries, so a program imports it by name, and its procedures do not compile for the CPU. Every rank calls them together, and those that can fail at a site return the number of sites, on all ranks, where they did. The CUDA build has not yet run. [Vendor routines](../src/qremix/linalg/vendor/batched.nim)
+`import qremix/linalg/vendor` adds the batched routines of the GPU vendor's BLAS and LAPACK (rocBLAS and rocSOLVER, cuBLAS and cuSOLVER) on whole fields of matrices: products, inverses, solves, determinants, Hermitian eigensystems, singular values and singular value decompositions. It links those libraries, so `import qremix` leaves it out and a program imports it by name, and its procedures do not compile for the CPU. Every rank calls them together, and those that can fail at a site return the number of sites, on all ranks, where they did. The CUDA build has not yet run. [Vendor routines](../src/qremix/linalg/vendor/batched.nim)
 
 ## Compiler and runtime boundaries
 

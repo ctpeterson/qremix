@@ -32,5 +32,6 @@ import qremix/field
 import qremix/layout
 import qremix/rng
 import qremix/io
+import qremix/linalg
 
-export base, field, layout, rng, io
+export base, field, layout, rng, io, linalg

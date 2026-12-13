@@ -166,7 +166,7 @@ func apply[T; N: static[int]](
   x: Matrix[T, N]
 ): Vector[T, 2*N] {.untyped, acceleratorInline.} =
   let h = hermitianPart(general(widen(x)))
-  var e = default(Vector[typeof(realPart(h[0, 0])), N])
+  var e = default(Vector[typeof(realComponent(h[0, 0])), N])
   hermitianEigenvalues(h, e)
   let j = jacobiEigenvalues(h)
   result = default(Vector[T, 2*N])
@@ -405,7 +405,7 @@ func apply[T; N: static[int]](
   let e = generalEigenvalues(x)
   result = default(Vector[T, 2*N])
   for i in 0..<N:
-    result[i] = realPart(e[i])
+    result[i] = realComponent(e[i])
     result[N + i] = imagPart(e[i])
 
 func errorOf[E; N, K: static[int]](

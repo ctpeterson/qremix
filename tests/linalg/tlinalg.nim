@@ -24,12 +24,12 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## qremix/linalg as an application imports it, beside qremix: the example of
-## "Site linear algebra" in docs/qremix.md, and one site procedure of every
-## category in one kernel, so that the names it exports resolve together.
+## qremix/linalg as an application has it, through import qremix alone: the
+## example of "Site linear algebra" in docs/qremix.md, and one site
+## procedure of every category in one kernel, so that the names it exports
+## resolve together with the rest of qremix.
 
 import qremix
-import qremix/linalg
 
 type
   SU3 = SpecialUnitaryMatrix[D, 3]

@@ -19,4 +19,4 @@
 | Differentiate | `{.smooth.}`, `newTangentFunctor()`, `newCotangentFunctor()` | [Forward and reverse rules](qremix.md#smooth-procedures) |
 | Sample random values | `siteStream` for a global site, `newRNGField` for persistent streams, `rng.uniform(field)`, `rng.gaussian(field)` | [Engines and seeding](qremix.md#random-numbers) |
 | Read or write fields | `sequester IO[Read](path)`, `sequester IO[Write](path)`, `field.read()`, `field.write()` | [File formats and checkpoints](qremix.md#files) |
-| Compute with site matrices | `import qremix/linalg`: `exp`, `log`, `lieAlgebraProjection`, `lieGroupProjection`, `inverse`, `determinant`, `polar`, `eigenvalues`, on site matrices in kernels and on fields | [Site linear algebra](qremix.md#site-linear-algebra) |
+| Compute with site matrices | `exp`, `log`, `lieAlgebraProjection`, `lieGroupProjection`, `inverse`, `determinant`, `polar`, `eigenvalues`, on site matrices in kernels and on fields | [Site linear algebra](qremix.md#site-linear-algebra) |

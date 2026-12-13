@@ -118,7 +118,7 @@ template adjointAction*[T; N: static[int]; G](
   ## dimension of the algebra, of the real numbers of u's precision and
   ## lanes
   const dimension = algebraDimension(Matrix[T, N, G])
-  adjointActionOf(u, Dimension[dimension], typeof(realPart(u.data[0][0])))
+  adjointActionOf(u, Dimension[dimension], typeof(realComponent(u.data[0][0])))
 
 template adjointActionTangent*[T; N: static[int]; G, E](
   u: Matrix[T, N, G];
@@ -129,7 +129,7 @@ template adjointActionTangent*[T; N: static[int]; G, E](
   ## ad(du) of the coordinates of the projection of [du, t_b]
   const dimension = algebraDimension(Matrix[T, N, G])
   adjointActionTangentOf(u, du, Dimension[dimension],
-                         typeof(realPart(u.data[0][0])))
+                         typeof(realComponent(u.data[0][0])))
 
 {.push noinit.}
 

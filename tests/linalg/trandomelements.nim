@@ -89,7 +89,7 @@ proc checkFundamental[T; N: static[int]; G](
              name & ": in the group")
       expect(near(w, general(v)*general(u)), name & ": invariant")
     let t = trace(u)
-    mean += toDouble(realPart(t))
+    mean += toDouble(realComponent(t))
     square += toDouble(norm2(t))
   if moments:
     let

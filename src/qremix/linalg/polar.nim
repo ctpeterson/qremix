@@ -125,11 +125,11 @@ template isPolar*[T; N: static[int]](a, w: Matrix[T, N]): untyped {.
       h = hermitianPart(p)
       adjugate = adjugateOf(h)
     var ok = gramError <= t*t and asymmetry <= (t*t)*norm2(a) and
-             realPart(determinantOf(h)) >= -t
+             realComponent(determinantOf(h)) >= -t
 
     for i in 0..<N:
-      ok = ok and realPart(h.data[i][i]) >= -t and
-           realPart(adjugate.data[i][i]) >= -t
+      ok = ok and realComponent(h.data[i][i]) >= -t and
+           realComponent(adjugate.data[i][i]) >= -t
     ok
 
 # The unitary factor
@@ -142,7 +142,7 @@ func polarUnitaryGeneral*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
   ## theorem 8.1)
   var
     u, v = a
-    s = default(Vector[typeof(realPart(a.data[0][0])), N])
+    s = default(Vector[typeof(realComponent(a.data[0][0])), N])
 
   oneSidedJacobi(a, u, s, v, WithVectors)
   productAdjointOf(u, v)
@@ -205,7 +205,7 @@ func polarDerivativeClosed*[T; N: static[int]; R; M; V](
     q = q0 + element(T, shift)
     h = cayleyHamiltonSqrt(q, e)
     adjugate = adjugateOf(h)
-    z = adjugate*inv(realPart(determinantOf(h)))
+    z = adjugate*inv(realComponent(determinantOf(h)))
   var solved = ok
 
   when V is WithVectors:

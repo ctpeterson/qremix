@@ -159,12 +159,12 @@ func closedEigenvalues*[T; N: static[int]; R; M](
   ## hermEigs does; ok is false where two eigenvalues are so close that its
   ## arccosine may have lost accuracy.
   when N == 1:
-    e.data[0] = realPart(h.data[0][0])
+    e.data[0] = realComponent(h.data[0][0])
     ok = allLanes(e.data[0], true)
   elif N == 2:
     let
-      a = realPart(h.data[0][0])
-      d = realPart(h.data[1][1])
+      a = realComponent(h.data[0][0])
+      d = realComponent(h.data[1][1])
       scale = max(scaleOf(h), max(abs(a), abs(d)))
       mean = 0.5*(a + d)
       half = 0.5*(a - d)/scale
@@ -178,12 +178,12 @@ func closedEigenvalues*[T; N: static[int]; R; M](
     let
       scale = scaleOf(h)
       q = h*inv(scale)
-      mean = (realPart(q.data[0][0]) + realPart(q.data[1][1]) +
-              realPart(q.data[2][2]))/3.0
+      mean = (realComponent(q.data[0][0]) + realComponent(q.data[1][1]) +
+              realComponent(q.data[2][2]))/3.0
       b = q - element(T, mean)
       p = sqrt(norm2(b)/6.0)
       p3 = p*p*p
-      half = 0.5*realPart(determinantOf(b))
+      half = 0.5*realComponent(determinantOf(b))
       cube = remixChoose(p3 > 0.0, p3, realConstant(T, 1.0))
       x = clamp(half/cube, realConstant(T, -1.0), realConstant(T, 1.0))
       phi = acos(x)/3.0
@@ -224,8 +224,8 @@ func jacobiEigensystem*[T; N: static[int]; R; V](
     for p in 0..<N - 1:
       for q in p + 1..<N:
         let
-          ap = realPart(a.data[p][p])
-          aq = realPart(a.data[q][q])
+          ap = realComponent(a.data[p][p])
+          aq = realComponent(a.data[q][q])
           c = a.data[p][q]
           c2 = norm2(c)
           skip = c2 < 1e-280
@@ -260,7 +260,7 @@ func jacobiEigensystem*[T; N: static[int]; R; V](
               y = v.data[k][q]
             v.data[k][p] = cs*x - conj(ws)*y
             v.data[k][q] = ws*x + cs*y
-  for i in 0..<N: e.data[i] = realPart(a.data[i][i])*scale
+  for i in 0..<N: e.data[i] = realComponent(a.data[i][i])*scale
   sortValues(e, v, V)
 
 template jacobiEigenvalues*[T; N: static[int]](
@@ -270,7 +270,7 @@ template jacobiEigenvalues*[T; N: static[int]](
   block:
     let x = h
     var
-      e = default(Vector[typeof(realPart(x.data[0][0])), N])
+      e = default(Vector[typeof(realComponent(x.data[0][0])), N])
       v = default(Matrix[T, N])
 
     jacobiEigensystem(x, e, v, WithoutVectors)
@@ -284,7 +284,7 @@ func hermitianEigenvalues*[T; N: static[int]; R](
   ## closed forms up to N = 3, whose nearly degenerate sites fall back on
   ## Jacobi rotations, and Jacobi rotations beyond
   when N <= 3:
-    var ok = allLanes(realPart(h.data[0][0]), true)
+    var ok = allLanes(realComponent(h.data[0][0]), true)
 
     closedEigenvalues(h, e, ok)
     when N == 3: fallBack(ok, e, jacobiEigenvalues, h)
@@ -301,7 +301,7 @@ func eigenvaluesInto*[T; N: static[int]; G; R](
   when G is LieGroup:
     {.error: "a matrix of a group has eigenphases, not Hermitian eigenvalues".}
   let x = hermitianPart(general(widen(h)))
-  var w = default(Vector[typeof(realPart(x.data[0][0])), N])
+  var w = default(Vector[typeof(realComponent(x.data[0][0])), N])
 
   hermitianEigenvalues(x, w)
   e = convertPrecision(Vector[R, N], w)
@@ -319,7 +319,7 @@ template eigenvalues*[T; N: static[int]; G](
   ## Computations", 4th ed. (2013), section 8.5). Accurate to a few units
   ## of rounding of the largest |eigenvalue|, in double precision.
   block:
-    var e = default(Vector[typeof(realPart(h.data[0][0])), N])
+    var e = default(Vector[typeof(realComponent(h.data[0][0])), N])
 
     eigenvaluesInto(h, e)
     e
@@ -333,7 +333,7 @@ func eigensystemInto*[T; N: static[int]; G; R](
     {.error: "a matrix of a group has eigenphases, not Hermitian eigenvalues".}
   let x = hermitianPart(general(widen(h)))
   var
-    e = default(Vector[typeof(realPart(x.data[0][0])), N])
+    e = default(Vector[typeof(realComponent(x.data[0][0])), N])
     v = default(Matrix[typeof(x.data[0][0]), N])
 
   jacobiEigensystem(x, e, v, WithVectors)
@@ -350,7 +350,8 @@ template eigensystem*[T; N: static[int]; G](
   ## double precision; degenerate eigenvalues give an orthonormal basis of
   ## their eigenspace.
   block:
-    var r = default(HermitianEigensystem[T, typeof(realPart(h.data[0][0])), N])
+    var r = default(
+      HermitianEigensystem[T, typeof(realComponent(h.data[0][0])), N])
 
     eigensystemInto(h, r)
     r
@@ -465,7 +466,7 @@ func singularValuesInto*[T; N: static[int]; G; R](
     let x = general(widen(a))
     var
       u, v = x
-      w = default(Vector[typeof(realPart(x.data[0][0])), N])
+      w = default(Vector[typeof(realComponent(x.data[0][0])), N])
 
     oneSidedJacobi(x, u, w, v, WithoutVectors)
     s = convertPrecision(Vector[R, N], w)
@@ -480,7 +481,7 @@ template singularValues*[T; N: static[int]; G](
   ## Grid-HISQ's MatrixMath, in double precision, to high relative accuracy
   ## for matrices whose columns are graded in size.
   block:
-    var s = default(Vector[typeof(realPart(a.data[0][0])), N])
+    var s = default(Vector[typeof(realComponent(a.data[0][0])), N])
 
     singularValuesInto(a, s)
     s
@@ -498,7 +499,7 @@ func singularValueDecompositionInto*[T; N: static[int]; G; R](
     let x = general(widen(a))
     var
       u, v = x
-      s = default(Vector[typeof(realPart(x.data[0][0])), N])
+      s = default(Vector[typeof(realComponent(x.data[0][0])), N])
 
     oneSidedJacobi(x, u, s, v, WithVectors)
     d.u = convertPrecision(Matrix[T, N], u)
@@ -517,7 +518,7 @@ template singularValueDecomposition*[T; N: static[int]; G](
   ## the others, by Householder QR. A matrix of a group is its own u.
   block:
     var d = default(SingularValueDecomposition[
-      T, typeof(realPart(a.data[0][0])), N])
+      T, typeof(realComponent(a.data[0][0])), N])
 
     singularValueDecompositionInto(a, d)
     d
@@ -532,7 +533,7 @@ func sylvesterGeneral*[T; N: static[int]](
   ## h, from its eigensystem: (V† x V)_ij = (V† c V)_ij/(λ_i + λ_j). Exact
   ## for any h with no λ_i + λ_j = 0, definite or not.
   var
-    e = default(Vector[typeof(realPart(h.data[0][0])), N])
+    e = default(Vector[typeof(realComponent(h.data[0][0])), N])
     v = default(Matrix[T, N])
 
   jacobiEigensystem(h, e, v, WithVectors)
@@ -555,15 +556,15 @@ func sylvesterClosed*[T; N: static[int]; M](
   ## definite or, for N = 3, where det h < 10⁻² tr(h) tr(adj h), and the
   ## closed form may lose accuracy.
   when N == 1:
-    let d = realPart(h.data[0][0])
+    let d = realComponent(h.data[0][0])
 
     ok = d > 0.0
     result.data[0][0] = c.data[0][0]*inv(2.0*d)
   elif N == 2:
     let
       adjugate = adjugateOf(h)
-      t = realPart(trace(h))
-      r = realPart(determinantOf(h))
+      t = realComponent(trace(h))
+      r = realComponent(determinantOf(h))
       c0 = 0.5*inv(t)
       c1 = c0*inv(r)
 
@@ -572,9 +573,9 @@ func sylvesterClosed*[T; N: static[int]; M](
   elif N == 3:
     let
       adjugate = adjugateOf(h)
-      t = realPart(trace(h))
-      s = realPart(trace(adjugate))
-      r = realPart(determinantOf(h))
+      t = realComponent(trace(h))
+      s = realComponent(trace(adjugate))
+      r = realComponent(determinantOf(h))
       c2 = 0.5*inv(s*t - r)
       c3 = c2*t
       c1 = c3*inv(r)
@@ -597,7 +598,7 @@ func sylvesterOf*[T; N: static[int]](
   ## s of h, so that the powers of h in them neither overflow nor underflow.
   when N <= 3:
     let scale = scaleOf(h)
-    var ok = allLanes(realPart(h.data[0][0]), true)
+    var ok = allLanes(realComponent(h.data[0][0]), true)
 
     result = sylvesterClosed(h*inv(scale), c, ok)*inv(scale)
     ok = ok and isFinite(result)
@@ -672,7 +673,7 @@ func eigenvaluesOfTwo*[T](
     mean = 0.5*(a + d)
     half = 0.5*(a - d)
     root = sqrt(half*half + b*c)
-    plus = realPart(conj(mean)*root) >= 0.0
+    plus = realComponent(conj(mean)*root) >= 0.0
     determinant = a*d - b*c
 
   first = remixChoose(plus, mean + root, mean - root)
@@ -768,8 +769,8 @@ func shiftedQrEigenvalues*[T; N: static[int]](
   for round in 0..<N - 1:
     for i in 0..<N - 1 - round:
       let
-        x = realPart(e.data[i])
-        y = realPart(e.data[i + 1])
+        x = realComponent(e.data[i])
+        y = realComponent(e.data[i + 1])
         pick = y < x or (y == x and imagPart(e.data[i + 1]) <
                                      imagPart(e.data[i]))
 
@@ -825,7 +826,7 @@ func eigenphasesInto*[T; N: static[int]; G; R](
   let x = complexifiedMatrix(widen(u))
   var
     w = default(Vector[typeof(x.data[0][0]), N])
-    phases = default(Vector[typeof(realPart(x.data[0][0])), N])
+    phases = default(Vector[typeof(realComponent(x.data[0][0])), N])
     unused = default(Matrix[typeof(x.data[0][0]), N])
 
   shiftedQrEigenvalues(x, w)
@@ -841,7 +842,7 @@ template eigenphases*[T; N: static[int]; G](
   ## eigenvalues from the shifted QR algorithm (see generalEigenvalues),
   ## accurate to rounding since a unitary matrix is normal.
   block:
-    var e = default(Vector[typeof(realPart(u.data[0][0])), N])
+    var e = default(Vector[typeof(realComponent(u.data[0][0])), N])
 
     eigenphasesInto(u, e)
     e

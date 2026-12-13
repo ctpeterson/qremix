@@ -47,7 +47,7 @@ proc checkAlgebra*[T; N: static[int]; G](
   const d = algebraDimension(Matrix[T, N, G])
   type
     A = Matrix[T, N, Algebra[G]]
-    R = typeof(realPart(default(T)))
+    R = typeof(realComponent(default(T)))
   let
     t = generators(Matrix[T, N, G])
     f = structureConstants(Matrix[T, N, G])

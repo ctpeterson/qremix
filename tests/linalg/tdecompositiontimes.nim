@@ -81,7 +81,7 @@ func apply[T; N: static[int]](
   f: typedesc[EigenvaluesClosed];
   x: Matrix[T, N]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
-  var e = default(Vector[typeof(realPart(x.data[0][0])), N])
+  var e = default(Vector[typeof(realComponent(x.data[0][0])), N])
   hermitianEigenvalues(hermitianPart(x), e)
   result = x
   for i in 0..<N: result[i, i] = element(T, e[i])

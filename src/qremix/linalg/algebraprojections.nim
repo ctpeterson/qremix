@@ -110,7 +110,7 @@ func algebraProjectionInto[T; N: static[int]; G, H, I](
 
   when kind == FundamentalRepresentation: projectionInto(p, H, m)
   else:
-    type R = typeof(realPart(default(T)))
+    type R = typeof(realComponent(default(T)))
     const k = algebraDimensionOf(group, n)
     var
       x = default(Vector[R, k])
@@ -136,7 +136,7 @@ template coordinates*[T; N: static[int]; G](
   ## lanes, of the size of the algebra: 2 Re tr(t_a† x) in the fundamental
   ## representation. For a matrix near the algebra, those of its projection.
   const dimension = algebraDimension(Matrix[T, N, G])
-  coordinatesOf(x, Dimension[dimension], typeof(realPart(x.data[0][0])))
+  coordinatesOf(x, Dimension[dimension], typeof(realComponent(x.data[0][0])))
 
 template coordinatesTangent*[T; N: static[int]; G, H](
   x: Matrix[T, N, Algebra[G]];
@@ -146,7 +146,7 @@ template coordinatesTangent*[T; N: static[int]; G, H](
   ## of coordinates, which is linear
   const dimension = algebraDimension(Matrix[T, N, G])
   coordinatesOf(trusted(Matrix[T, N, Algebra[G]], dx), Dimension[dimension],
-                typeof(realPart(dx.data[0][0])))
+                typeof(realComponent(dx.data[0][0])))
 
 func coordinatesCotangent*[T; N: static[int]; G; R; K: static[int]](
   x: Matrix[T, N, Algebra[G]];

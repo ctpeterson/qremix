@@ -51,7 +51,7 @@ func pseudoInverseOf*[T; N: static[int]](
   ## v s⁺ u† in the working precision of x
   var
     u, v = x
-    s = default(Vector[typeof(realPart(x.data[0][0])), N])
+    s = default(Vector[typeof(realComponent(x.data[0][0])), N])
 
   oneSidedJacobi(x, u, s, v, WithVectors)
 
@@ -133,7 +133,7 @@ func conditionNumberInto*[T; N: static[int]; G; R](
     let x = general(widen(a))
     var
       u, v = x
-      s = default(Vector[typeof(realPart(x.data[0][0])), N])
+      s = default(Vector[typeof(realComponent(x.data[0][0])), N])
 
     oneSidedJacobi(x, u, s, v, WithoutVectors)
 
@@ -150,7 +150,7 @@ template conditionNumber*[T; N: static[int]; G](
   ## ed. (2013), section 2.6.2): of order 1/ε or +∞ for a singular a, and 1
   ## for a matrix of a group. A real number, Real[P] or Word[Real[P], L].
   block:
-    var k = default(typeof(realPart(a.data[0][0])))
+    var k = default(typeof(realComponent(a.data[0][0])))
 
     conditionNumberInto(a, k)
     k

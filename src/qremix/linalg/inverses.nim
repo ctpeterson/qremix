@@ -79,7 +79,7 @@ func determinantOf*[T; N: static[int]](
   else:
     var
       w = x
-      order = default(Vector[typeof(realPart(x.data[0][0])), N])
+      order = default(Vector[typeof(realComponent(x.data[0][0])), N])
       sign = constant(T, 1.0)
       unused = default(Vector[T, N])
 
@@ -167,7 +167,7 @@ func inverseOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
   else:
     var
       w = x
-      order = default(Vector[typeof(realPart(x.data[0][0])), N])
+      order = default(Vector[typeof(realComponent(x.data[0][0])), N])
       sign = constant(T, 1.0)
 
     result = identity(Matrix[T, N])
@@ -181,7 +181,7 @@ func solveOf*[T; N: static[int]; B](
   ## y with x y = b, for a vector or a matrix b, in the working precision
   var
     w = x
-    order = default(Vector[typeof(realPart(x.data[0][0])), N])
+    order = default(Vector[typeof(realComponent(x.data[0][0])), N])
     sign = constant(T, 1.0)
 
   result = b

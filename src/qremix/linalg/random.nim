@@ -203,7 +203,7 @@ template gaussianAlgebra*[R; U; K: static[int]; G](
   ## from the site stream r: fromCoordinates of them
   block:
     const d = algebraDimension(Matrix[U, K, G])
-    var v = default(Vector[typeof(realPart(default(U))), d])
+    var v = default(Vector[typeof(realComponent(default(U))), d])
 
     gaussian(v, r)
     fromCoordinates(Matrix[U, K, G], v)

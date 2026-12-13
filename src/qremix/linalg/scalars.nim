@@ -318,12 +318,6 @@ func epsilonOf*[P, L: static[int]](t: typedesc[Word[Real[P], L]]): float64 =
 func epsilonOf*[P, L: static[int]](t: typedesc[PackedComplex[P, L]]): float64 =
   precisionEpsilon(P)
 
-template realPart*(x: untyped): untyped {.untyped.} =
-  ## realComponent(x). A template of an untyped argument, so that inside the
-  ## templates of tensors, which call a private realPart of their own, the
-  ## two never compete.
-  realComponent(x)
-
 # Counts of real floating-point operations, for the flop counts of the site
 # algorithms: a real add or multiply counts 1, a complex add 2, a complex
 # multiply 6 and a complex multiply-add 8.

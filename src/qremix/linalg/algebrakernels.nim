@@ -94,9 +94,11 @@ func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
           z = m.data[j][i + n]
         if antihermitian:
           x.data[s] = scaled(2.0*h, imagPart(u) - imagPart(v))
-          x.data[pairs + s] = scaled(-2.0*h, realPart(u) + realPart(v))
+          x.data[pairs + s] =
+            scaled(-2.0*h, realComponent(u) + realComponent(v))
           x.data[2*pairs + s] = scaled(2.0*h, imagPart(w) + imagPart(z))
-          x.data[3*pairs + s] = scaled(-2.0*h, realPart(w) + realPart(z))
+          x.data[3*pairs + s] =
+            scaled(-2.0*h, realComponent(w) + realComponent(z))
         else:
           let
             ut = m.data[j][i]
@@ -106,11 +108,13 @@ func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
           x.data[s] =
             scaled(h, imagPart(u) + imagPart(ut) - imagPart(v) - imagPart(vt))
           x.data[pairs + s] =
-            scaled(h, realPart(ut) - realPart(u) + realPart(vt) - realPart(v))
+            scaled(h, realComponent(ut) - realComponent(u) +
+                   realComponent(vt) - realComponent(v))
           x.data[2*pairs + s] =
             scaled(h, imagPart(w) + imagPart(z) + imagPart(zt) + imagPart(wt))
           x.data[3*pairs + s] =
-            scaled(h, realPart(zt) + realPart(wt) - realPart(w) - realPart(z))
+            scaled(h, realComponent(zt) + realComponent(wt) -
+                   realComponent(w) - realComponent(z))
         inc s
     for k in 0..<n:
       let
@@ -118,11 +122,11 @@ func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
         d = imagPart(m.data[k][k]) - imagPart(m.data[k + n][k + n])
       if antihermitian:
         x.data[4*pairs + k] = scaled(2.0, imagPart(u))
-        x.data[4*pairs + n + k] = scaled(-2.0, realPart(u))
+        x.data[4*pairs + n + k] = scaled(-2.0, realComponent(u))
       else:
         let v = m.data[k + n][k]
         x.data[4*pairs + k] = imagPart(u) + imagPart(v)
-        x.data[4*pairs + n + k] = realPart(v) - realPart(u)
+        x.data[4*pairs + n + k] = realComponent(v) - realComponent(u)
       x.data[4*pairs + 2*n + k] = d
   else:
     var
@@ -133,11 +137,11 @@ func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
       for j in i + 1..<N:
         let u = m.data[i][j]
         if antihermitian:
-          x.data[a] = scaled(-2.0, realPart(u))
+          x.data[a] = scaled(-2.0, realComponent(u))
           x.data[a + 1] = scaled(2.0, imagPart(u))
         else:
           let v = m.data[j][i]
-          x.data[a] = realPart(v) - realPart(u)
+          x.data[a] = realComponent(v) - realComponent(u)
           x.data[a + 1] = imagPart(u) + imagPart(v)
         a += 2
     for k in 1..<N:

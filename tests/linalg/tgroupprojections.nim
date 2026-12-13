@@ -296,9 +296,9 @@ func apply[T; N: static[int]](
   for i in 0..<N:
     for j in 0..<N:
       result[N*i + j] = convertPrecision(T, element(typeof(x[0, 0]),
-        convertPrecision(typeof(realPart(x[0, 0])), closed[i, j])))
+        convertPrecision(typeof(realComponent(x[0, 0])), closed[i, j])))
       result[N*N + N*i + j] = convertPrecision(T, element(typeof(x[0, 0]),
-        convertPrecision(typeof(realPart(x[0, 0])), svd[i, j])))
+        convertPrecision(typeof(realComponent(x[0, 0])), svd[i, j])))
 
 func errorOf[E; N, K: static[int]](
   f: typedesc[SpecialOrthogonalPathsCheck];
@@ -359,9 +359,9 @@ func apply[T; N: static[int]](
   for i in 0..<N:
     for j in 0..<N:
       result[N*i + j] = convertPrecision(T, element(typeof(x[0, 0]),
-        convertPrecision(typeof(realPart(x[0, 0])), closed[i, j])))
+        convertPrecision(typeof(realComponent(x[0, 0])), closed[i, j])))
       result[N*N + N*i + j] = convertPrecision(T, element(typeof(x[0, 0]),
-        convertPrecision(typeof(realPart(x[0, 0])), svd[i, j])))
+        convertPrecision(typeof(realComponent(x[0, 0])), svd[i, j])))
 
 func errorOf[E; N, K: static[int]](
   f: typedesc[RankDeficientCheck];

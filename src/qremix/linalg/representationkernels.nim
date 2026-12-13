@@ -102,7 +102,7 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
   ## GroupProduct, or its derivative along du with TangentProduct: column b
   ## holds the coordinates of u t_b u† (or of du t_b u† + u t_b du†), from
   ## its entries on and above the diagonal
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   const
     group = groupKind(S)
     real = isReal(group)
@@ -123,10 +123,12 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
             y = product(P, u, du, q, i, p, j)
           when real: r.data[row][column] = element(E, x - y)
           else:
-            r.data[row][column] = element(E, realPart(x) - realPart(y))
+            r.data[row][column] =
+              element(E, realComponent(x) - realComponent(y))
             r.data[row + 1][column] = element(E, -(imagPart(x) + imagPart(y)))
             r.data[row][column + 1] = element(E, imagPart(x) - imagPart(y))
-            r.data[row + 1][column + 1] = element(E, realPart(x) + realPart(y))
+            r.data[row + 1][column + 1] =
+              element(E, realComponent(x) + realComponent(y))
           row += step
       when not real:
         # The Cartan rows, from the diagonal of u t u†: -Im B_ll for the
@@ -134,13 +136,13 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
         let first = product(P, u, du, 0, i, 0, j)
         var
           even = -imagPart(first)
-          odd = realPart(first)
+          odd = realComponent(first)
 
         for k in 1..<N:
           let
             b = product(P, u, du, k, i, k, j)
             e = -imagPart(b)
-            o = realPart(b)
+            o = realComponent(b)
             c = cartanScale(k)
           r.data[2*pairs + k - 1][column] =
             element(E, c*(even - float64(k)*e))
@@ -169,12 +171,12 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
             g = prefix - float64(k)*d
             c = cartanScale(k)
           r.data[row][2*pairs + k - 1] = element(E, c*imagPart(g))
-          r.data[row + 1][2*pairs + k - 1] = element(E, c*realPart(g))
+          r.data[row + 1][2*pairs + k - 1] = element(E, c*realComponent(g))
           prefix = prefix + d
         when group == UnitaryGroup:
           let s = sqrt(2.0/float64(N))
           r.data[row][N*N - 1] = element(E, s*imagPart(prefix))
-          r.data[row + 1][N*N - 1] = element(E, s*realPart(prefix))
+          r.data[row + 1][N*N - 1] = element(E, s*realComponent(prefix))
         row += 2
 
     # Their Cartan rows, from y_l = c Re G^k_ll, with the real parts of
@@ -183,7 +185,7 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
 
     for l in 0..<N:
       for m in 0..<N:
-        diagonal.data[l][m] = realPart(product(P, u, du, l, m, l, m))
+        diagonal.data[l][m] = realComponent(product(P, u, du, l, m, l, m))
     for k in 1..<N + (when group == UnitaryGroup: 1 else: 0):
       let
         central = k == N
@@ -267,7 +269,7 @@ func adjointAlgebraStructuredInto*[T, E; N, K: static[int]; G, H; S](
     var row = 0
 
     if kind == 3:
-      for a in 0..<K: r.data[a][b] = element(E, default(typeof(realPart(
+      for a in 0..<K: r.data[a][b] = element(E, default(typeof(realComponent(
         x.data[0][0]))))
     else:
       for p in 0..<N:
@@ -280,11 +282,11 @@ func adjointAlgebraStructuredInto*[T, E; N, K: static[int]; G, H; S](
                 element(E, commutatorEntry(x, kind, i, j, q, p) - c)
           else:
             if antihermitian:
-              r.data[row][b] = element(E, -2.0*realPart(c))
+              r.data[row][b] = element(E, -2.0*realComponent(c))
               r.data[row + 1][b] = element(E, 2.0*imagPart(c))
             else:
               let e = commutatorEntry(x, kind, i, j, q, p)
-              r.data[row][b] = element(E, realPart(e) - realPart(c))
+              r.data[row][b] = element(E, realComponent(e) - realComponent(c))
               r.data[row + 1][b] = element(E, imagPart(c) + imagPart(e))
           row += step
       when not real:
@@ -410,7 +412,7 @@ func adjointAlgebraSmallInto*[T, E; N, K: static[int]; G, H; S](
   ## constants f of generators.nim written out, [t_c, t_b] = Σ_a f_cba t_a
   ## (Georgi, "Lie Algebras in Particle Physics", 2nd ed., chapter 7, for
   ## su(3), in the basis and signs of generators.nim)
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   const half3 = 0.8660254037844386
   var v = default(Vector[R, K])
 

@@ -73,7 +73,7 @@ import qremix/linalg/representations
 import qremix/linalg/random
 import qremix/linalg/sitewise
 
-export Dimension, algebraDimension, realPart
+export Dimension, algebraDimension, realComponent
 
 # Site maps as the field loops call them, whose results are general matrices
 
@@ -283,7 +283,7 @@ template coordinates*[E; N: static[int]; G](
   ## site: a field of real vectors
   block:
     const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
-    coordinatesOf(x, Dimension[dimension], typeof(realPart(default(E))))
+    coordinatesOf(x, Dimension[dimension], typeof(realComponent(default(E))))
 
 template coordinates*[E; N, L: static[int]; G](
   x: Field[Vector[Matrix[E, N, Algebra[G]], L]]
@@ -291,7 +291,7 @@ template coordinates*[E; N, L: static[int]; G](
   ## The coordinates of x on every link
   block:
     const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
-    coordinatesOf(x, Dimension[dimension], typeof(realPart(default(E))))
+    coordinatesOf(x, Dimension[dimension], typeof(realComponent(default(E))))
 
 template coordinatesTangent*[E; N: static[int]; G, H](
   x: Field[Matrix[E, N, Algebra[G]]];
@@ -301,7 +301,7 @@ template coordinatesTangent*[E; N: static[int]; G, H](
   block:
     const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
     coordinatesTangentOf(x, dx, Dimension[dimension],
-                         typeof(realPart(default(E))))
+                         typeof(realComponent(default(E))))
 
 template coordinatesTangent*[E; N, L: static[int]; G, H](
   x: Field[Vector[Matrix[E, N, Algebra[G]], L]];
@@ -310,7 +310,7 @@ template coordinatesTangent*[E; N, L: static[int]; G, H](
   block:
     const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
     coordinatesTangentOf(x, dx, Dimension[dimension],
-                         typeof(realPart(default(E))))
+                         typeof(realComponent(default(E))))
 
 proc fromCoordinatesTangentOf[U; N: static[int]; G; R; K: static[int]](
   target: typedesc[Matrix[U, N, G]];
@@ -476,7 +476,7 @@ template adjointAction*[E; N: static[int]; G](
   ## algebra, on the coordinates of the algebra, at every site
   block:
     const dimension = algebraDimension(Matrix[E, N, G])
-    adjointActionOf(u, Dimension[dimension], typeof(realPart(default(E))))
+    adjointActionOf(u, Dimension[dimension], typeof(realComponent(default(E))))
 
 template adjointAction*[E; N, L: static[int]; G](
   u: Field[Vector[Matrix[E, N, G], L]]
@@ -484,7 +484,7 @@ template adjointAction*[E; N, L: static[int]; G](
   ## The adjoint action of u on every link
   block:
     const dimension = algebraDimension(Matrix[E, N, G])
-    adjointActionOf(u, Dimension[dimension], typeof(realPart(default(E))))
+    adjointActionOf(u, Dimension[dimension], typeof(realComponent(default(E))))
 
 template adjointActionTangent*[E; N: static[int]; G, H](
   u: Field[Matrix[E, N, G]];
@@ -494,7 +494,7 @@ template adjointActionTangent*[E; N: static[int]; G, H](
   block:
     const dimension = algebraDimension(Matrix[E, N, G])
     adjointActionTangentOf(u, du, Dimension[dimension],
-                           typeof(realPart(default(E))))
+                           typeof(realComponent(default(E))))
 
 template adjointActionTangent*[E; N, L: static[int]; G, H](
   u: Field[Vector[Matrix[E, N, G], L]];
@@ -503,7 +503,7 @@ template adjointActionTangent*[E; N, L: static[int]; G, H](
   block:
     const dimension = algebraDimension(Matrix[E, N, G])
     adjointActionTangentOf(u, du, Dimension[dimension],
-                           typeof(realPart(default(E))))
+                           typeof(realComponent(default(E))))
 
 # Other representations
 

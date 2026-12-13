@@ -58,7 +58,7 @@ proc checkRepresentation*[T; N: static[int]; G; K: static[int]; H](
   name: string
 ) {.untyped.} =
   const d = algebraDimension(Matrix[T, N, G])
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   let
     u = randomGroup(Matrix[T, N, G], 1)
     v = randomGroup(Matrix[T, N, G], 2)
@@ -126,7 +126,7 @@ proc checkAdjoint*[T; N: static[int]; G](
   name: string
 ) {.untyped.} =
   const d = algebraDimension(Matrix[T, N, G])
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   let
     u = randomGroup(Matrix[T, N, G], 11)
     a = adjointAction(u)

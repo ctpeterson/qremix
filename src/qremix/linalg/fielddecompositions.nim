@@ -53,7 +53,7 @@ import qremix/linalg/hermitian
 import qremix/linalg/eigensystems
 import qremix/linalg/sitewise
 
-export realPart
+export realComponent
 
 # Site maps as the field loops call them
 
@@ -635,13 +635,13 @@ template eigenvalues*[E; N: static[int]; G](
 ): untyped {.untyped.} =
   ## The eigenvalues of the Hermitian part of m, ascending, at every site: a
   ## field of real vectors
-  eigenvaluesOf(m, typeof(realPart(default(E))))
+  eigenvaluesOf(m, typeof(realComponent(default(E))))
 
 template eigenvalues*[E; N, K: static[int]; G](
   m: Field[Vector[Matrix[E, N, G], K]]
 ): untyped {.untyped.} =
   ## The eigenvalues of the Hermitian part of m, ascending, on every link
-  eigenvaluesOf(m, typeof(realPart(default(E))))
+  eigenvaluesOf(m, typeof(realComponent(default(E))))
 
 proc eigenphasesOf*[E; N: static[int]; G; R](
   m: Field[Matrix[E, N, G]];
@@ -663,14 +663,14 @@ template eigenphases*[E; N: static[int]; G](
 ): untyped {.untyped.} =
   ## The phases of the eigenvalues of the unitary m, ascending in (-π, π], at
   ## every site: a field of real vectors
-  eigenphasesOf(m, typeof(realPart(default(E))))
+  eigenphasesOf(m, typeof(realComponent(default(E))))
 
 template eigenphases*[E; N, K: static[int]; G](
   m: Field[Vector[Matrix[E, N, G], K]]
 ): untyped {.untyped.} =
   ## The phases of the eigenvalues of the unitary m, ascending in (-π, π], on
   ## every link
-  eigenphasesOf(m, typeof(realPart(default(E))))
+  eigenphasesOf(m, typeof(realComponent(default(E))))
 
 proc singularValuesOf*[E; N: static[int]; G; R](
   m: Field[Matrix[E, N, G]];
@@ -692,10 +692,10 @@ template singularValues*[E; N: static[int]; G](
 ): untyped {.untyped.} =
   ## The singular values of m, descending, at every site: a field of real
   ## vectors
-  singularValuesOf(m, typeof(realPart(default(E))))
+  singularValuesOf(m, typeof(realComponent(default(E))))
 
 template singularValues*[E; N, K: static[int]; G](
   m: Field[Vector[Matrix[E, N, G], K]]
 ): untyped {.untyped.} =
   ## The singular values of m, descending, on every link
-  singularValuesOf(m, typeof(realPart(default(E))))
+  singularValuesOf(m, typeof(realComponent(default(E))))

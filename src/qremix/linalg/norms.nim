@@ -114,23 +114,23 @@ func groupDistance2Into*[T; N: static[int]; G: LieGroup; R](
     {.error: "the norm of a group is defined in its fundamental " &
              "representation".}
   let x = general(widen(u))
-  var d = default(typeof(realPart(x.data[0][0])))
+  var d = default(typeof(realComponent(x.data[0][0])))
 
   when N == 1:
     when group == UnitaryGroup:
-      let t = atan2(imagPart(x.data[0][0]), realPart(x.data[0][0]))
+      let t = atan2(imagPart(x.data[0][0]), realComponent(x.data[0][0]))
 
       d = 2.0*t*t
     elif group == OrthogonalGroup:
       let zero = realConstant(typeof(d), 0.0)
 
-      d = remixChoose(realPart(x.data[0][0]) < 0.0, inv(zero), zero)
+      d = remixChoose(realComponent(x.data[0][0]) < 0.0, inv(zero), zero)
   elif N == 2 and (group == SpecialUnitaryGroup or
                    group == SymplecticGroup):
     # u = cos θ + i sin θ n·σ, and (u - u†)/2 has norm2 2 sin² θ
     let
       s = sqrt(0.5*norm2((x - adj(x))*0.5))
-      c = 0.5*realPart(trace(x))
+      c = 0.5*realComponent(trace(x))
       t = atan2(s, c)
 
     d = 4.0*t*t
@@ -173,7 +173,7 @@ func groupDistance2Into*[T; N: static[int]; G: LieGroup; R](
     for i in 0..<N: d = d + theta.data[i]*theta.data[i]
     d = 2.0*d
     when group == OrthogonalGroup:
-      d = remixChoose(realPart(determinantOf(x)) < 0.0,
+      d = remixChoose(realComponent(determinantOf(x)) < 0.0,
                       inv(realConstant(typeof(d), 0.0)), d)
   r = convertPrecision(R, d)
 
@@ -187,7 +187,7 @@ template lieNorm2*[T; N: static[int]; G: LieGroup](
   ## SO(2), SO(3) and U(1); the eigenphases of the shifted QR algorithm
   ## (see eigenphases) otherwise. In double precision.
   block:
-    var r = default(typeof(realPart(u.data[0][0])))
+    var r = default(typeof(realComponent(u.data[0][0])))
 
     groupDistance2Into(u, r)
     r
@@ -227,7 +227,7 @@ template oneNorm*[T; N: static[int]; G](
     let
       scale = scaleOf(a)
       x = a*inv(scale)
-    var best = default(typeof(realPart(x.data[0][0])))
+    var best = default(typeof(realComponent(x.data[0][0])))
 
     for j in 0..<N:
       var s = sqrt(norm2(x.data[0][j]))
@@ -245,7 +245,7 @@ template infinityNorm*[T; N: static[int]; G](
     let
       scale = scaleOf(a)
       x = a*inv(scale)
-    var best = default(typeof(realPart(x.data[0][0])))
+    var best = default(typeof(realComponent(x.data[0][0])))
 
     for i in 0..<N:
       var s = sqrt(norm2(x.data[i][0]))

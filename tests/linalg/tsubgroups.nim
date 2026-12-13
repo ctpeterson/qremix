@@ -45,7 +45,7 @@ func retrace[T; N: static[int]; G, H](
   b: Matrix[T, N, H]
 ): float64 {.untyped.} =
   ## Re tr(a b)
-  toDouble(realPart(trace(general(a)*general(b))))
+  toDouble(realComponent(trace(general(a)*general(b))))
 
 proc checkSubgroups[T; N: static[int]; G](
   m: typedesc[Matrix[T, N, G]];

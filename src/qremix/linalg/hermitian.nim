@@ -186,7 +186,7 @@ func fromEigensystem*[T; N: static[int]; R](
 
       for k in 0..<N:
         s = s + (d.data[k]*v.data[i][k])*conj(v.data[j][k])
-      if i == j: result.data[i][i] = element(T, realPart(s))
+      if i == j: result.data[i][i] = element(T, realComponent(s))
       else:
         result.data[i][j] = s
         result.data[j][i] = conj(s)
@@ -197,7 +197,7 @@ func spectralValue[T; N: static[int]; F](
   epsilon: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   var
-    e = default(Vector[typeof(realPart(h.data[0][0])), N])
+    e = default(Vector[typeof(realComponent(h.data[0][0])), N])
     v = default(Matrix[T, N])
 
   jacobiEigensystem(h, e, v, WithVectors)
@@ -214,7 +214,7 @@ func spectralTangent[T; N: static[int]; F](
   # The Daleckii-Krein formula: v (Γ ∘ (v† dh v)) v†, with Γ the divided
   # differences of f between the eigenvalues
   var
-    e = default(Vector[typeof(realPart(h.data[0][0])), N])
+    e = default(Vector[typeof(realComponent(h.data[0][0])), N])
     v = default(Matrix[T, N])
 
   jacobiEigensystem(h, e, v, WithVectors)

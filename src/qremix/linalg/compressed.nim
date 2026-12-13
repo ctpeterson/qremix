@@ -80,14 +80,14 @@ func compressedEight*[T; G; R](
 ): Vector[R, 8] {.untyped, acceleratorInline.} =
   ## Re and Im of u01, u02 and u10, arg u00 and arg u20
   requireSu3(G)
-  result.data[0] = realPart(u.data[0][1])
+  result.data[0] = realComponent(u.data[0][1])
   result.data[1] = imagPart(u.data[0][1])
-  result.data[2] = realPart(u.data[0][2])
+  result.data[2] = realComponent(u.data[0][2])
   result.data[3] = imagPart(u.data[0][2])
-  result.data[4] = realPart(u.data[1][0])
+  result.data[4] = realComponent(u.data[1][0])
   result.data[5] = imagPart(u.data[1][0])
-  result.data[6] = atan2(imagPart(u.data[0][0]), realPart(u.data[0][0]))
-  result.data[7] = atan2(imagPart(u.data[2][0]), realPart(u.data[2][0]))
+  result.data[6] = atan2(imagPart(u.data[0][0]), realComponent(u.data[0][0]))
+  result.data[7] = atan2(imagPart(u.data[2][0]), realComponent(u.data[2][0]))
 
 func thirdRowInto[T; G](u: var Matrix[T, 3, G]) {.untyped, acceleratorInline.} =
   ## c = (a × b)*
@@ -174,7 +174,7 @@ template compressed*[T; G; U; K: static[int]](
   when K != 6 and K != 8:
     {.error: "SU(3) compresses to 6 complex or 8 real numbers".}
   when K == 6: compressedTwelve(u)
-  else: compressedEight(u, typeof(realPart(u.data[0][0])))
+  else: compressedEight(u, typeof(realComponent(u.data[0][0])))
 
 template reconstructed*[X; K: static[int]; U; G](
   c: Vector[X, K];

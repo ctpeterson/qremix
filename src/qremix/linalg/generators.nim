@@ -114,7 +114,7 @@ func generatorsOf*[T; N: static[int]; G: LieGroup; K: static[int]](
 ): array[K, Matrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
   ## The generators for the matrices of m. `generators` computes the size.
   const n = fundamentalSize(Matrix[T, N, G])
-  type R = typeof(realPart(default(T)))
+  type R = typeof(realComponent(default(T)))
   var
     x = default(Vector[R, K])
     t = default(Matrix[T, n])
