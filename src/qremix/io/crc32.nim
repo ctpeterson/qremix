@@ -73,13 +73,17 @@ func updateCrc32*(crc: Crc32; data: pointer; count: int): Crc32 =
     while i + 16 <= count:
       var words = default(array[2, uint64])
       copyMem(addr words, addr bytes[i], 16)
-      let
-        a = words[0] xor uint64(result)
-        b = words[1]
+      # Only the first four bytes meet the remainder. The other twelve are
+      # looked up and combined first, and these four last, so that from one
+      # remainder to the next there are four lookups and four xors.
+      let first = uint32(words[0]) xor result
       result = 0
+      for k in 4..<8:
+        result = result xor tables[15-k][(words[0] shr (8*k)) and 255'u64]
       for k in 0..<8:
-        result = result xor tables[15-k][(a shr (8*k)) and 255'u64] xor
-          tables[7-k][(b shr (8*k)) and 255'u64]
+        result = result xor tables[7-k][(words[1] shr (8*k)) and 255'u64]
+      for k in 0..<4:
+        result = result xor tables[15-k][(first shr (8*k)) and 255'u32]
       i += 16
   while i < count:
     result = updateCrc32(result, bytes[i])
