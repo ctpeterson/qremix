@@ -31,6 +31,8 @@ SOFTWARE.
 import qremix/rng/generators/canonical
 import qremix/rng/generators/seedsequence
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const Mask48 = (1'u64 shl 48) - 1
 
 type Ranlux48* = object
@@ -38,7 +40,7 @@ type Ranlux48* = object
   pos, used: int
   borrow: uint64
 
-func reset(r: var Ranlux48) =
+func reset(r: var Ranlux48) {.acceleratorInline.} =
   r.borrow = uint64(r.words[11] == 0)
   r.pos = 0
   r.used = 0
@@ -75,7 +77,7 @@ func seedIndep*[I, J: SomeInteger](
   ## Seed the stream of a site with the seed_seq of `seed` and `index`.
   r.seedSequence(siteWords(uint64(seed), uint64(index)))
 
-func step(r: var Ranlux48): uint64 =
+func step(r: var Ranlux48): uint64 {.acceleratorInline.} =
   let
     minuend = r.words[(r.pos+7) mod 12]
     subtrahend = r.words[r.pos] + r.borrow
@@ -86,7 +88,7 @@ func step(r: var Ranlux48): uint64 =
 
 func high*(r: typedesc[Ranlux48]): uint = uint(Mask48)
 
-func next*(r: var Ranlux48): uint =
+func next*(r: var Ranlux48): uint {.acceleratorInline.} =
   if r.used == 11:
     for i in 11..<389: discard r.step()
     r.used = 0
@@ -97,5 +99,9 @@ func skip*(r: var Ranlux48; count: uint64) =
   for i in 0'u64..<count: discard r.next()
 
 func integer*(r: var Ranlux48): int = int(r.next())
-func uniform*(r: var Ranlux48): float64 = canonicalUniform(r)
-func gaussian*(r: var Ranlux48): float64 = canonicalGaussian(r)
+func uniform*(
+  r: var Ranlux48
+): float64 {.acceleratorInline.} = canonicalUniform(r)
+func gaussian*(
+  r: var Ranlux48
+): float64 {.acceleratorInline.} = canonicalGaussian(r)

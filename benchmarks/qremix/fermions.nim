@@ -37,7 +37,7 @@ type
   Color* = Vector[Complex[D]]
   Hops* = Vector[Su3, 8] ## The links to the neighbours, forward and backward
 
-func sign(x: Coordinates; mu: int): float64 =
+func sign(x: Coordinates; mu: int): float64 {.acceleratorInline.} =
   ## The staggered sign of direction mu
   var total = 0
   for nu in 0..<mu: total += x[nu]

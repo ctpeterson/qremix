@@ -29,7 +29,9 @@ SOFTWARE.
 ## QEX's implementation follows Salmon, Moraes, Dror and Shaw's Random123.
 ## See ATTRIBUTION.md.
 
-func highProduct(a, b: uint64): uint64 =
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+func highProduct(a, b: uint64): uint64 {.acceleratorInline.} =
   # High 64 bits from four 32-bit partial products. Each sum fits in uint64.
   const mask = 0xffffffff'u64
   let
@@ -39,7 +41,10 @@ func highProduct(a, b: uint64): uint64 =
 
   (a shr 32)*(b shr 32) + (mid shr 32) + (carry shr 32)
 
-func philoxBlock*(counter: array[4, uint64]; seed: uint64): array[4, uint64] =
+func philoxBlock*(
+  counter: array[4, uint64];
+  seed: uint64
+): array[4, uint64] {.acceleratorInline.} =
   ## Transform one counter block with the QEX seed-to-key convention.
   const
     m0 = 0xd2e7470ee14c6c93'u64

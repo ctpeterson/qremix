@@ -29,7 +29,9 @@ SOFTWARE.
 
 import qremix/backend/devicemath
 
-func canonicalUniform*[R](r: var R): float64 {.untyped.} =
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+func canonicalUniform*[R](r: var R): float64 {.untyped, acceleratorInline.} =
   ## Two draws, the first the less significant, as a real in [0, 1)
   let
     base = float64(R.high) + 1.0

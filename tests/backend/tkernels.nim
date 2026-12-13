@@ -44,7 +44,7 @@ proc make[T](
 ): Field[T] {.untyped.} =
   if packed: l.newField(T) else: l.newField(T, layout = Lexicographic)
 
-func pattern(site, part: int): Complex[D] =
+func pattern(site, part: int): Complex[D] {.acceleratorInline.} =
   let k = site*7 + part*5
   Complex[D](float64(k mod 23) - 11.0, float64(k mod 19) - 9.0)
 

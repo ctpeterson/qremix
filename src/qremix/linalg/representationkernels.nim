@@ -53,7 +53,9 @@ import qremix/linalg/scalars
 import qremix/linalg/algebrabases
 import qremix/linalg/algebrakernels
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 type
   GroupProduct* = object
@@ -66,7 +68,7 @@ func product[T; N: static[int]; G, H; P](
   u: Matrix[T, N, G];
   du: Matrix[T, N, H];
   p, k, q, l: int
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   when P is TangentProduct:
     du.data[p][k]*conj(u.data[q][l]) + u.data[p][k]*conj(du.data[q][l])
   else: u.data[p][k]*conj(u.data[q][l])
@@ -76,13 +78,13 @@ func plainProduct[T; N: static[int]; G, H; P](
   u: Matrix[T, N, G];
   du: Matrix[T, N, H];
   p, k, q, l: int
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   ## u_pk u_ql, or its derivative, without a conjugate
   when P is TangentProduct:
     du.data[p][k]*u.data[q][l] + u.data[p][k]*du.data[q][l]
   else: u.data[p][k]*u.data[q][l]
 
-func cartanScale(k: int): float64 =
+func cartanScale(k: int): float64 {.acceleratorInline.} =
   ## sqrt(2/(k(k + 1))): Cartan coordinate k of a matrix m is this times
   ## Σ_{l<k} Im m_ll - k Im m_kk
   sqrt(2.0/float64(k*(k + 1)))
@@ -95,7 +97,7 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
   mode: typedesc[P];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Ad(u) of the group of tag S, U(n), SU(n), O(n) or SO(n), with
   ## GroupProduct, or its derivative along du with TangentProduct: column b
   ## holds the coordinates of u t_b u† (or of du t_b u† + u t_b du†), from
@@ -208,7 +210,7 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
 func commutatorEntry[T; N: static[int]; G](
   x: Matrix[T, N, G];
   kind, i, j, p, q: int
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   ## Entry (p, q) of [x, t] for the generator t of kind 0, (E_ji - E_ij)/2 of
   ## the pair (i, j), of kind 1, i(E_ij + E_ji)/2, or of kind 2, Cartan
   ## generator i
@@ -242,7 +244,7 @@ func adjointAlgebraStructuredInto*[T, E; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   x: Matrix[T, N, G];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## ad(x) of the algebra of tag S, of U(n), SU(n), O(n) or SO(n): column b
   ## holds the coordinates of [x, t_b], from its entries on and above the
   ## diagonal when antihermitian, and of its projection otherwise
@@ -306,7 +308,7 @@ func twoIndexStructuredInto*[T; N, K: static[int]; G, H, I; S, P](
   mode: typedesc[P];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† u e_B uᵀ), or its derivative along du: u_ik u_jl ±
   ## u_il u_jk for A = (i, j) and B = (k, l), sqrt(2) u_id u_jd and
   ## sqrt(2) u_dk u_dl against a diagonal E_dd, and u_dd'²
@@ -345,7 +347,7 @@ func twoIndexAlgebraStructuredInto*[T; N, K: static[int]; G, H; S](
   r: var Matrix[T, K, H];
   tag: typedesc[S];
   x: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† (x e_B + e_B xᵀ)): x_jl δ_ik ± x_jk δ_il + x_ik δ_jl ±
   ## x_il δ_jk for A = (i, j) and B = (k, l), and the like for the
   ## diagonal
@@ -402,7 +404,7 @@ func adjointAlgebraSmallInto*[T, E; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   x: Matrix[T, N, G];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## ad(x) of su(2) or su(3): ad(x)_ab = Σ_c f_cba x^c, with the coordinates
   ## x^c of x (of its projection unless antihermitian) and the structure
   ## constants f of generators.nim written out, [t_c, t_b] = Σ_a f_cba t_a

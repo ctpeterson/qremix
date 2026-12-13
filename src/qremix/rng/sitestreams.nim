@@ -38,6 +38,8 @@ import qremix/rng/generators/mt19937
 import qremix/rng/generators/ranlux48
 import qremix/rng/generators/sitmo
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type SiteEngine = Mt19937|Ranlux48|Sitmo|RngMilcV7|CountedGenerator|
                   ConcatGenerator
 
@@ -45,7 +47,7 @@ func siteStream*[R](
   algorithm: typedesc[R];
   seed: uint64,
   globalSite: uint64
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## Pass globalLinear(lattice, index, parity) as the site identifier.
   result = default(R)
   result.seedIndep(seed, globalSite)

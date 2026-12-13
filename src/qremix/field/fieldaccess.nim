@@ -66,9 +66,15 @@ proc baseAt[T, M; L: static[int]](
   )
   hostData(v.lease)
 
-func baseAt[T, M, I](v: KernelView[T, M]; n: I): pointer = v.data
+func baseAt[T, M, I](
+  v: KernelView[T, M];
+  n: I
+): pointer {.acceleratorInline.} = v.data
 
-func offsetPointer(base: pointer; offset: int): pointer {.inline.} =
+func offsetPointer(
+  base: pointer;
+  offset: int
+): pointer {.acceleratorInline.} =
   # The sum of integers would hide from compilers what it points into.
   let bytes = cast[ptr UncheckedArray[uint8]](base)
   cast[pointer](addr bytes[offset])
@@ -81,11 +87,11 @@ func address[T, M](v: KernelView[T, M]): KernelAddress =
 
 proc base(a: HostAddress): pointer = hostData(a.lease)
 
-func base(a: KernelAddress): pointer = a.base
+func base(a: KernelAddress): pointer {.acceleratorInline.} = a.base
 
 proc shadow(a: HostAddress): pointer = coverageMap(a.lease)
 
-func shadow(a: KernelAddress): pointer = a.shadow
+func shadow(a: KernelAddress): pointer {.acceleratorInline.} = a.shadow
 
 template checkBytes(a, offset, T, lane, writing: untyped) {.untyped.} =
   when defined(remixCheckDiscard):
@@ -102,7 +108,7 @@ template checkBytes(a, offset, T, lane, writing: untyped) {.untyped.} =
 # A lane component may be discontinuous (e.g. the real/imaginary parts).
 # Read and write only this lane. This also permits two work items in the same
 # packed word to update their respective nested tensor components concurrently.
-proc readValue[T](p: pointer; lane: int): T {.untyped.} =
+proc readValue[T](p: pointer; lane: int): T {.untyped, acceleratorInline.} =
   if lane < 0: result = cast[ptr T](p)[]
   else:
     let size = leafBytes(default(T))
@@ -115,7 +121,14 @@ proc readValue[T](p: pointer; lane: int): T {.untyped.} =
     for c in 0..<sizeof(T) div size:
       for b in 0..<size: dst[c*size + b] = src[(c*RemixLanes + lane)*size + b]
 
-proc writeValue[T](p: pointer; lane: int; x: T) {.untyped.} =
+proc writeValue[T](
+  p: pointer;
+  lane: int;
+  x: T
+) {.untyped, acceleratorInline, noinline.} =
+  ## A call on a processor: inlined there, the stores of a whole site spread
+  ## through the code that computes it, which takes longer than one copy of
+  ## the finished site (a twelfth longer for the force of a gauge field).
   if lane < 0: cast[ptr T](p)[] = x
   else:
     let
@@ -130,7 +143,7 @@ func laneOffset[T; L: static[int]](
   n: LaneIndex[L];
   order: FieldLayout;
   t: typedesc[T]
-): int =
+): int {.acceleratorInline.} =
   if order == Lexicographic: n.slot*sizeof(T) else: n.outer*L*sizeof(T)
 
 proc getLane[T, M, V; L: static[int]](
@@ -138,7 +151,7 @@ proc getLane[T, M, V; L: static[int]](
   n: LaneIndex[L];
   site: typedesc[T];
   mode: typedesc[M]
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   let p = baseAt(v, n)
 
   checkBytes(
@@ -158,7 +171,7 @@ proc putSite[T, M, V; L: static[int]](
   n: LaneIndex[L];
   x: T;
   mode: typedesc[M]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   when M is Read: {.error: "cannot write a Read view".}
   let p = baseAt(v, n)
 
@@ -174,28 +187,30 @@ proc putSite[T, M, V; L: static[int]](
     type P = packedType(T, L)
     putLane(cast[ptr UncheckedArray[P]](p)[n.outer], n.lane, x)
 
-proc loadCell[T, A](v: SiteCell[T, A]): T {.untyped.} =
+proc loadCell[T, A](v: SiteCell[T, A]): T {.untyped, acceleratorInline.} =
   checkBytes(v.address, v.offset, T, v.lane, false)
   readValue[T](offsetPointer(base(v.address), v.offset), v.lane)
 
 converter value*[T, A; N: static[int]](
   v: SiteCell[Vector[T, N], A]
-): Vector[T, N] {.untyped, sideEffect.} =
+): Vector[T, N] {.untyped, sideEffect, acceleratorInline.} =
   ## Load what a cell refers to.
   loadCell(v)
 
 converter value*[T, A; N: static[int]; G](
   v: SiteCell[Matrix[T, N, G], A]
-): Matrix[T, N, G] {.untyped, sideEffect.} =
+): Matrix[T, N, G] {.untyped, sideEffect, acceleratorInline.} =
   loadCell(v)
 
-func value*[T](v: T): T =
+func value*[T](v: T): T {.acceleratorInline.} =
   ## Anything else is its own value.
   v
 
 # Templates find these from modules that import only a part of QrEmiX.
-func loaded[T](x: T): T = x
-proc loaded[T, A](x: SiteCell[T, A]): T {.untyped.} = loadCell(x)
+func loaded[T](x: T): T {.acceleratorInline.} = x
+proc loaded[T, A](
+  x: SiteCell[T, A]
+): T {.untyped, acceleratorInline.} = loadCell(x)
 
 template norm2*[T, A](x: SiteCell[T, A]): untyped {.untyped.} = norm2(loaded(x))
 
@@ -221,7 +236,7 @@ proc element[T, A, U](
   v: SiteCell[T, A];
   i: int;
   component: typedesc[U]
-): SiteCell[U, A] {.untyped.} =
+): SiteCell[U, A] {.untyped, acceleratorInline.} =
   let stride = if v.lane < 0: sizeof(U) else: sizeof(U)*RemixLanes
 
   SiteCell[U, A](address: v.address, offset: v.offset + i*stride, lane: v.lane)
@@ -229,33 +244,33 @@ proc element[T, A, U](
 proc `[]`*[T, A; N: static[int]](
   v: SiteCell[Vector[T, N], A];
   i: int
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   loadCell(element(v, componentIndex(i, N - 1), T))
 
 proc `[]`*[T, A; N, K: static[int]; G](
   v: SiteCell[Vector[Matrix[T, K, G], N], A];
   i: int
-): SiteCell[Matrix[T, K, G], A] {.untyped.} =
+): SiteCell[Matrix[T, K, G], A] {.untyped, acceleratorInline.} =
   element(v, componentIndex(i, N - 1), Matrix[T, K, G])
 
 proc `[]`*[T, A; N, K: static[int]](
   v: SiteCell[Vector[Vector[T, K], N], A];
   i: int
-): SiteCell[Vector[T, K], A] {.untyped.} =
+): SiteCell[Vector[T, K], A] {.untyped, acceleratorInline.} =
   element(v, componentIndex(i, N - 1), Vector[T, K])
 
 proc `[]`*[T, A; N: static[int]; G](
   v: SiteCell[Matrix[T, N, G], A];
   i: int,
   j: int
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   loadCell(element(v, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T))
 
 proc `[]`*[T, A; N, K: static[int]; G, H](
   v: SiteCell[Matrix[Matrix[T, K, H], N, G], A];
   i: int,
   j: int
-): SiteCell[Matrix[T, K, H], A] {.untyped.} =
+): SiteCell[Matrix[T, K, H], A] {.untyped, acceleratorInline.} =
   element(
     v,
     componentIndex(i, N - 1)*N + componentIndex(j, N - 1),
@@ -273,7 +288,10 @@ proc `[]`*[T, A; N, K: static[int]; G](
     Vector[T, K]
   )
 
-proc writeCell[T, A, X](e: SiteCell[T, A]; x: X) {.untyped.} =
+proc writeCell[T, A, X](
+  e: SiteCell[T, A];
+  x: X
+) {.untyped, acceleratorInline.} =
   let
     item = value(x)
     location = offsetPointer(base(e.address), e.offset)
@@ -290,7 +308,7 @@ proc `[]=`*[T, A, X; N: static[int]](
   v: SiteCell[Vector[T, N], A];
   i: int;
   x: X
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   writeCell(element(v, componentIndex(i, N - 1), T), x)
 
 proc `[]=`*[T, A, X; N: static[int]; G](
@@ -298,7 +316,7 @@ proc `[]=`*[T, A, X; N: static[int]; G](
   i: int,
   j: int;
   x: X
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   writeCell(
     element(v, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T),
     x
@@ -393,7 +411,7 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
 proc `[]`*[T, M; L: static[int]](
   v: KernelView[T, M];
   n: LaneIndex[L]
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   getLane(v, n, T, M)
 
 proc wordAt[T, M; L: static[int]](
@@ -414,7 +432,7 @@ proc `[]=`*[T, M; L: static[int]](
   v: KernelView[T, M];
   n: LaneIndex[L];
   x: T
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   putSite(v, n, x, M)
 
 proc `[]=`*[T, M, A; L: static[int]](
@@ -434,7 +452,7 @@ proc `[]=`*[T, M, X; L: static[int]](
 proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
   v: KernelView[Vector[T, N], M];
   n: LaneIndex[L]
-): SiteCell[Vector[T, N], KernelAddress] {.untyped.} =
+): SiteCell[Vector[T, N], KernelAddress] {.untyped, acceleratorInline.} =
   discard baseAt(v, n)
   SiteCell[Vector[T, N], KernelAddress](
     address: address(v),
@@ -445,7 +463,7 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
 proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
   v: KernelView[Matrix[T, N, G], M];
   n: LaneIndex[L]
-): SiteCell[Matrix[T, N, G], KernelAddress] {.untyped.} =
+): SiteCell[Matrix[T, N, G], KernelAddress] {.untyped, acceleratorInline.} =
   discard baseAt(v, n)
   SiteCell[Matrix[T, N, G], KernelAddress](
     address: address(v),
@@ -485,7 +503,7 @@ proc readPart[T, M, C; L: static[int]](
   n: LaneIndex[L];
   i: int;
   part: typedesc[C]
-): C {.untyped.} =
+): C {.untyped, acceleratorInline.} =
   type P = packedType(C, L)
   checkBytes(
     address(v),

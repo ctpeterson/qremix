@@ -32,10 +32,12 @@ SOFTWARE.
 import qremix/field/tensors
 import qremix/field/groups/sets
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 func trusted*[T, U; N: static[int]; G, H](
   target: typedesc[Matrix[U, N, G]];
   m: Matrix[T, N, H]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## m, taken to be in the set of target, with the numbers of m: no check is
   ## made and nothing is projected. `lieGroupProjection` and
   ## `lieAlgebraProjection` put a matrix in a set.
@@ -43,7 +45,9 @@ func trusted*[T, U; N: static[int]; G, H](
 
 func unit[T: SomeFloat](t: typedesc[T]): T = T(1)
 func unit[P: static[int]](t: typedesc[Real[P]]): Real[P] = Real[P](1.0)
-func unit[P: static[int]](t: typedesc[Complex[P]]): Complex[P] =
+func unit[P: static[int]](
+  t: typedesc[Complex[P]]
+): Complex[P] {.acceleratorInline.} =
   Complex[P](1.0, 0.0)
 
 func unit[P, L: static[int]](
@@ -56,7 +60,7 @@ func unit[T; L: static[int]](t: typedesc[Word[T, L]]): Word[T, L] {.untyped.} =
 
 func identity*[T; N: static[int]; G](
   target: typedesc[Matrix[T, N, G]]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## The unit matrix of the type of target, which is in every group
   result = default(Matrix[T, N, G])
   for i in 0..<N: result.data[i][i] = unit(T)
@@ -64,7 +68,7 @@ func identity*[T; N: static[int]; G](
 func `*`*[T; N: static[int]; G: LieGroup](
   a: Matrix[T, N, G];
   b: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   Matrix[T, N, G](data: (general(a)*general(b)).data)
 
 func `*`*[P, L, N: static[int]; G: LieGroup](

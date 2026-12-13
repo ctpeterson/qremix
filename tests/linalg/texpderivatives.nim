@@ -55,7 +55,7 @@ import exponentialchecks
 func series[T; N: static[int]; G, H](
   x: Matrix[T, N, G];
   y: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## Σ_k ad_x^k(y)/(k + 1)! to 40 terms
   var
     term = general(y)

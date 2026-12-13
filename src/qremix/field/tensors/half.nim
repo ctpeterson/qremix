@@ -27,11 +27,13 @@ SOFTWARE.
 ## IEEE 754 binary16 storage. Arithmetic widens to binary32 and rounds each
 ## result back to binary16, so the same operations work in a device closure.
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type Half* = object
   ## A binary16 number, as its bits
   bits*: uint16
 
-func roundRight(x: uint64; shift: int): uint64 =
+func roundRight(x: uint64; shift: int): uint64 {.acceleratorInline.} =
   let halfway = 1'u64 shl (shift - 1)
 
   (x + halfway - 1'u64 + ((x shr shift) and 1'u64)) shr shift
@@ -42,7 +44,7 @@ func convertHalf(
   fraction: uint64;
   special: bool;
   width: static[int]
-): Half =
+): Half {.acceleratorInline.} =
   var magnitude = 0'u64
 
   if special:
@@ -58,7 +60,7 @@ func convertHalf(
 
   Half(bits: sign or uint16(magnitude))
 
-func toHalf*(x: float32): Half =
+func toHalf*(x: float32): Half {.acceleratorInline.} =
   ## x rounded to the nearest binary16, ties to even. Too large a number
   ## becomes an infinity.
   let
@@ -73,7 +75,7 @@ func toHalf*(x: float32): Half =
     23
   )
 
-func toHalf*(x: float64): Half =
+func toHalf*(x: float64): Half {.acceleratorInline.} =
   ## Round the original binary64 once; conversion via float32 would change
   ## results just above or below binary16 rounding midpoints.
   let
@@ -88,7 +90,7 @@ func toHalf*(x: float64): Half =
     52
   )
 
-func toSingle*(x: Half): float32 =
+func toSingle*(x: Half): float32 {.acceleratorInline.} =
   ## x exactly, as every binary16 number is a binary32 number
   let sign = (uint32(x.bits) and 0x8000'u32) shl 16
   var
@@ -108,14 +110,24 @@ func toSingle*(x: Half): float32 =
 
   cast[float32](raw)
 
-func `+`*(a, b: Half): Half = toHalf(toSingle(a) + toSingle(b))
+func `+`*(
+  a, b: Half
+): Half {.acceleratorInline.} = toHalf(toSingle(a) + toSingle(b))
 
-func `-`*(a, b: Half): Half = toHalf(toSingle(a) - toSingle(b))
+func `-`*(
+  a, b: Half
+): Half {.acceleratorInline.} = toHalf(toSingle(a) - toSingle(b))
 
-func `*`*(a, b: Half): Half = toHalf(toSingle(a)*toSingle(b))
+func `*`*(
+  a, b: Half
+): Half {.acceleratorInline.} = toHalf(toSingle(a)*toSingle(b))
 
-func `/`*(a, b: Half): Half = toHalf(toSingle(a)/toSingle(b))
+func `/`*(
+  a, b: Half
+): Half {.acceleratorInline.} = toHalf(toSingle(a)/toSingle(b))
 
-func `-`*(a: Half): Half = Half(bits: a.bits xor 0x8000'u16)
+func `-`*(
+  a: Half
+): Half {.acceleratorInline.} = Half(bits: a.bits xor 0x8000'u16)
 
 func `==`*(a, b: Half): bool = toSingle(a) == toSingle(b)

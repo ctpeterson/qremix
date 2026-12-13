@@ -18,6 +18,7 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | Views that open a field for reading, writing or overwriting, and keep its host and device copies coherent | `lattice/Lattice_view.h`, `allocator` | `backend/execution.nim`, `backend/memory.nim` |
 | Keeping freed device memory for later allocations of the same size, and moving the fields unused for longest off a full device | `allocator` | `backend/memory.nim` |
 | Site loops with one body for CPUs and GPUs (`accelerator_for`) | `threads/Accelerator.h` | `compiler/parallel.nim`, `compiler/outline.nim`, `backend/threads.nim` |
+| Marking every function that kernels call to be inlined (`accelerator_inline`) | `threads/Accelerator.h` | `backend/accelerator.nim`, `compiler/acceleratorinline.nim`, `compiler/deviceclosure.nim` |
 | Loops that handle whole SIMD words on a CPU and single lanes on a GPU (`coalescedRead`) | `tensors/Tensor_SIMT.h` | `compiler/parallel.nim`, `field/fieldaccess.nim` |
 | Whole-field expressions evaluated in one loop | `lattice/Lattice_ET.h` | `field/expressions.nim`, `compiler/pointwise.nim` |
 | Comparisons that give a mask for each site, taking each site's value by a mask as Grid's `where` does, and `LatticeCoordinate` | `lattice/Lattice_comparison.h`, `lattice/Lattice_where.h`, `lattice/Lattice_coordinate.h` | `field/tensors/masks.nim`, `field/expressions.nim`, `compiler/remixstatements.nim` |

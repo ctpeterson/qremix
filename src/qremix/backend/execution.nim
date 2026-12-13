@@ -50,6 +50,8 @@ import qremix/field/tensors
 export sequestration, session
 export geometry, tensors
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const UnsetLoopParity = -2
 
 # Without an accelerator, every parallel loop runs on the host.
@@ -310,17 +312,21 @@ proc storageReady*[T](f: Field[T]): bool =
   ## Whether the field has contents
   ready(f.owner.buffer)
 
-func leafBytes[T](value: T): int = sizeof(T)
+func leafBytes[T](value: T): int {.acceleratorInline.} = sizeof(T)
 
-func leafBytes[P: static[int]](value: Complex[P]): int {.untyped.} =
+func leafBytes[P: static[int]](
+  value: Complex[P]
+): int {.untyped, acceleratorInline.} =
   sizeof(value.re)
 
-func leafBytes[T; N: static[int]](value: Vector[T, N]): int {.untyped.} =
+func leafBytes[T; N: static[int]](
+  value: Vector[T, N]
+): int {.untyped, acceleratorInline.} =
   leafBytes(value.data[0])
 
 func leafBytes[T; N: static[int]; G](
   value: Matrix[T, N, G]
-): int {.untyped.} =
+): int {.untyped, acceleratorInline.} =
   leafBytes(value.data[0][0])
 
 func componentBytes*[T](f: Field[T]): int {.untyped.} =
@@ -509,7 +515,7 @@ template capturedCoordinates(l: untyped): untyped {.untyped.} =
 func storageSite[L: static[int]](
   d: KernelDomain[PackedLane, L];
   i: int
-): LaneIndex[L] =
+): LaneIndex[L] {.acceleratorInline.} =
   ## The word and lane of the site at index i, without its slot
   LaneIndex[L](
     outer: wordOf(i, L), lane: laneOf(i, L), identity: d.shape.identity
@@ -524,7 +530,7 @@ func storageSite[L: static[int]](
 func storageSite[L: static[int]](
   d: KernelDomain[ScalarSite, L];
   i: int
-): LaneIndex[L] =
+): LaneIndex[L] {.acceleratorInline.} =
   siteAt(d, i)
 
 template domainStorageSite(d, i: untyped): untyped {.untyped.} =
@@ -640,7 +646,7 @@ proc captureAt[T, M, K; L: static[int]](
 func viewIn[T, M, K; L: static[int]](
   v: KernelView[T, M];
   d: KernelDomain[K, L]
-): KernelView[T, M] {.untyped.} =
+): KernelView[T, M] {.untyped, acceleratorInline.} =
   ## A view in a kernel. If the loop is over packed fields, the kernel need not
   ## look for the layout. For two layouts, a GPU would keep two addresses of
   ## every component in registers.

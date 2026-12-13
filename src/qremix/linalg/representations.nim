@@ -61,6 +61,8 @@ import qremix/linalg/algebraflops
 
 export algebraflops
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 template fundamentalSize*[T; N: static[int]; G](
   m: typedesc[Matrix[T, N, G]]
 ): int {.untyped.} =
@@ -81,7 +83,7 @@ template representationSizeOf*[T; N: static[int]; G; R](
   representationSize(groupKind(G), representationKind(R),
                      fundamentalSize(Matrix[T, N, G]))
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func representation*[
   T;
@@ -93,7 +95,7 @@ func representation*[
 ](
   u: Matrix[T, N, G];
   target: typedesc[Matrix[U, K, H]]
-): Matrix[T, K, H] {.untyped.} =
+): Matrix[T, K, H] {.untyped, acceleratorInline.} =
   ## The matrix of the group element u, of a fundamental representation, in
   ## the representation of target, of the same group: Ad(u) in the basis of
   ## the generators, or S → u S uᵀ in the basis of the two-index space. Only
@@ -108,7 +110,7 @@ func representationOfAlgebra[T; N: static[int]; G; K: static[int]; H](
   r: var Matrix[T, K, Algebra[H]];
   x: Matrix[T, N, Algebra[G]];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const ok = representationKind(G) == FundamentalRepresentation and
     isRepresentationOf(groupKind(H), representationKind(H), K, groupKind(G), N)
 
@@ -118,7 +120,7 @@ func representationOfAlgebra[T; N: static[int]; G; K: static[int]; H](
 func representation*[T; N: static[int]; G; U; K: static[int]; H](
   x: Matrix[T, N, Algebra[G]];
   target: typedesc[Matrix[U, K, Algebra[H]]]
-): Matrix[T, K, Algebra[H]] {.untyped.} =
+): Matrix[T, K, Algebra[H]] {.untyped, acceleratorInline.} =
   ## The matrix of the algebra element x in the representation of target:
   ## ad(x), or S → x S + S xᵀ. It is linear in x, and a homomorphism of Lie
   ## algebras. target may name the group, as
@@ -128,7 +130,7 @@ func representation*[T; N: static[int]; G; U; K: static[int]; H](
 func representation*[T; N: static[int]; G; U; K: static[int]; H: LieGroup](
   x: Matrix[T, N, Algebra[G]];
   target: typedesc[Matrix[U, K, H]]
-): Matrix[T, K, Algebra[H]] {.untyped.} =
+): Matrix[T, K, Algebra[H]] {.untyped, acceleratorInline.} =
   representationOfAlgebra(result, x, true)
 
 func representationTangent*[
@@ -143,7 +145,7 @@ func representationTangent*[
   u: Matrix[T, N, G];
   du: Matrix[T, N, E];
   target: typedesc[Matrix[U, K, H]]
-): Matrix[T, K] {.untyped.} =
+): Matrix[T, K] {.untyped, acceleratorInline.} =
   ## The derivative of representation(u, target) along du, a general matrix
   const ok = representationKind(G) == FundamentalRepresentation and
     isRepresentationOf(groupKind(H), representationKind(H), K, groupKind(G), N)
@@ -163,7 +165,7 @@ func representationCotangent*[
   u: Matrix[T, N, G];
   sigma: Matrix[T, K, E];
   target: typedesc[Matrix[U, K, H]]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of representation(u, target): the general matrix c with
   ## Re tr(c† du) = Re tr(σ† representationTangent(u, du, target)) for all du
   const ok = representationKind(G) == FundamentalRepresentation and
@@ -183,7 +185,7 @@ func representationTangentOfAlgebra[
   dx: Matrix[T, N, E];
   source: typedesc[G];
   tag: typedesc[H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const ok = representationKind(G) == FundamentalRepresentation and
     isRepresentationOf(groupKind(H), representationKind(H), K, groupKind(G), N)
 
@@ -204,7 +206,7 @@ func representationCotangentOfAlgebra[
   sigma: Matrix[T, K, E];
   source: typedesc[G];
   tag: typedesc[H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const ok = representationKind(G) == FundamentalRepresentation and
     isRepresentationOf(groupKind(H), representationKind(H), K, groupKind(G), N)
 
@@ -218,7 +220,7 @@ func representationTangent*[T; N: static[int]; G, E; U; K: static[int]; H](
   x: Matrix[T, N, Algebra[G]];
   dx: Matrix[T, N, E];
   target: typedesc[Matrix[U, K, Algebra[H]]]
-): Matrix[T, K] {.untyped.} =
+): Matrix[T, K] {.untyped, acceleratorInline.} =
   ## representation(p, target) for p the projection of dx, a general
   ## matrix, onto the algebra: the map is linear
   representationTangentOfAlgebra(result, dx, G, H)
@@ -234,14 +236,14 @@ func representationTangent*[
   x: Matrix[T, N, Algebra[G]];
   dx: Matrix[T, N, E];
   target: typedesc[Matrix[U, K, H]]
-): Matrix[T, K] {.untyped.} =
+): Matrix[T, K] {.untyped, acceleratorInline.} =
   representationTangentOfAlgebra(result, dx, G, H)
 
 func representationCotangent*[T; N: static[int]; G, E; U; K: static[int]; H](
   x: Matrix[T, N, Algebra[G]];
   sigma: Matrix[T, K, E];
   target: typedesc[Matrix[U, K, Algebra[H]]]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The adjoint of representationTangent under Re tr(a† b): the
   ## projection onto the algebra of the adjoint of the map
   representationCotangentOfAlgebra(result, sigma, G, H)
@@ -257,7 +259,7 @@ func representationCotangent*[
   x: Matrix[T, N, Algebra[G]];
   sigma: Matrix[T, K, E];
   target: typedesc[Matrix[U, K, H]]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   representationCotangentOfAlgebra(result, sigma, G, H)
 
 {.pop.}

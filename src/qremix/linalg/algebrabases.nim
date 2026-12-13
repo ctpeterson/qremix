@@ -43,6 +43,8 @@ import qremix/field/groups
 
 import qremix/backend/devicemath
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   GroupKind* = enum
     ## The group that a tag names. SpecialSymplectic is Symplectic.
@@ -253,7 +255,7 @@ func pairStart(n, i: int): int =
   ## The first pair of n indices whose smaller index is i
   i*(2*n - i - 1) div 2
 
-func pairRow*(n, s: int): int =
+func pairRow*(n, s: int): int {.acceleratorInline.} =
   ## The smaller index of pair s of n indices: the number of rows i ≥ 1 that
   ## start at or before s. The loop takes n - 1 steps whatever s is, so that
   ## it always ends and unrolls on every device; s past the last pair gives
@@ -262,15 +264,19 @@ func pairRow*(n, s: int): int =
   for i in 1..<n:
     if pairStart(n, i) <= s: inc result
 
-func pairColumn*(n, s: int): int =
+func pairColumn*(n, s: int): int {.acceleratorInline.} =
   ## The larger index of pair s of n indices
   let i = pairRow(n, s)
 
   s - pairStart(n, i) + i + 1
 
-func pairCount*(n: int): int = n*(n - 1) div 2
+func pairCount*(n: int): int {.acceleratorInline.} = n*(n - 1) div 2
 
-func put[S](m: var S; row, column: int; re, im: float64) {.untyped.} =
+func put[S](
+  m: var S;
+  row, column: int;
+  re, im: float64
+) {.untyped, acceleratorInline.} =
   m.entries[m.count] = BasisEntry(row: row, column: column, re: re, im: im)
   inc m.count
 
@@ -278,7 +284,7 @@ func putGenerator*[S](
   t: var S;
   group: GroupKind;
   n, a: int
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Generator a of the Lie algebra of the group of n by n matrices, an
   ## antihermitian (for orthogonal groups antisymmetric) matrix with
   ## 2 Re tr(t_a† t_b) = δ_ab: Grid's generator times i. For SU(n), the
@@ -364,7 +370,7 @@ func isCentral*(group: GroupKind; n, a: int): bool =
 # tr(e_A† e_B), in Grid's order: the pairs (i, j) with i > j, i from 1 and j
 # from 0, then the diagonal.
 
-func twoIndexPairs(n: int; skip: int): int =
+func twoIndexPairs(n: int; skip: int): int {.acceleratorInline.} =
   ## The pairs before the diagonal part, leaving out pair (skip, 0)
   if skip > 0: pairCount(n) - 1 else: pairCount(n)
 
@@ -373,7 +379,7 @@ func putBasis*[S](
   group: GroupKind;
   representation: RepresentationKind;
   n, index: int
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Basis matrix e_index of the space of a two-index representation of the
   ## group of n by n matrices: symmetric matrices, traceless for orthogonal
   ## groups, or antisymmetric ones, Ω-traceless for symplectic groups: the

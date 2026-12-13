@@ -39,14 +39,16 @@ import std/math
 
 type ProductsCheck = object
 
-func partner[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func partner[T; N: static[int]](
+  a: Matrix[T, N]
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The second factor: aᵀ, which the host forms exactly too
   transpose(a)
 
 func apply[T; N: static[int]](
   f: typedesc[ProductsCheck];
   x: Matrix[T, N]
-): Vector[T, 3*N*N] {.untyped.} =
+): Vector[T, 3*N*N] {.untyped, acceleratorInline.} =
   let
     b = partner(x)
     p = productOf(x, b)

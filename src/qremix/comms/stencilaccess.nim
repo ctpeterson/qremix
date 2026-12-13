@@ -381,10 +381,12 @@ proc acquireRead(ctx: Context; g: StencilGeometry): StencilCore =
 
 func core*(s: StencilCore): StencilCore = s
 
-func `[]`*(s: StencilCore; k: int): StencilPoint =
+func `[]`*(s: StencilCore; k: int): StencilPoint {.acceleratorInline.} =
   StencilPoint(ordinal: componentIndex(k, s.count - 1))
 
-func stencilOrdinal(k: int): StencilPoint = StencilPoint(ordinal: k)
+func stencilOrdinal(
+  k: int
+): StencilPoint {.acceleratorInline.} = StencilPoint(ordinal: k)
 
 func `->`*[I](n: I; entry: StencilPoint): ShiftedSite[I] =
   ## Select the neighbor of this site when indexing a field in a kernel.
@@ -395,7 +397,10 @@ func newStencilSchedule(): StencilSchedule = StencilSchedule()
 func interiorOrder(plan: StencilSchedule): unchecked ptr UncheckedArray[int32] =
   plan.order
 
-func stencilIndex(order: unchecked ptr UncheckedArray[int32]; i: int): int =
+func stencilIndex(
+  order: unchecked ptr UncheckedArray[int32];
+  i: int
+): int {.acceleratorInline.} =
   if order == nil: i else: int(order[i])
 
 proc needHalo[T, S, K; L: static[int]](
@@ -670,7 +675,10 @@ proc bindStencil[T, S, K; L: static[int]](
 
   panic("field has no exchange for this stencil in the active Halo scope")
 
-func partAt[C](base: pointer; offset: int): ptr C {.untyped, inline.} =
+func partAt[C](
+  base: pointer;
+  offset: int
+): ptr C {.untyped, acceleratorInline.} =
   cast[ptr C](offsetPointer(base, offset))
 
 # These read the component C at an offset in each site, which may be all of it.
@@ -679,7 +687,7 @@ proc readPhysical[C, T, K; L: static[int]](
   v: StencilInput[T, K];
   slot: int,
   offset: int
-): C {.untyped.} =
+): C {.untyped, acceleratorInline.} =
   # There is one base, whose memory a GPU then knows. With a choice of two,
   # compilers may load either from an address on the stack.
   type P = packedType(T, L)
@@ -694,7 +702,7 @@ func neighbour[T, K](
   site: int,
   step: int;
   point: StencilPoint
-): int {.untyped, inline.} =
+): int {.untyped, acceleratorInline.} =
   ## The entry of a site for a point of the stencil
   let k = componentIndex(point.ordinal, v.points - 1)
   if v.parities != nil:
@@ -708,7 +716,7 @@ proc readShifted[T, K, C; L: static[int]](
   entry: StencilPoint;
   offset: int;
   part: typedesc[C]
-): C {.untyped.} =
+): C {.untyped, acceleratorInline.} =
   when K is PackedLane:
     readPhysical[C, T, K, L](
       v, neighbour(v, n.outer*L + n.lane, 1, entry), offset

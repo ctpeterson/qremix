@@ -31,6 +31,8 @@ SOFTWARE.
 import qremix/rng/generators/canonical
 import qremix/rng/generators/seedsequence
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const
   Size = 624
   TopBit = 0x80000000'u32
@@ -68,7 +70,7 @@ func seedIndep*[I, J: SomeInteger](
 
 func high*(r: typedesc[Mt19937]): uint = uint(high(uint32))
 
-func next*(r: var Mt19937): uint =
+func next*(r: var Mt19937): uint {.acceleratorInline.} =
   if r.pos == Size:
     for i in 0..<Size:
       let y = (r.words[i] and TopBit) or (r.words[(i+1) mod Size] and
@@ -88,5 +90,9 @@ func skip*(r: var Mt19937; count: uint64) =
   for i in 0'u64..<count: discard r.next()
 
 func integer*(r: var Mt19937): int = int(r.next())
-func uniform*(r: var Mt19937): float64 = canonicalUniform(r)
-func gaussian*(r: var Mt19937): float64 = canonicalGaussian(r)
+func uniform*(
+  r: var Mt19937
+): float64 {.acceleratorInline.} = canonicalUniform(r)
+func gaussian*(
+  r: var Mt19937
+): float64 {.acceleratorInline.} = canonicalGaussian(r)

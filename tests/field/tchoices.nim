@@ -45,7 +45,7 @@ proc start(grid: Lattice[RemixLanes]; x: var Field[Real[D]]) =
 proc valueAt(grid: Lattice[RemixLanes]; n: LaneIndex[RemixLanes]): float64 =
   float64(grid.globalLinear(n, UnsetParity)) - 60.0
 
-proc band(x: Real[D]): Real[D] =
+proc band(x: Real[D]): Real[D] {.acceleratorInline.} =
   ## A procedure that branches takes one site.
   result = Real[D](2)
   if x < 0.0: result = Real[D](-1)

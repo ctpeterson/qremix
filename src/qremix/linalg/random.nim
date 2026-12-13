@@ -72,11 +72,13 @@ import qremix/linalg/algebraflops
 
 export algebraflops
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 func symplecticFromGaussian[T; N: static[int]](
   z: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## Columns k and k + n, for k < n = N/2, made orthonormal against those
   ## before them from column k of z: classical Gram-Schmidt, applied twice
   ## (Giraud, Langou and Rozložník, Comput. Math. Appl. 50 (2005) 1069), on
@@ -116,7 +118,7 @@ func symplecticFromGaussian[T; N: static[int]](
 func haarFromGaussianOf[T; N: static[int]; E; G](
   z: Matrix[T, N, E];
   tag: typedesc[G]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The Haar element of the group of tag G, in its fundamental
   ## representation, from z
   const group = groupKind(G)
@@ -146,7 +148,7 @@ func haarFromGaussianOf[T; N: static[int]; E; G](
 func haarFromGaussian*[T; N: static[int]; E; U; K: static[int]; G: LieGroup](
   z: Matrix[T, N, E];
   target: typedesc[Matrix[U, K, G]]
-): Matrix[T, K, G] {.untyped.} =
+): Matrix[T, K, G] {.untyped, acceleratorInline.} =
   ## The Haar-distributed element of target's group, in target's
   ## representation, made from z, an N by N matrix of independent standard
   ## normal numbers, N = fundamentalSize(target), complex for complex groups

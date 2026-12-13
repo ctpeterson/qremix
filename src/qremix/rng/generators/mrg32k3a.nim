@@ -31,6 +31,8 @@ SOFTWARE.
 
 import qremix/backend/devicemath
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const
   M1 = 4294967087'u64
   M2 = 4294944443'u64
@@ -71,20 +73,28 @@ const
     [3859662829'u32, 4292754251'u32, 3708466080'u32]
   ]
 
-func transform(a: Transition; x: State; m: uint64): State =
+func transform(
+  a: Transition;
+  x: State;
+  m: uint64
+): State {.acceleratorInline.} =
   result = default(State)
   for i in 0..<3:
     var v = 0'u64
     for j in 0..<3: v += (uint64(a[i][j])*uint64(x[j])) mod m
     result[i] = uint32(v mod m)
 
-func square(a: Transition; m: uint64): Transition =
+func square(a: Transition; m: uint64): Transition {.acceleratorInline.} =
   result = default(Transition)
   for j in 0..<3:
     let col = transform(a, [a[0][j], a[1][j], a[2][j]], m)
     for i in 0..<3: result[i][j] = col[i]
 
-func advance(state: var State; m, count: uint64; base: Natural) =
+func advance(
+  state: var State;
+  m, count: uint64;
+  base: Natural
+) {.acceleratorInline.} =
   let extra = if base >= 76: base - 76 else: base
   var
     a = default(Transition)
@@ -104,7 +114,11 @@ func advance(state: var State; m, count: uint64; base: Natural) =
     n = n shr 1
     if n != 0: a = square(a, m)
 
-func skip*(r: var MRG32k3a; offset: uint64; base: Natural = 0) =
+func skip*(
+  r: var MRG32k3a;
+  offset: uint64;
+  base: Natural = 0
+) {.acceleratorInline.} =
   ## Advance by offset * 2^base draws.
   advance(r.first, M1, offset, base)
   advance(r.second, M2, offset, base)
@@ -113,7 +127,7 @@ func seedIndep*[I, J: SomeInteger](
   r: var MRG32k3a;
   seed: I;
   index: J
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Seed both states from `seed`, then start subsequence `index`.
   let s = uint64(seed)
 
@@ -130,7 +144,7 @@ func seedIndep*[I, J: SomeInteger](
 
   r.skip(uint64(index), 76)
 
-func draw(r: var MRG32k3a): int64 =
+func draw(r: var MRG32k3a): int64 {.acceleratorInline.} =
   var
     x = (1403580'i64*int64(r.first[1]) -
          810728'i64*int64(r.first[0])) mod int64(M1)
@@ -145,7 +159,7 @@ func draw(r: var MRG32k3a): int64 =
 
   if x > y: x - y else: x - y + int64(M1)
 
-func high*(t: typedesc[MRG32k3a]): uint = uint(M1 - 1'u64)
+func high*(t: typedesc[MRG32k3a]): uint {.acceleratorInline.} = uint(M1 - 1'u64)
 
 func high*(r: MRG32k3a): uint = uint(M1 - 1'u64)
 
@@ -153,15 +167,15 @@ func maxInt*(t: typedesc[MRG32k3a]): int = int(M1 - 1'u64)
 
 func numInts*(t: typedesc[MRG32k3a]): int = int(M1)
 
-func next*(r: var MRG32k3a): uint = uint(r.draw() - 1)
+func next*(r: var MRG32k3a): uint {.acceleratorInline.} = uint(r.draw() - 1)
 
 func integer*(r: var MRG32k3a): int = int(r.draw() - 1)
 
-func uniform*(r: var MRG32k3a): float64 =
+func uniform*(r: var MRG32k3a): float64 {.acceleratorInline.} =
   ## A real in (0, 1)
   float64(r.draw())*2.328306549295728e-10
 
-func gaussian*(r: var MRG32k3a): float64 =
+func gaussian*(r: var MRG32k3a): float64 {.acceleratorInline.} =
   ## A standard normal variate by the Box-Muller transform, from two draws
   let
     u = r.uniform()

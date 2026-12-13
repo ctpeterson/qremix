@@ -32,11 +32,13 @@ SOFTWARE.
 
 import qremix/field/tensors
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 func drawInto[T: SomeFloat|Half; R](
   x: var T;
   r: var R;
   normal: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   if normal: x = convertPrecision(T, r.gaussian())
   else: x = convertPrecision(T, r.uniform())
 
@@ -66,7 +68,7 @@ func drawInto[T, R; N: static[int]](
   x: var Matrix[T, N];
   r: var R;
   normal: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N:
     for j in 0..<N: drawInto(x.data[i][j], r, normal)
 

@@ -125,7 +125,7 @@ template stencilFamilyPoint(
 func familyPoint[Mapping: static[string]](
   family: StencilFamily[Mapping];
   ordinal: int
-): StencilPoint {.inline.} =
+): StencilPoint {.acceleratorInline.} =
   stencilOrdinal(componentIndex(ordinal, high(int)))
 
 # Pack all bracket arguments before substituting the static family mapping.
@@ -142,7 +142,10 @@ template `[]`*[Mapping: static[string]](
   keys: varargs[int]
 ): StencilPoint {.plugin: "../compiler/stencilsyntax".}
 
-func `[]`*(view: NamedStencilView; k: int): StencilPoint = view.core[k]
+func `[]`*(
+  view: NamedStencilView;
+  k: int
+): StencilPoint {.acceleratorInline.} = view.core[k]
 
 proc add*[Schema: static[string]](
   stencil: Stencil[Schema];

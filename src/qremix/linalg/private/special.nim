@@ -37,56 +37,65 @@ SOFTWARE.
 
 import qremix/backend/devicemath
 
-{.push inline, noinit.}
+{.push noinit.}
 
 # The parts of site numbers, and numbers made from them
 
-func reOf[P: static[int]](x: Real[P]): Real[P] = x
+func reOf[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} = x
 
-func reOf[P, L: static[int]](x: Word[Real[P], L]): Word[Real[P], L] = x
+func reOf[P, L: static[int]](
+  x: Word[Real[P], L]
+): Word[Real[P], L] {.acceleratorInline.} = x
 
-func reOf[P: static[int]](z: Complex[P]): Real[P] {.untyped.} =
+func reOf[P: static[int]](
+  z: Complex[P]
+): Real[P] {.untyped, acceleratorInline.} =
   Real[P](value: z.re)
 
 func reOf[P, L: static[int]](
   z: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = Real[P](value: z.re.data[i])
 
-func imOf[P: static[int]](z: Complex[P]): Real[P] {.untyped.} =
+func imOf[P: static[int]](
+  z: Complex[P]
+): Real[P] {.untyped, acceleratorInline.} =
   Real[P](value: z.im)
 
 func imOf[P, L: static[int]](
   z: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = Real[P](value: z.im.data[i])
 
-func entryOf[P: static[int]](t: typedesc[Real[P]]; re: Real[P]): Real[P] =
+func entryOf[P: static[int]](
+  t: typedesc[Real[P]];
+  re: Real[P]
+): Real[P] {.acceleratorInline.} =
   ## The number of type t with real part re, and imaginary part im if given
   re
 
 func entryOf[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: Real[P]
-): Complex[P] {.untyped.} =
+): Complex[P] {.untyped, acceleratorInline.} =
   Complex[P](re: re.value, im: im.value)
 
 func entryOf[P: static[int]](
   t: typedesc[Complex[P]];
   re: Real[P]
-): Complex[P] {.untyped.} =
+): Complex[P] {.untyped, acceleratorInline.} =
   Complex[P](re: re.value, im: (0.0*re).value)
 
 func entryOf[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   re: Word[Real[P], L]
-): Word[Real[P], L] =
+): Word[Real[P], L] {.acceleratorInline.} =
   re
 
 func entryOf[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re, im: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   for i in 0..<L:
     result.re.data[i] = re.data[i].value
     result.im.data[i] = im.data[i].value
@@ -94,28 +103,30 @@ func entryOf[P, L: static[int]](
 func entryOf[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   entryOf(PackedComplex[P, L], re, 0.0*re)
 
-func expi[P: static[int]](x: Real[P]): Complex[P] {.untyped.} =
+func expi[P: static[int]](
+  x: Real[P]
+): Complex[P] {.untyped, acceleratorInline.} =
   ## e^(ix) for a real x
   entryOf(Complex[P], cos(x), sin(x))
 
 func expi[P, L: static[int]](
   x: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   entryOf(PackedComplex[P, L], cos(x), sin(x))
 
 # Special functions of real site values, lane by lane in double precision
 
-func cardinalSine(x: float64): float64 =
+func cardinalSine(x: float64): float64 {.acceleratorInline.} =
   ## sin(x)/x, and its series where x is too small to divide by
   let
     series = 1.0 - x*x/6.0
     quotient = deviceSin(x)/x
   if abs(x) < 1.0e-4: series else: quotient
 
-func xiOne(x: float64): float64 =
+func xiOne(x: float64): float64 {.acceleratorInline.} =
   ## (x cos x - sin x)/x³ = Σ_k (-1)^k 2k x^(2k-2)/(2k+1)!, k ≥ 1, the ξ₁ of
   ## Morningstar and Peardon, by its series where the formula cancels
   let y = x*x
@@ -129,20 +140,20 @@ func xiOne(x: float64): float64 =
   result = (x*deviceCos(x) - deviceSin(x))/(x*y)
   if abs(x) < 1.0: result = series
 
-func sinc[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+func sinc[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
   Real[P](cardinalSine(toDouble(x)))
 
 func sinc[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = sinc(x.data[i])
 
-func xi1[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+func xi1[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
   Real[P](xiOne(toDouble(x)))
 
 func xi1[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = xi1(x.data[i])
 
 # Scaling and squaring. A matrix of norm n is scaled by 2^-s, with s the
@@ -150,7 +161,7 @@ func xi1[P, L: static[int]](
 # site s is a number; for a word it is a number in each lane, and a loop over
 # the squarings runs to the largest of them, each lane taking only its own.
 
-func squaringCount(n, theta: float64; most: int): int =
+func squaringCount(n, theta: float64; most: int): int {.acceleratorInline.} =
   ## The smallest s ≥ 0 with n/2^s < theta, at most `most`. ilogb takes the
   ## exponent without a branch; NaN and infinity give `most`.
   let
@@ -162,52 +173,62 @@ func squarings[P: static[int]](
   n: Real[P];
   theta: float64;
   most: int
-): int {.untyped.} =
+): int {.untyped, acceleratorInline.} =
   squaringCount(toDouble(n), theta, most)
 
 func squarings[P, L: static[int]](
   n: Word[Real[P], L];
   theta: float64;
   most: int
-): Word[int, L] {.untyped.} =
+): Word[int, L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = squarings(n.data[i], theta, most)
 
-func largestLane(s: int): int = s
+func largestLane(s: int): int {.acceleratorInline.} = s
 
-func largestLane[L: static[int]](s: Word[int, L]): int {.untyped.} =
+func largestLane[L: static[int]](
+  s: Word[int, L]
+): int {.untyped, acceleratorInline.} =
   result = s.data[0]
   for i in 1..<L: result = max(result, s.data[i])
 
-func halvings[P: static[int]](s: int; n: Real[P]): Real[P] {.untyped.} =
+func halvings[P: static[int]](
+  s: int;
+  n: Real[P]
+): Real[P] {.untyped, acceleratorInline.} =
   ## 2^-s, exactly
   Real[P](deviceScalbn(1.0, int32(-s)))
 
 func halvings[P, L: static[int]](
   s: Word[int, L];
   n: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = halvings(s.data[i], n.data[i])
 
-func doublings[P: static[int]](s: int; n: Real[P]): Real[P] {.untyped.} =
+func doublings[P: static[int]](
+  s: int;
+  n: Real[P]
+): Real[P] {.untyped, acceleratorInline.} =
   ## 2^s, exactly
   Real[P](deviceScalbn(1.0, int32(s)))
 
 func doublings[P, L: static[int]](
   s: Word[int, L];
   n: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = doublings(s.data[i], n.data[i])
 
-func nearestWhole(x: float64): float64 =
+func nearestWhole(x: float64): float64 {.acceleratorInline.} =
   ## The integer nearest x, halves away from zero
   deviceTrunc(x + deviceCopySign(0.5, x))
 
-func nearest[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+func nearest[P: static[int]](
+  x: Real[P]
+): Real[P] {.untyped, acceleratorInline.} =
   Real[P](nearestWhole(toDouble(x)))
 
 func nearest[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = nearest(x.data[i])
 
 # The eigenphases of a matrix of SU(3) from its trace t: by Cayley and
@@ -218,7 +239,7 @@ func nearest[P, L: static[int]](
 # or cube root of the rounding, which is ample for finding the largest gap
 # between them on the unit circle, the only use made of them.
 
-func cubeRootCut(tr, ti: float64): float64 =
+func cubeRootCut(tr, ti: float64): float64 {.acceleratorInline.} =
   ## The middle of the largest gap between the eigenphases of a matrix of
   ## SU(3) of trace tr + i ti, less π
   let
@@ -269,12 +290,14 @@ func cubeRootCut(tr, ti: float64): float64 =
     widest = max(below, above)
   (if widest >= around: centre else: high + 0.5*around) - 3.141592653589793
 
-func su3Cut[P: static[int]](t: Complex[P]): Real[P] {.untyped.} =
+func su3Cut[P: static[int]](
+  t: Complex[P]
+): Real[P] {.untyped, acceleratorInline.} =
   Real[P](cubeRootCut(t.re, t.im))
 
 func su3Cut[P, L: static[int]](
   t: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L:
     result.data[i] = Real[P](cubeRootCut(t.re.data[i], t.im.data[i]))
 

@@ -347,7 +347,9 @@ proc main() =
     var objects: seq[string] = @[]
 
     for file in p.objects: objects.add file.path
-    let kernels = writeDeviceClosure(main, device, objects, p.backend == "cuda")
+    let kernels = writeDeviceClosure(main, device, objects,
+      cuda = p.backend == "cuda", accelerator = p.backend != "cpu",
+      library = expandFilename(nimonyBin.parentDir / "lib") & DirSep)
 
     # The compiler driver of QrEmiX links MPI's libraries as well.
     p.linker = currentSourcePath().parentDir / "remixcc"

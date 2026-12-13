@@ -33,11 +33,13 @@ import qremix/rng/generators/canonical
 import qremix/rng/generators/seedsequence
 import qremix/rng/generators/threefry4x64
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type Sitmo* = object
   key, counter, blockWords: array[4, uint64]
   part: int
 
-func restart(r: var Sitmo; index: uint64) =
+func restart(r: var Sitmo; index: uint64) {.acceleratorInline.} =
   r.counter = [0'u64, 0, 0, index]
   r.blockWords = threefryBlock(r.counter, r.key)
   r.part = 0
@@ -50,7 +52,7 @@ func seedSequence*[M: static[int]](
   r: var Sitmo;
   input: array[M, uint32];
   index: uint64 = 0
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Key the engine from a seed_seq of the input. The counter starts with
   ## `index` in its high word.
   var words = default(array[8, uint32])
@@ -70,24 +72,28 @@ func seedIndep*[I, J: SomeInteger](
 
 func high*(r: typedesc[Sitmo]): uint = uint(high(uint32))
 
-func skip*(r: var Sitmo; count: uint64) =
+func skip*(r: var Sitmo; count: uint64) {.acceleratorInline.} =
   let bits = uint64(r.part) + (count and 7)
   var carry = (count shr 3) + (bits shr 3)
   r.part = int(bits and 7)
-  if carry == 0: return
-  for i in 0..<4:
-    let old = r.counter[i]
-    r.counter[i] = old + carry
-    carry = uint64(r.counter[i] < old)
-    if carry == 0: break
-  r.blockWords = threefryBlock(r.counter, r.key)
+  # A branch, not an early return: a kernel inlines this, and C++ forbids the
+  # jump of a return over the declaration of the block's words.
+  if carry != 0:
+    for i in 0..<4:
+      let old = r.counter[i]
+      r.counter[i] = old + carry
+      carry = uint64(r.counter[i] < old)
+      if carry == 0: break
+    r.blockWords = threefryBlock(r.counter, r.key)
 
-func next*(r: var Sitmo): uint =
+func next*(r: var Sitmo): uint {.acceleratorInline.} =
   let word = r.blockWords[r.part shr 1]
   result = uint((word shr ((r.part and 1)*32)) and 0xffffffff'u64)
   if r.part == 7: r.skip(1)
   else: inc r.part
 
 func integer*(r: var Sitmo): int = int(r.next())
-func uniform*(r: var Sitmo): float64 = canonicalUniform(r)
-func gaussian*(r: var Sitmo): float64 = canonicalGaussian(r)
+func uniform*(r: var Sitmo): float64 {.acceleratorInline.} = canonicalUniform(r)
+func gaussian*(
+  r: var Sitmo
+): float64 {.acceleratorInline.} = canonicalGaussian(r)

@@ -50,6 +50,8 @@ import qremix/linalg/inverses
 import qremix/linalg/eigensystems
 import qremix/linalg/hermitian
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   PolarDecomposition*[T; N: static[int]] = object
     ## m = unitary positive, with unitary unitary and positive Hermitian
@@ -76,7 +78,7 @@ const
     ## 4 √ε in double precision: how near the force filter's shift an
     ## eigenvalue must be for rounding to decide whether the filter applies
 
-{.push inline, noinit.}
+{.push noinit.}
 
 # Checks
 
@@ -130,7 +132,7 @@ template isPolar*[T; N: static[int]](a, w: Matrix[T, N]): untyped {.
 # The unitary factor
 
 func polarUnitaryGeneral*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## w = u v† from the singular value decomposition a = u s v†, in the
   ## working precision of a (Higham, "Functions of Matrices" (2008),
@@ -143,7 +145,7 @@ func polarUnitaryGeneral*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
   u*adj(v)
 
 func polarUnitaryOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The unitary factor of x in its working precision: by Cayley-Hamilton
   ## up to N = 3 where eigenvaluesAgree and isPolar hold, and by the
@@ -172,7 +174,7 @@ func polarUnitaryOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
 # of a†a is below it (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eq.
 # (44); Follana et al., Phys. Rev. D 75 (2007) 054502, eq. (C23)).
 
-func shiftOf[R](smallest, delta: R): R {.untyped.} =
+func shiftOf[R](smallest, delta: R): R {.untyped, acceleratorInline.} =
   remixChoose(smallest < delta, delta, realConstant(R, 0.0))
 
 func polarDerivativeClosed*[T; N: static[int]; R; M; V](
@@ -180,7 +182,7 @@ func polarDerivativeClosed*[T; N: static[int]; R; M; V](
   delta: R;
   ok: var M;
   direction: typedesc[V]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## With WithVectors, the tangent of the unitary factor of the scaled a
   ## along d, and otherwise its cotangent for the cotangent d, times the
   ## scale, for N ≤ 3 by Cayley-Hamilton and the closed Sylvester solution
@@ -219,7 +221,7 @@ func polarDerivativeGeneral*[T; N: static[int]; R; V](
   a, d: Matrix[T, N];
   delta: R;
   direction: typedesc[V]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## polarDerivativeClosed for any N and every site, from the singular
   ## value decomposition a = u s v†: h = v (s² + δ)^(1/2) v†, and L_h is
   ## inverted in the eigenbasis v of h (Grid-HISQ's polarDeriv)
@@ -258,20 +260,20 @@ func polarDerivativeGeneral*[T; N: static[int]; R; V](
 func polarCotangentGeneralOf[T; N: static[int]; R](
   a, d: Matrix[T, N];
   delta: R
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polarDerivativeGeneral(a, d, delta, WithoutVectors)
 
 func polarTangentGeneralOf[T; N: static[int]; R](
   a, d: Matrix[T, N];
   delta: R
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polarDerivativeGeneral(a, d, delta, WithVectors)
 
 func polarDerivativeOf*[T; N: static[int]; V](
   x, d: Matrix[T, N];
   cutoff: float64;
   direction: typedesc[V]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent (WithVectors) or cotangent of the unitary factor of x, in
   ## its working precision, with a force filter of that cutoff where it is
   ## positive
@@ -293,7 +295,7 @@ func polarDerivativeOf*[T; N: static[int]; V](
 # Public functions
 
 func polar*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The unitary factor w = m (m†m)^(-1/2) of the polar decomposition m = w
   ## h, the unitary matrix nearest to m in the Frobenius norm (Higham,
@@ -313,7 +315,7 @@ func polar*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
 
 func polarDecomposition*[T; N: static[int]; G](
   m: Matrix[T, N, G]
-): PolarDecomposition[T, N] {.untyped.} =
+): PolarDecomposition[T, N] {.untyped, acceleratorInline.} =
   ## m = unitary positive, with unitary = polar(m) and positive = the
   ## Hermitian part of unitary† m, which is (m†m)^(1/2)
   let
@@ -326,7 +328,7 @@ func polarDecomposition*[T; N: static[int]; G](
 func polarTangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   dm: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of polar at m along dm: dm z - w z L_h⁻¹(dm†m + m†dm) z
   ## with z = h⁻¹ and L_h(x) = h x + x h, the exact derivative of m (m†m)^(-1/2)
   ## (Hasenfratz, Hoffmann and Schaefer, JHEP 05 (2007) 029; as Grid-HISQ's
@@ -349,7 +351,7 @@ func polarTangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   dm: Matrix[T, N, H];
   filter: ForceFilter
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of polar with the force filter: m†m + cutoff in place of
   ## m†m where the smallest eigenvalue of m†m is below the cutoff
   ## (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eq. (44))
@@ -360,7 +362,7 @@ func polarTangent*[T; N: static[int]; G, H](
 func polarCotangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   g: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of polar at m for the cotangent g of its value, under Re
   ## tr(a† b): g z - m L_h⁻¹(z (m†g + g†m) z) with z = (m†m)^(-1/2), h =
   ## (m†m)^(1/2) and L_h(x) = h x + x h, which is the force of the unitary
@@ -382,7 +384,7 @@ func polarCotangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   g: Matrix[T, N, H];
   filter: ForceFilter
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of polar with the force filter of HISQ (Bazavov et al.,
   ## Phys. Rev. D 82 (2010) 074501, eq. (44)): m†m + cutoff in place of m†m
   ## in z and h where the smallest eigenvalue of m†m is below the cutoff, as

@@ -36,6 +36,8 @@ import qremix/io/regions
 import qremix/io/sharedfile
 import qremix/io/sitetypes
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const NotLinks* = "this format holds gauge fields as fields of Matrix " &
                   "sites, one for each direction, or one field of " &
                   "Vector[Matrix, d] sites"
@@ -194,7 +196,7 @@ proc plaquette*[T](u: openArray[Field[T]]): float64 {.untyped.} =
 
 func restoreRow[P, N: static[int]; G](
   u: var Matrix[Complex[P], N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   when N == 2:
     u[1, 0] = -conj(u[0, 1])
     u[1, 1] = conj(u[0, 0])

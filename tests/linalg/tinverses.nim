@@ -62,7 +62,7 @@ func binomial(n, k: int): float64 =
 func apply[T; N: static[int]](
   f: typedesc[DeterminantCheck];
   x: Matrix[T, N]
-): Vector[T, 1] {.untyped.} =
+): Vector[T, 1] {.untyped, acceleratorInline.} =
   result = default(Vector[T, 1])
   result[0] = determinant(x)
 
@@ -86,7 +86,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LogDeterminantCheck];
   x: Matrix[T, N]
-): Vector[T, 1] {.untyped.} =
+): Vector[T, 1] {.untyped, acceleratorInline.} =
   result = default(Vector[T, 1])
   result[0] = logDeterminant(x)
 
@@ -109,7 +109,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[InverseCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   inverse(x)
 
 func errorOf[E; N: static[int]](
@@ -132,7 +132,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[AdjugateCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   adjugate(x)
 
 func errorOf[E; N: static[int]](
@@ -158,7 +158,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SolveCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   solve(x, column(direction(Matrix[T, N], 0, 1), 0))
 
 func errorOf[E; N: static[int]](
@@ -184,7 +184,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SolveMatrixCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   solve(x, direction(Matrix[T, N], 0, 2))
 
 func errorOf[E; N: static[int]](
@@ -204,7 +204,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[CharacteristicCheck];
   x: Matrix[T, N]
-): Vector[T, N + 1] {.untyped.} =
+): Vector[T, N + 1] {.untyped, acceleratorInline.} =
   characteristicPolynomial(x)
 
 func errorOf[E; N, K: static[int]](
@@ -231,7 +231,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LogTangentCheck];
   x: Matrix[T, N]
-): Vector[T, 1] {.untyped.} =
+): Vector[T, 1] {.untyped, acceleratorInline.} =
   result = default(Vector[T, 1])
   result[0] = logDeterminantTangent(x, maxAbs(x)*direction(Matrix[T, N], 0, 3))
 
@@ -257,7 +257,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LogCotangentCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   logDeterminantCotangent(x, direction(Matrix[T, N], 0, 4)[0, 0])
 
 func errorOf[E; N: static[int]](
@@ -282,7 +282,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[GroupInverseCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   let
     u = trusted(UnitaryMatrix[D, N], x)
     v = inverse(u)

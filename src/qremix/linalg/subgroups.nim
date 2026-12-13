@@ -56,13 +56,18 @@ import qremix/field/groups
 import qremix/linalg/scalars
 import qremix/linalg/algebrabases
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type SubgroupAxes = object
   ## The axes of a subgroup, and whether it also acts, conjugated, on the
   ## axes n further on, as the second kind of subgroup of Sp(2n)
   first, second: int
   doubled: bool
 
-func subgroupAxes(group: GroupKind; n, k: int): SubgroupAxes =
+func subgroupAxes(
+  group: GroupKind;
+  n, k: int
+): SubgroupAxes {.acceleratorInline.} =
   if group == SymplecticGroup:
     let h = n div 2
     if k < h: SubgroupAxes(first: k, second: k + h, doubled: false)
@@ -81,13 +86,13 @@ template subgroupCount*[T; N: static[int]; G](
   ## n(n + 1)/2 for Sp(2n), and 0 for other groups. A constant.
   subgroupCountOf(groupKind(G), N)
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func extractSubgroupOf[T; N: static[int]; G; S](
   w: Matrix[T, N, G];
   k: int;
   tag: typedesc[S]
-): Matrix[T, 2] {.untyped.} =
+): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## The orthogonal projection of the 2 by 2 block of w on axes k onto the
   ## span of SU(2) (Cabibbo and Marinari, Phys. Lett. B 119 (1982) 387)
   const
@@ -124,7 +129,7 @@ func extractSubgroup*[T; N: static[int]; G; U; H: LieGroup](
   w: Matrix[T, N, G];
   k: int;
   target: typedesc[Matrix[U, N, H]]
-): Matrix[T, 2] {.untyped.} =
+): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## q, the projection onto the real span of SU(2) of the part of w that
   ## subgroup k of the group of target sees: for a in that span,
   ## Re tr(embedSubgroup(a, k, target) w) = Re tr(a q) + a constant. w is
@@ -135,7 +140,7 @@ func extractSubgroup*[T; N: static[int]; G; U; H: LieGroup](
 func extractSubgroup*[T; N: static[int]; G: LieGroup](
   w: Matrix[T, N, G];
   k: int
-): Matrix[T, 2] {.untyped.} =
+): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## The same for w of the group itself
   extractSubgroupOf(w, k, G)
 
@@ -143,7 +148,7 @@ func embedSubgroup*[T; N: static[int]; G: LieGroup; U; H](
   r: Matrix[U, 2, H];
   k: int;
   target: typedesc[Matrix[T, N, G]]
-): Matrix[U, N, G] {.untyped.} =
+): Matrix[U, N, G] {.untyped, acceleratorInline.} =
   ## The matrix of target's group that acts as r, of SU(2), in subgroup k:
   ## the unit matrix with r in the rows and columns of the subgroup's axes,
   ## and for the second kind of subgroup of Sp(2n), r̄ in those n further on.
@@ -175,7 +180,7 @@ func applySubgroup*[T; N: static[int]; G: LieGroup; H](
   r: Matrix[T, 2, H];
   k: int;
   u: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## embedSubgroup(r, k, typeof(u))*u, of u's group for r of SU(2),
   ## computed on the rows that change: 4 complex multiply-adds per column
   ## rather than a product of matrices
@@ -208,7 +213,7 @@ func applySubgroup*[T; N: static[int]; G: LieGroup; H](
 
 func overrelaxation*[T; G](
   q: Matrix[T, 2, G]
-): Matrix[T, 2, SpecialUnitary[Fundamental]] {.untyped.} =
+): Matrix[T, 2, SpecialUnitary[Fundamental]] {.untyped, acceleratorInline.} =
   ## The overrelaxation step of a subgroup with extracted part q, of the
   ## real span of SU(2): r = (q†)²/det(q), the element of SU(2) that leaves
   ## Re tr(r q) unchanged and is farthest from the unit (Creutz, Phys. Rev.

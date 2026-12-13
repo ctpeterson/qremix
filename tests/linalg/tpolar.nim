@@ -72,7 +72,7 @@ func product[E, F; N: static[int]; G, H](
 func apply[T; N: static[int]](
   f: typedesc[PolarCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polar(x)
 
 func errorOf[E; N: static[int]](
@@ -89,7 +89,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[UnitarityCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polar(x)
 
 func errorOf[E; N: static[int]](
@@ -105,7 +105,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[DecompositionCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let d = polarDecomposition(x)
   result = default(Vector[T, 2*N*N])
   for i in 0..<N:
@@ -140,7 +140,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedPolarCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
     a = general(widen(x))
     scaled = a*inv(scaleOf(a))
@@ -170,7 +170,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[TangentCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polarTangent(x, maxAbs(x)*direction(Matrix[T, N], 0, 3))
 
 func errorOf[E; N: static[int]](
@@ -192,7 +192,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[CotangentCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polarCotangent(x, direction(Matrix[T, N], 0, 4))
 
 func errorOf[E; N: static[int]](
@@ -237,7 +237,7 @@ func filteredCondition[N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[FilteredCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   polarCotangent(x, direction(Matrix[T, N], 0, 6), ForceFilter(cutoff: cutoff))
 
 func errorOf[E; N: static[int]](
@@ -269,7 +269,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[FilteredAdjointCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
     filter = ForceFilter(cutoff: cutoff)
     t = polarTangent(x, maxAbs(x)*direction(Matrix[T, N], 0, 3), filter)
@@ -306,7 +306,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedDerivativeCheck];
   x: Matrix[T, N]
-): Vector[T, 4*N*N] {.untyped.} =
+): Vector[T, 4*N*N] {.untyped, acceleratorInline.} =
   let
     a = general(widen(x))
     scale = scaleOf(a)
@@ -356,7 +356,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[GroupDerivativeCheck];
   x: Matrix[T, N]
-): Vector[T, 3*N*N] {.untyped.} =
+): Vector[T, 3*N*N] {.untyped, acceleratorInline.} =
   let
     u = trusted(UnitaryMatrix[D, N], x)
     d = direction(Matrix[T, N], 0, 3)

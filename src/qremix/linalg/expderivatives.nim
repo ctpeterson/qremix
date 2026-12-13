@@ -89,6 +89,8 @@ from qremix/linalg/eigensystems import jacobiEigensystem, WithVectors,
 from qremix/linalg/factorizations import eliminate, substituteBackward,
   luFlops, triangularSolveFlops
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 include private/special
 
 const
@@ -102,17 +104,17 @@ const
     1.0/1307674368000.0, 1.0/20922789888000.0, 1.0/355687428096000.0
   ]
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func negated[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N, G] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   trusted(Matrix[T, N, G], -general(x))
 
 func dexp*[T; N: static[int]; G, H](
   x: Matrix[T, N, G];
   y: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## dexp_x(y) = expTangent(x, y) e^(-x), in the algebra of x for x and y in
   ## it
   expTangent(x, y)*general(exp(negated(x)))
@@ -120,7 +122,7 @@ func dexp*[T; N: static[int]; G, H](
 func dexpInverse*[T; N: static[int]; G, H](
   x: Matrix[T, N, G];
   z: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## y with dexp_x(y) = z: logTangent(e^x, z e^x), projected onto the algebra
   ## for x of an algebra
   let u = exp(x)
@@ -130,7 +132,9 @@ func dexpInverse*[T; N: static[int]; G, H](
 # Taylor polynomial of degree 16, r = e^b - 1 = b φ(b), then s times
 # φ → φ (r + 2)/2 and r → r (r + 2)
 
-func phiOne[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func phiOne[T; N: static[int]](
+  a: Matrix[T, N]
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   let
     n = sqrt(norm2(a))
     s = squarings(n, Theta, MostSquarings)
@@ -145,7 +149,7 @@ func phiOne[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
 
 func phiOne[T; N: static[int]](
   a, da: Matrix[T, N]
-): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
+): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
   ## The same with its tangent along da
   let
     n = sqrt(norm2(a))
@@ -189,11 +193,11 @@ template dexpInverseCoordinates*[T; N: static[int]; G](
   ## φ(ad_x)⁻¹, for the coordinates of dexpInverse
   inverse(phiOne(adjointAction(x)))
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func secondTangent[T; N: static[int]](
   x, a, b: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## e^y - 1 = Σ y^k/k! of y = x/2^s by Horner's rule and r → r (r + 2),
   ## each step differentiated along a, along b, and along both
   let
@@ -236,7 +240,7 @@ func expSecondTangent*[T; N: static[int]; G, H, I](
   x: Matrix[T, N, G];
   a: Matrix[T, N, H];
   b: Matrix[T, N, I]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## ∂²/∂s∂t e^(x + s a + t b) at s = t = 0, a general matrix, symmetric in a
   ## and b; computed in double precision for half precision
   when sizeof(wideType(T)) == 4*sizeof(T):
@@ -273,10 +277,10 @@ template jacobianParts(m, target: untyped): untyped {.untyped.} =
 # time from N × N matrices, J e_c = e_c + coordinates(φ(-ad_F)(P(t_c m))),
 # and is the only k × k matrix held, factored in place.
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func timesMinusI[T; N: static[int]](f: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## -i f
   for a in 0..<N:
@@ -286,7 +290,7 @@ func timesMinusI[T; N: static[int]](f: Matrix[T, N]): Matrix[T, N] {.
 
 func phiOfAdjoint[T; N: static[int]](
   f: Matrix[T, N]
-): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
+): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
   ## (V, Φ) of an antihermitian f = V diag(iμ) V†: Φ_ab = φ(-i(μ_a - μ_b))
   ## = e^(-iδ) sin δ/δ with δ = (μ_a - μ_b)/2, from the Jacobi eigensystem
   ## of the Hermitian -i f. ad_f scales v_a v_b† by i(μ_a - μ_b), so that
@@ -308,7 +312,7 @@ func phiOfAdjoint[T; N: static[int]](
   (v, phi)
 
 func phiAction[T; N: static[int]](v, phi, y: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## V (Φ ∘ (V† y V)) V†: φ(-ad_F)(y) for (V, Φ) of phiOfAdjoint, and
   ## φ(ad_F)(y) for Φ transposed
@@ -321,7 +325,7 @@ func timesGenerator[T; N: static[int]; E; V; R; K: static[int]](
   m: Matrix[T, N, E];
   target: typedesc[V];
   unit: Vector[R, K]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## P(t_c m) for the unit vector of c
   general(lieAlgebraProjection(
     productOf(general(fromCoordinates(V, unit)), general(m)), V
@@ -332,7 +336,7 @@ func columnsOf[T; N: static[int]; E; V; R; K: static[int]](
   m: Matrix[T, N, E];
   target: typedesc[V];
   v, phi: Matrix[T, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## J, column by column
   var unit = default(Vector[R, K])
   for c in 0..<K:
@@ -347,7 +351,7 @@ func columnsOf[T; N: static[int]; E; V; R; K: static[int]](
 func factorInPlace[R; K: static[int]](
   j: var Matrix[R, K];
   order: var Vector[R, K]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Gaussian elimination with partial pivoting in place, as `eliminate`
   ## does it: U above the diagonal of j, the multipliers of L below it, and
   ## the rows of the input in their new order
@@ -358,7 +362,7 @@ func factorInPlace[R; K: static[int]](
   eliminate(j, unused, order, sign)
 
 func logAbsDeterminantOf[R; K: static[int]](j: Matrix[R, K]): R {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## ln |det J| from the diagonal of its factor
   result = default(R)
@@ -367,7 +371,7 @@ func logAbsDeterminantOf[R; K: static[int]](j: Matrix[R, K]): R {.
 func solveFactored[R; K: static[int]](
   j: Matrix[R, K];
   order, b: Vector[R, K]
-): Vector[R, K] {.untyped.} =
+): Vector[R, K] {.untyped, acceleratorInline.} =
   ## J⁻¹ b from the factor of J: P b, then L, then U
   for i in 0..<K:
     var s = default(R)
@@ -383,7 +387,7 @@ func solveFactored[R; K: static[int]](
 func solveFactoredTransposed[R; K: static[int]](
   j: Matrix[R, K];
   order, b: Vector[R, K]
-): Vector[R, K] {.untyped.} =
+): Vector[R, K] {.untyped, acceleratorInline.} =
   ## J⁻ᵀ b from the factor of J: Uᵀ, then Lᵀ, then Pᵀ
   var z = b
   for i in 0..<K:
@@ -403,7 +407,7 @@ func logJacobianByColumns[T; N: static[int]; E; V; R](
   m: Matrix[T, N, E];
   target: typedesc[V];
   real: typedesc[R]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## ln |det J|, J formed by columns
   const k = algebraDimension(V)
   let (v, phi) = phiOfAdjoint(general(lieAlgebraProjection(m, V)))
@@ -419,7 +423,7 @@ func logJacobianTangentByColumns[T; N: static[int]; E, H; V; R](
   dm: Matrix[T, N, H];
   target: typedesc[V];
   real: typedesc[R]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## tr(J⁻¹ dJ) = Σ_c (J⁻¹ dJ e_c)_c, with dJ e_c the coordinates of
   ## dφ(Y_c) + φ(-ad_F)(P(t_c dm)), Y_c = P(t_c m). φ(-ad_F) is dexp at -F,
   ## φ(-ad_F)(Y) = L(-F, Y) e^F with L(x, y) = expTangent(x, y) (Hairer,
@@ -458,7 +462,7 @@ func logJacobianCotangentByColumns[T; N: static[int]; E; V; R](
   m: Matrix[T, N, E];
   sigma: R;
   target: typedesc[V]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## 2 P(Σ_c S(F; G_c e^(-F), Y_c) + L(-F, Σ_c e^F φ(-ad_F)(Y_c)† G_c)) +
   ## 2 Σ_c t_c† φ(ad_F)(G_c), with G_c the algebra element of the
   ## coordinates sigma J⁻ᵀ e_c and Y_c = P(t_c m): the adjoint of the tangent

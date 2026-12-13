@@ -153,7 +153,7 @@ func remixMapSite*[L: static[int]](
 func remixMapSite*[L: static[int]](
   m: LatticeMap[L];
   n: LaneIndex[L]
-): LaneIndex[L] {.inline.} =
+): LaneIndex[L] {.acceleratorInline.} =
   mapSite(m, n)
 
 iterator remixBlockOf*[L: static[int]](

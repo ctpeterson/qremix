@@ -111,6 +111,10 @@ compile_failures = {
     'badBlockTuple':'a sum by block is of one value',
     'badBlockSites':'name the lattice of `sites` with a variable',
 }
+# A kernel for an accelerator inlines every procedure that it calls, which
+# says so with the pragma acceleratorInline.
+if args.backend!='cpu':
+    compile_failures['badUnmarked']='need the pragma acceleratorInline'
 # An if or a case on fields or masks, whose branches are computed at every site
 choice_failures = {
     'badMaskCall':'branches of an if or a case on fields or masks assign',

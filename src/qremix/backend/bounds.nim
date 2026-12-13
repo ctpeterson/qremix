@@ -29,9 +29,11 @@ SOFTWARE.
 ## message, so the link driver puts the last four here in their place on a
 ## device.
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 func trap() {.importc: "__builtin_trap", nodecl.}
 
-func componentIndex*(i, upper: int): int {.inline.} =
+func componentIndex*(i, upper: int): int {.acceleratorInline.} =
   ## An index that has to be within 0..upper. This is not checked in programs
   ## built with -d:danger or -d:remixUnchecked.
   when not (defined(danger) or defined(remixUnchecked)):
@@ -46,7 +48,7 @@ proc shadowAccess*(
   lanes: int,
   lane: int;
   writing: bool
-) =
+) {.acceleratorInline.} =
   ## Record that bytes of a site are written, or check that they have been.
   ## The site is one lane of a packed word unless `lane` is negative.
   if cast[uint](flags) == 0: return

@@ -30,6 +30,8 @@ SOFTWARE.
 from qremix/layout/geometry import require
 import qremix/backend/devicemath
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   UniformInt* = object
     lo, hi: int
@@ -53,7 +55,7 @@ proc uniformInt*(min, max: int): UniformInt =
   require(min <= max, "uniform integer interval is empty")
   UniformInt(lo: min, hi: max)
 
-func fullWord[R](r: var R): uint {.untyped.} =
+func fullWord[R](r: var R): uint {.untyped, acceleratorInline.} =
   # Reject the incomplete power-of-two range before joining independent draws.
   if R.high == high(uint): return r.next()
   let alphabet = R.high + 1'u
@@ -73,7 +75,7 @@ func fullWord[R](r: var R): uint {.untyped.} =
     result = (result shl width) or digit
     filled += width
 
-func generate*[R](d: UniformInt; r: var R): int {.untyped.} =
+func generate*[R](d: UniformInt; r: var R): int {.untyped, acceleratorInline.} =
   ## Sample without modulo bias, including a full machine-width signed interval.
   let
     span = cast[uint](d.hi) - cast[uint](d.lo) + 1'u
@@ -166,7 +168,7 @@ func gaussianPolar*[R](r: var R): float64 {.untyped.} =
 
     if s > 0.0 and s < 1.0: return x*deviceSqrt(-2.0*deviceLog(s)/s)
 
-func gaussianCDF*[R](r: var R): float64 {.untyped.} =
+func gaussianCDF*[R](r: var R): float64 {.untyped, acceleratorInline.} =
   ## Invert erfc for a midpoint probability. Even end draws are finite.
   let
     quantile = (2.0/(float64(R.high) + 1.0))*(0.5 + float64(r.next()))
@@ -181,7 +183,10 @@ func gaussianCDF*[R](r: var R): float64 {.untyped.} =
   if quantile > 1.0: -1.4142135623730951*x
   else: 1.4142135623730951*x
 
-func generate*[R](d: NormalDistribution; r: var R): float64 {.untyped.} =
+func generate*[R](
+  d: NormalDistribution;
+  r: var R
+): float64 {.untyped, acceleratorInline.} =
   let z = case d.alg
     of naBoxMuller: gaussianBoxMuller(r)
     of naPolar: gaussianPolar(r)

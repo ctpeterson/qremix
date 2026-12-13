@@ -94,7 +94,7 @@ template apply(c: typedesc[AlgebraAdjointCheck]; x: untyped): untyped =
 
 func overrelaxed[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N] {.
   untyped
-.} =
+, acceleratorInline.} =
   var u = x
   for k in 0..<subgroupCount(Matrix[T, N, G]):
     u = applySubgroup(overrelaxation(extractSubgroup(u, k)), k, u)
@@ -116,7 +116,7 @@ template apply(c: typedesc[DeviationCheck]; x: untyped): untyped =
 func sparseMaps[T; N: static[int]; G; H](
   w: Matrix[T, N, G];
   target: typedesc[H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangents of Ad and ad, and the two-index map of target with its
   ## tangent and cotangent, of w and of its projection onto the algebra, in
   ## one site function

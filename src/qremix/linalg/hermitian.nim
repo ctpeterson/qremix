@@ -54,6 +54,8 @@ import qremix/linalg/factorizations
 import qremix/linalg/inverses
 import qremix/linalg/eigensystems
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   SquareRoot* = object
     ## √x, for x ≥ 0
@@ -71,33 +73,51 @@ const
   backwardTolerance = 1e-12
     ## Of the checks of the closed forms, as Grid-HISQ's isPolar
 
-{.push inline, noinit.}
+{.push noinit.}
 
 # The spectral functions. Their divided differences are written so that
 # nothing cancels: through √x + √y, or through ln1p and expm1 of the ratio
 # r = (min - max)/max, which is in [-1, 0].
 
-func value*[R](f: SquareRoot; x: R): R {.untyped.} = sqrt(x)
+func value*[R](f: SquareRoot; x: R): R {.untyped, acceleratorInline.} = sqrt(x)
 
-func slope*[R](f: SquareRoot; x: R): R {.untyped.} = 0.5*rsqrt(x)
+func slope*[R](
+  f: SquareRoot;
+  x: R
+): R {.untyped, acceleratorInline.} = 0.5*rsqrt(x)
 
-func dividedDifference*[R](f: SquareRoot; x, y: R): R {.untyped.} =
+func dividedDifference*[R](
+  f: SquareRoot;
+  x, y: R
+): R {.untyped, acceleratorInline.} =
   inv(sqrt(x) + sqrt(y))
 
-func value*[R](f: InverseSquareRoot; x: R): R {.untyped.} = rsqrt(x)
+func value*[R](
+  f: InverseSquareRoot;
+  x: R
+): R {.untyped, acceleratorInline.} = rsqrt(x)
 
-func slope*[R](f: InverseSquareRoot; x: R): R {.untyped.} =
+func slope*[R](f: InverseSquareRoot; x: R): R {.untyped, acceleratorInline.} =
   -0.5*rsqrt(x)*inv(x)
 
-func dividedDifference*[R](f: InverseSquareRoot; x, y: R): R {.untyped.} =
+func dividedDifference*[R](
+  f: InverseSquareRoot;
+  x, y: R
+): R {.untyped, acceleratorInline.} =
   -(rsqrt(x)*rsqrt(y))*inv(sqrt(x) + sqrt(y))
 
-func value*[R](f: Power; x: R): R {.untyped.} = exp(f.exponent*ln(x))
+func value*[R](
+  f: Power;
+  x: R
+): R {.untyped, acceleratorInline.} = exp(f.exponent*ln(x))
 
-func slope*[R](f: Power; x: R): R {.untyped.} =
+func slope*[R](f: Power; x: R): R {.untyped, acceleratorInline.} =
   f.exponent*exp((f.exponent - 1.0)*ln(x))
 
-func dividedDifference*[R](f: Power; x, y: R): R {.untyped.} =
+func dividedDifference*[R](
+  f: Power;
+  x, y: R
+): R {.untyped, acceleratorInline.} =
   let
     base = max(x, y)
     r = (min(x, y) - base)/base
@@ -106,22 +126,28 @@ func dividedDifference*[R](f: Power; x, y: R): R {.untyped.} =
   remixChoose(r == 0.0 or not (base > 0.0), slope(f, base),
               exp((f.exponent - 1.0)*ln(base))*ratio)
 
-func value*[R](f: Logarithm; x: R): R {.untyped.} = ln(x)
+func value*[R](f: Logarithm; x: R): R {.untyped, acceleratorInline.} = ln(x)
 
-func slope*[R](f: Logarithm; x: R): R {.untyped.} = inv(x)
+func slope*[R](f: Logarithm; x: R): R {.untyped, acceleratorInline.} = inv(x)
 
-func dividedDifference*[R](f: Logarithm; x, y: R): R {.untyped.} =
+func dividedDifference*[R](
+  f: Logarithm;
+  x, y: R
+): R {.untyped, acceleratorInline.} =
   let
     base = max(x, y)
     r = (min(x, y) - base)/base
 
   remixChoose(r == 0.0 or not (base > 0.0), inv(base), ln1p(r)/(base*r))
 
-func value*[R](f: Exponential; x: R): R {.untyped.} = exp(x)
+func value*[R](f: Exponential; x: R): R {.untyped, acceleratorInline.} = exp(x)
 
-func slope*[R](f: Exponential; x: R): R {.untyped.} = exp(x)
+func slope*[R](f: Exponential; x: R): R {.untyped, acceleratorInline.} = exp(x)
 
-func dividedDifference*[R](f: Exponential; x, y: R): R {.untyped.} =
+func dividedDifference*[R](
+  f: Exponential;
+  x, y: R
+): R {.untyped, acceleratorInline.} =
   let
     base = max(x, y)
     r = min(x, y) - base
@@ -133,7 +159,7 @@ func dividedDifference*[R](f: Exponential; x, y: R): R {.untyped.} =
 func roundedToZero[R; N: static[int]](
   e: var Vector[R, N];
   epsilon: float64
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   # Eigenvalues below zero by no more than rounding, 16 N epsilon times the
   # largest for the epsilon of the precision the matrix came in, are zero:
   # for √x, ln x and x^p they would be NaN, and for any function continuous
@@ -151,7 +177,7 @@ func roundedToZero[R; N: static[int]](
 func fromEigensystem*[T; N: static[int]; R](
   v: Matrix[T, N];
   d: Vector[R, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## v diag(d) v†, exactly Hermitian
   for i in 0..<N:
     for j in i..<N:
@@ -168,7 +194,7 @@ func spectralValue[T; N: static[int]; F](
   h: Matrix[T, N];
   f: F;
   epsilon: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   var
     e = default(Vector[typeof(realPart(h.data[0][0])), N])
     v = default(Matrix[T, N])
@@ -183,7 +209,7 @@ func spectralTangent[T; N: static[int]; F](
   dh: Matrix[T, N];
   f: F;
   epsilon: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   # The Daleckii-Krein formula: v (Γ ∘ (v† dh v)) v†, with Γ the divided
   # differences of f between the eigenvalues
   var
@@ -207,7 +233,7 @@ func spectralTangent[T; N: static[int]; F](
 func hermitianFunction*[T; N: static[int]; G; F](
   h: Matrix[T, N, G];
   f: F
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## f(h) = v diag(f(λ)) v† for the eigensystem λ, v of the Hermitian part
   ## of h (Higham, "Functions of Matrices" (2008), section 1.2), from cyclic
   ## Jacobi rotations in double precision. Eigenvalues below zero by no more
@@ -221,7 +247,7 @@ func hermitianFunctionTangent*[T; N: static[int]; G, H; F](
   h: Matrix[T, N, G];
   dh: Matrix[T, N, H];
   f: F
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianFunction at h along the Hermitian part of dh:
   ## v (Γ ∘ (v† dh v)) v† with Γ_ij the divided difference of f between λ_i
   ## and λ_j, f'(λ_i) where they are equal (Daleckii and Krein, Amer. Math.
@@ -237,7 +263,7 @@ func hermitianFunctionCotangent*[T; N: static[int]; G, H; F](
   h: Matrix[T, N, G];
   g: Matrix[T, N, H];
   f: F
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianFunction at h for the cotangent g of its
   ## value, under Re tr(a† b): the same map as the tangent, applied to the
   ## Hermitian part of g, since Γ is real and symmetric
@@ -248,7 +274,7 @@ func hermitianFunctionCotangent*[T; N: static[int]; G, H; F](
 func cayleyHamiltonSqrt*[T; N: static[int]; R](
   q: Matrix[T, N];
   e: Vector[R, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## √q for a positive semidefinite q with N ≤ 3 and its eigenvalues e, as
   ## the polynomial in q of the Cayley-Hamilton theorem (Follana et al.,
   ## Phys. Rev. D 75 (2007) 054502, appendix C, as Grid-HISQ's hermSqrt):
@@ -281,7 +307,7 @@ func cayleyHamiltonSqrt*[T; N: static[int]; R](
 func cayleyHamiltonInverseSqrt*[T; N: static[int]; R](
   q: Matrix[T, N];
   e: Vector[R, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## 1/√q for a positive definite q with N ≤ 3 and its eigenvalues e, as
   ## the polynomial f0 + f1 q + f2 q² of the Cayley-Hamilton theorem
   ## (Follana et al., Phys. Rev. D 75 (2007) 054502, eqs. (C6)-(C7);
@@ -319,19 +345,19 @@ func cayleyHamiltonInverseSqrt*[T; N: static[int]; R](
 func sqrtGeneral[T; N: static[int]](
   q: Matrix[T, N];
   epsilon: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   spectralValue(q, SquareRoot(), epsilon)
 
 func inverseSqrtGeneral[T; N: static[int]](
   q: Matrix[T, N];
   epsilon: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   spectralValue(q, InverseSquareRoot(), epsilon)
 
 func sqrtWithin[T; N: static[int]](
   x: Matrix[T, N];
   epsilon: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   # sqrtOf for an x that came in the precision of epsilon
   when N <= 3:
     let
@@ -350,7 +376,9 @@ func sqrtWithin[T; N: static[int]](
     result = sqrt(scale)*result
   else: result = sqrtGeneral(x, epsilon)
 
-func sqrtOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func sqrtOf*[T; N: static[int]](
+  x: Matrix[T, N]
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## √x of a Hermitian positive semidefinite x in its working precision:
   ## Cayley-Hamilton up to N = 3 where its backward error |s² - x| is below
   ## 10⁻¹² |x|, and the eigensystem elsewhere. Eigenvalues below zero by no
@@ -358,7 +386,7 @@ func sqrtOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.untyped.} =
   sqrtWithin(x, epsilonOf(T))
 
 func inverseSqrtOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## 1/√x of a Hermitian positive definite x in its working precision:
   ## Cayley-Hamilton up to N = 3 where |z x z - 1| is below 10⁻¹², and the
@@ -382,7 +410,7 @@ func inverseSqrtOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
 # Public functions
 
 func hermitianSqrt*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The positive semidefinite square root of the Hermitian positive
   ## semidefinite h: up to N = 3 the Cayley-Hamilton polynomial (Follana et
@@ -396,7 +424,7 @@ func hermitianSqrt*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
 func hermitianSqrtTangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   dh: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianSqrt, by the Daleckii-Krein formula with the
   ## divided differences 1/(√λ_i + √λ_j)
   hermitianFunctionTangent(h, dh, SquareRoot())
@@ -404,13 +432,13 @@ func hermitianSqrtTangent*[T; N: static[int]; G, H](
 func hermitianSqrtCotangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   g: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianSqrt
   hermitianFunctionTangent(h, g, SquareRoot())
 
 func hermitianInverseSqrt*[T; N: static[int]; G](
   h: Matrix[T, N, G]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## h^(-1/2) for a Hermitian positive definite h: up to N = 3 the
   ## Cayley-Hamilton polynomial (Follana et al., Phys. Rev. D 75 (2007)
   ## 054502, eqs. (C6)-(C7)) where |z h z - 1| is below 10⁻¹², and the
@@ -421,21 +449,21 @@ func hermitianInverseSqrt*[T; N: static[int]; G](
 func hermitianInverseSqrtTangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   dh: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianInverseSqrt, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, InverseSquareRoot())
 
 func hermitianInverseSqrtCotangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   g: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianInverseSqrt
   hermitianFunctionTangent(h, g, InverseSquareRoot())
 
 func hermitianPower*[T; N: static[int]; G](
   h: Matrix[T, N, G];
   exponent: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## h^exponent for a Hermitian positive semidefinite h (definite for a
   ## negative exponent), through its eigensystem
   hermitianFunction(h, Power(exponent: exponent))
@@ -444,7 +472,7 @@ func hermitianPowerTangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   dh: Matrix[T, N, H];
   exponent: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianPower, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, Power(exponent: exponent))
 
@@ -452,12 +480,12 @@ func hermitianPowerCotangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   g: Matrix[T, N, H];
   exponent: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianPower
   hermitianFunctionTangent(h, g, Power(exponent: exponent))
 
 func hermitianLog*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The Hermitian logarithm of a Hermitian positive definite h, through its
   ## eigensystem
@@ -466,19 +494,19 @@ func hermitianLog*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
 func hermitianLogTangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   dh: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianLog, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, Logarithm())
 
 func hermitianLogCotangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   g: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianLog
   hermitianFunctionTangent(h, g, Logarithm())
 
 func hermitianExp*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## e^h for a Hermitian h, through its eigensystem: exactly Hermitian and
   ## positive definite, unlike a series
@@ -487,14 +515,14 @@ func hermitianExp*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
 func hermitianExpTangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   dh: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianExp, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, Exponential())
 
 func hermitianExpCotangent*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   g: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianExp
   hermitianFunctionTangent(h, g, Exponential())
 

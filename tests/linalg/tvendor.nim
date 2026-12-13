@@ -52,7 +52,7 @@ func operand(
   form: MatrixForm;
   i, j, n: int;
   zero: bool
-): Complex[D] =
+): Complex[D] {.acceleratorInline.} =
   ## Entry i, j of form(a), for a = r with a zero last column if zero
   let
     row = if form == Plain: i else: j

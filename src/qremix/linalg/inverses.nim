@@ -43,13 +43,17 @@ import qremix/field/groups
 import qremix/linalg/basics
 import qremix/linalg/factorizations
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 # Closed forms, after QEX's matinv. The 2 by 2 minors of the top and bottom
 # rows of a 4 by 4 matrix give its determinant and adjugate (Laplace
 # expansion).
 
-func determinantOf*[T; N: static[int]](x: Matrix[T, N]): T {.untyped.} =
+func determinantOf*[T; N: static[int]](
+  x: Matrix[T, N]
+): T {.untyped, acceleratorInline.} =
   ## det x in the working precision of x
   when N == 1: x.data[0][0]
   elif N == 2: x.data[0][0]*x.data[1][1] - x.data[0][1]*x.data[1][0]
@@ -86,14 +90,14 @@ func determinantOf*[T; N: static[int]](x: Matrix[T, N]): T {.untyped.} =
 func minor[T; N: static[int]](
   x: Matrix[T, N];
   row, col: int
-): Matrix[T, N - 1] {.untyped.} =
+): Matrix[T, N - 1] {.untyped, acceleratorInline.} =
   for i in 0..<N - 1:
     for j in 0..<N - 1:
       result.data[i][j] =
         x.data[if i < row: i else: i + 1][if j < col: j else: j + 1]
 
 func adjugateOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The adjugate of x, the transpose of its cofactors, in the working
   ## precision of x: adj(x) x = det(x) 1 for every x, singular or not
@@ -151,7 +155,7 @@ func adjugateOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
         result.data[j][i] = if (i + j) mod 2 == 0: d else: -d
 
 func inverseOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## x⁻¹ in the working precision of x
   when N <= 4:
@@ -170,7 +174,10 @@ func inverseOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
     eliminate(w, result, order, sign)
     substituteBackward(w, result)
 
-func solveOf*[T; N: static[int]; B](x: Matrix[T, N]; b: B): B {.untyped.} =
+func solveOf*[T; N: static[int]; B](
+  x: Matrix[T, N];
+  b: B
+): B {.untyped, acceleratorInline.} =
   ## y with x y = b, for a vector or a matrix b, in the working precision
   var
     w = x
@@ -181,7 +188,9 @@ func solveOf*[T; N: static[int]; B](x: Matrix[T, N]; b: B): B {.untyped.} =
   eliminate(w, result, order, sign)
   substituteBackward(w, result)
 
-func determinant*[T; N: static[int]; G](m: Matrix[T, N, G]): T {.untyped.} =
+func determinant*[T; N: static[int]; G](
+  m: Matrix[T, N, G]
+): T {.untyped, acceleratorInline.} =
   ## det m, by the closed forms of QEX up to N = 4 and by LU with partial
   ## pivoting (Golub and Van Loan, "Matrix Computations", 4th ed. (2013),
   ## section 3.4) beyond, in double precision. Computed from the numbers for
@@ -189,7 +198,7 @@ func determinant*[T; N: static[int]; G](m: Matrix[T, N, G]): T {.untyped.} =
   convertPrecision(T, determinantOf(general(widen(m))))
 
 func adjugate*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The adjugate, with adjugate(m)*m = determinant(m), defined for singular
   ## m too: the closed forms of QEX up to N = 4, and beyond, cofactors that
@@ -198,7 +207,7 @@ func adjugate*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
 
 func inverse*[T; N: static[int]; G: LieGroup](
   m: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## m⁻¹. For a matrix of a group, which is unitary or orthogonal, it is
   ## adj(m), in the group. Others take adjugate/determinant up to N = 4 and
   ## Gauss-Jordan elimination with partial pivoting beyond (Golub and Van
@@ -208,7 +217,7 @@ func inverse*[T; N: static[int]; G: LieGroup](
   adj(m)
 
 func inverse*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   let
     x = general(widen(m))
@@ -219,7 +228,7 @@ func inverse*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
 func solve*[T; N: static[int]; G: LieGroup](
   a: Matrix[T, N, G];
   b: Vector[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   ## x with a x = b, for a vector or a matrix b: adj(a) b for a matrix of a
   ## group, and otherwise Gaussian elimination with partial pivoting (Golub
   ## and Van Loan, "Matrix Computations", 4th ed. (2013), section 3.4) in
@@ -230,7 +239,7 @@ func solve*[T; N: static[int]; G: LieGroup](
 func solve*[T; N: static[int]; G](
   a: Matrix[T, N, G];
   b: Vector[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   let
     x = general(widen(a))
     s = scaleOf(x)
@@ -240,13 +249,13 @@ func solve*[T; N: static[int]; G](
 func solve*[T; N: static[int]; G: LieGroup; H](
   a: Matrix[T, N, G];
   b: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   adj(general(a))*general(b)
 
 func solve*[T; N: static[int]; G, H](
   a: Matrix[T, N, G];
   b: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   let
     x = general(widen(a))
     s = scaleOf(x)
@@ -254,7 +263,7 @@ func solve*[T; N: static[int]; G, H](
   convertPrecision(Matrix[T, N], solveOf(x/s, general(widen(b)))/s)
 
 func characteristicOf[T; N: static[int]](x: Matrix[T, N]): Vector[T, N + 1] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   result.data[N] = constant(T, 1.0)
   when N == 1: result.data[0] = -x.data[0][0]
@@ -275,7 +284,7 @@ func characteristicOf[T; N: static[int]](x: Matrix[T, N]): Vector[T, N + 1] {.
 
 func characteristicPolynomial*[T; N: static[int]; G](
   m: Matrix[T, N, G]
-): Vector[T, N + 1] {.untyped.} =
+): Vector[T, N + 1] {.untyped, acceleratorInline.} =
   ## The coefficients c of det(λ - m) = Σ_k c[k] λ^k, with c[N] = 1: closed
   ## forms up to N = 3 and the Faddeev-LeVerrier recursion beyond (see
   ## Gantmacher, "The Theory of Matrices", Vol. 1 (1959), Chapter IV), in
@@ -283,7 +292,9 @@ func characteristicPolynomial*[T; N: static[int]; G](
   ## spread eigenvalues.
   convertPrecision(Vector[T, N + 1], characteristicOf(general(widen(m))))
 
-func logDeterminantOf[T; N: static[int]](x: Matrix[T, N]): T {.untyped.} =
+func logDeterminantOf[T; N: static[int]](
+  x: Matrix[T, N]
+): T {.untyped, acceleratorInline.} =
   let
     scale = scaleOf(x)
     d = determinantOf(x/scale)
@@ -295,7 +306,7 @@ func logDeterminantOf[T; N: static[int]](x: Matrix[T, N]): T {.untyped.} =
   else: ln(abs(d)) + shift
 
 func logDeterminant*[T; N: static[int]; G](m: Matrix[T, N, G]): T {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## ln det m: the principal logarithm of the determinant for complex m,
   ## and ln |det m| for real m. m is scaled by its largest number first, so
@@ -306,7 +317,7 @@ func logDeterminant*[T; N: static[int]; G](m: Matrix[T, N, G]): T {.
 func logDeterminantTangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   dm: Matrix[T, N, H]
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   ## The tangent of logDeterminant at m along dm, tr(m⁻¹ dm) (Jacobi's
   ## formula; Magnus and Neudecker, "Matrix Differential Calculus" (1988),
   ## chapter 8)
@@ -315,7 +326,7 @@ func logDeterminantTangent*[T; N: static[int]; G, H](
 func logDeterminantCotangent*[T; N: static[int]; G](
   m: Matrix[T, N, G];
   sigma: T
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of logDeterminant at m for the cotangent sigma of its
   ## value: sigma (m⁻¹)†, the adjoint of the tangent under Re(conj(a) b)
   ## and Re tr(a† b)

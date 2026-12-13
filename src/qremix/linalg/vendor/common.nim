@@ -31,6 +31,8 @@ SOFTWARE.
 import qremix/backend/device
 import qremix/field/tensors
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   MatrixForm* = enum
     ## How a product takes a matrix: as it is, transposed, or adjoined
@@ -39,11 +41,15 @@ type
 type LibraryElement* = Real[S] | Real[D] | Complex[S] | Complex[D]
   ## The numbers that the vendor's routines compute with
 
-func unit*[P: static[int]](t: typedesc[Real[P]]): Real[P] =
+func unit*[P: static[int]](
+  t: typedesc[Real[P]]
+): Real[P] {.acceleratorInline.} =
   ## The number one of type t
   Real[P](1)
 
-func unit*[P: static[int]](t: typedesc[Complex[P]]): Complex[P] = Complex[P](1)
+func unit*[P: static[int]](
+  t: typedesc[Complex[P]]
+): Complex[P] {.acceleratorInline.} = Complex[P](1)
 
 proc kernelStream*(): Address =
   ## The driver's handle of the stream that QrEmiX's kernels run in. A vendor

@@ -40,7 +40,9 @@ const
 
 type Spinor = SpinorSite[D, 4]
 
-func `+`[T; N: static[int]](v: Vector[T, N]): Vector[T, N] {.untyped.} = v
+func `+`[T; N: static[int]](
+  v: Vector[T, N]
+): Vector[T, N] {.untyped, acceleratorInline.} = v
 
 # 1 ± γ times a link times a neighbour. Two of the four spins are enough to
 # carry it through the link, and the first two of the result give the others.

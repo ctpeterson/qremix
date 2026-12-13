@@ -64,7 +64,7 @@ func put[T; N: static[int]; K: static[int]](
   y: var Vector[T, K];
   start: int;
   m: Matrix[T, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N:
     for j in 0..<N: y[start + N*i + j] = m[i, j]
 
@@ -107,7 +107,7 @@ func realness[N: static[int]](a: Matrix[Complex[D], N]): float64 {.untyped.} =
 func apply[T; N: static[int]](
   f: typedesc[InverseGroup];
   x: Matrix[T, N]
-): Vector[T, 1 + 2*N*N + N] {.untyped.} =
+): Vector[T, 1 + 2*N*N + N] {.untyped, acceleratorInline.} =
   let b = column(direction(Matrix[T, N], 0, 1), 0)
   result = default(Vector[T, 1 + 2*N*N + N])
   result[0] = determinant(x)
@@ -156,7 +156,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[FactorGroup];
   x: Matrix[T, N]
-): Vector[T, 7*N*N] {.untyped.} =
+): Vector[T, 7*N*N] {.untyped, acceleratorInline.} =
   let
     lu = luDecomposition(x)
     qr = qrDecomposition(x)
@@ -217,7 +217,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PolarGroup];
   x: Matrix[T, N]
-): Vector[T, 3*N*N + N] {.untyped.} =
+): Vector[T, 3*N*N + N] {.untyped, acceleratorInline.} =
   let
     w = polar(x)
     d = polarDecomposition(x)
@@ -283,7 +283,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PseudoGroup];
   x: Matrix[T, N]
-): Vector[T, N*N + 1] {.untyped.} =
+): Vector[T, N*N + 1] {.untyped, acceleratorInline.} =
   result = default(Vector[T, N*N + 1])
   put(result, 0, pseudoInverse(x))
   result[N*N] = element(T, conditionNumber(x))

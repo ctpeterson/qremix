@@ -102,7 +102,7 @@ func algebra*[M](m: M): M {.untyped.} =
   let a = 0.5*(m - adj(m))
   a + (-1.0/3.0)*trace(a)
 
-func exponential*[M](x: M): M {.untyped.} =
+func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
   ## exp(x) of a traceless 3×3 matrix, from x³ = t x + d
   let
     x2 = x*x
@@ -121,7 +121,7 @@ func exponential*[M](x: M): M {.untyped.} =
     c0 = over*(last*d) + Complex[D](1)
   c2*x2 + c1*x + c0
 
-func inverse*[M](w: M): M {.untyped.} =
+func inverse*[M](w: M): M {.untyped, acceleratorInline.} =
   ## The inverse of a 3×3 matrix, by the Cayley–Hamilton theorem
   let
     w2 = w*w
@@ -159,7 +159,7 @@ func polarCotangent[M](w, sigma: M): M {.untyped.} =
     g = 0.5*(g - a*adj(g)*a)
   g
 
-func outer[V, M](a, b: V; zero: M): M {.untyped.} =
+func outer[V, M](a, b: V; zero: M): M {.untyped, acceleratorInline.} =
   ## a b†, a matrix of the type of zero
   result = zero
   for i in 0..<3:

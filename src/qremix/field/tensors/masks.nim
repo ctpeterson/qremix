@@ -33,39 +33,45 @@ SOFTWARE.
 ## Choosing values lane by lane with a predicate follows `where` in Grid
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
-{.push inline, noinit.}
+{.push noinit.}
 
 # A real number compares with whole numbers exactly, as with float64 numbers in
 # elementary.nim.
 
-func `<`*[P: static[int]; A: SomeInteger](a: Real[P]; b: A): bool {.untyped.} =
+func `<`*[P: static[int]; A: SomeInteger](
+  a: Real[P];
+  b: A
+): bool {.untyped, acceleratorInline.} =
   toDouble(a) < float64(b)
 
-func `<`*[A: SomeInteger; P: static[int]](a: A; b: Real[P]): bool {.untyped.} =
+func `<`*[A: SomeInteger; P: static[int]](
+  a: A;
+  b: Real[P]
+): bool {.untyped, acceleratorInline.} =
   float64(a) < toDouble(b)
 
 func `<=`*[P: static[int]; A: SomeInteger](
   a: Real[P];
   b: A
-): bool {.untyped.} =
+): bool {.untyped, acceleratorInline.} =
   toDouble(a) <= float64(b)
 
 func `<=`*[A: SomeInteger; P: static[int]](
   a: A;
   b: Real[P]
-): bool {.untyped.} =
+): bool {.untyped, acceleratorInline.} =
   float64(a) <= toDouble(b)
 
 func `==`*[P: static[int]; A: SomeNumber](
   a: Real[P];
   b: A
-): bool {.untyped.} =
+): bool {.untyped, acceleratorInline.} =
   toDouble(a) == float64(b)
 
 func `==`*[A: SomeNumber; P: static[int]](
   a: A;
   b: Real[P]
-): bool {.untyped.} =
+): bool {.untyped, acceleratorInline.} =
   float64(a) == toDouble(b)
 
 template comparand(T: typedesc; x: untyped): untyped {.untyped.} =
@@ -80,19 +86,25 @@ template comparand(T: typedesc; x: untyped): untyped {.untyped.} =
 
 # Comparisons of packed words, lane by lane
 
-func `<`*[T; L: static[int]](a, b: Word[T, L]): Word[bool, L] {.untyped.} =
+func `<`*[T; L: static[int]](
+  a, b: Word[T, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] < b.data[lane]
 
-func `<=`*[T; L: static[int]](a, b: Word[T, L]): Word[bool, L] {.untyped.} =
+func `<=`*[T; L: static[int]](
+  a, b: Word[T, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] <= b.data[lane]
 
-func `==`*[T; L: static[int]](a, b: Word[T, L]): Word[bool, L] {.untyped.} =
+func `==`*[T; L: static[int]](
+  a, b: Word[T, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] == b.data[lane]
 
 func `<`*[T; L: static[int]; A: SomeNumber|Real](
   a: Word[T, L];
   b: A
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   let x = comparand(T, b)
 
   for lane in 0..<L: result.data[lane] = a.data[lane] < x
@@ -100,7 +112,7 @@ func `<`*[T; L: static[int]; A: SomeNumber|Real](
 func `<`*[A: SomeNumber|Real; T; L: static[int]](
   a: A;
   b: Word[T, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   let x = comparand(T, a)
 
   for lane in 0..<L: result.data[lane] = x < b.data[lane]
@@ -108,7 +120,7 @@ func `<`*[A: SomeNumber|Real; T; L: static[int]](
 func `<=`*[T; L: static[int]; A: SomeNumber|Real](
   a: Word[T, L];
   b: A
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   let x = comparand(T, b)
 
   for lane in 0..<L: result.data[lane] = a.data[lane] <= x
@@ -116,7 +128,7 @@ func `<=`*[T; L: static[int]; A: SomeNumber|Real](
 func `<=`*[A: SomeNumber|Real; T; L: static[int]](
   a: A;
   b: Word[T, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   let x = comparand(T, a)
 
   for lane in 0..<L: result.data[lane] = x <= b.data[lane]
@@ -124,7 +136,7 @@ func `<=`*[A: SomeNumber|Real; T; L: static[int]](
 func `==`*[T; L: static[int]; A: SomeNumber|Real](
   a: Word[T, L];
   b: A
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   let x = comparand(T, b)
 
   for lane in 0..<L: result.data[lane] = a.data[lane] == x
@@ -132,7 +144,7 @@ func `==`*[T; L: static[int]; A: SomeNumber|Real](
 func `==`*[A: SomeNumber|Real; T; L: static[int]](
   a: A;
   b: Word[T, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   let x = comparand(T, a)
 
   for lane in 0..<L: result.data[lane] = x == b.data[lane]
@@ -140,57 +152,65 @@ func `==`*[A: SomeNumber|Real; T; L: static[int]](
 func `==`*[P, L: static[int]](
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   (a.re == b.re) and (a.im == b.im)
 
 # Masks combine lane by lane, and with a bool as with that bool in every lane.
 
-func `not`*[L: static[int]](a: Word[bool, L]): Word[bool, L] {.untyped.} =
+func `not`*[L: static[int]](
+  a: Word[bool, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = not a.data[lane]
 
-func `and`*[L: static[int]](a, b: Word[bool, L]): Word[bool, L] {.untyped.} =
+func `and`*[L: static[int]](
+  a, b: Word[bool, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] and b.data[lane]
 
 func `and`*[L: static[int]](
   a: Word[bool, L];
   b: bool
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] and b
 
 func `and`*[L: static[int]](
   a: bool;
   b: Word[bool, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   b and a
 
-func `or`*[L: static[int]](a, b: Word[bool, L]): Word[bool, L] {.untyped.} =
+func `or`*[L: static[int]](
+  a, b: Word[bool, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] or b.data[lane]
 
 func `or`*[L: static[int]](
   a: Word[bool, L];
   b: bool
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] or b
 
 func `or`*[L: static[int]](
   a: bool;
   b: Word[bool, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   b or a
 
-func `xor`*[L: static[int]](a, b: Word[bool, L]): Word[bool, L] {.untyped.} =
+func `xor`*[L: static[int]](
+  a, b: Word[bool, L]
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] xor b.data[lane]
 
 func `xor`*[L: static[int]](
   a: Word[bool, L];
   b: bool
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] xor b
 
 func `xor`*[L: static[int]](
   a: bool;
   b: Word[bool, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   b xor a
 
 # Whole numbers in packed words, such as the coordinates of their sites
@@ -198,13 +218,13 @@ func `xor`*[L: static[int]](
 func `mod`*[T: SomeInteger; L: static[int]](
   a: Word[T, L],
   b: Word[T, L]
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] mod b.data[lane]
 
 func `mod`*[T: SomeInteger; L: static[int]; A: SomeInteger](
   a: Word[T, L];
   b: A
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   let x = T(b)
 
   for lane in 0..<L: result.data[lane] = a.data[lane] mod x
@@ -212,7 +232,7 @@ func `mod`*[T: SomeInteger; L: static[int]; A: SomeInteger](
 func `mod`*[A: SomeInteger; T: SomeInteger; L: static[int]](
   a: A;
   b: Word[T, L]
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   let x = T(a)
 
   for lane in 0..<L: result.data[lane] = x mod b.data[lane]
@@ -220,13 +240,13 @@ func `mod`*[A: SomeInteger; T: SomeInteger; L: static[int]](
 func `div`*[T: SomeInteger; L: static[int]](
   a: Word[T, L],
   b: Word[T, L]
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] div b.data[lane]
 
 func `div`*[T: SomeInteger; L: static[int]; A: SomeInteger](
   a: Word[T, L];
   b: A
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   let x = T(b)
 
   for lane in 0..<L: result.data[lane] = a.data[lane] div x
@@ -234,7 +254,7 @@ func `div`*[T: SomeInteger; L: static[int]; A: SomeInteger](
 func `div`*[A: SomeInteger; T: SomeInteger; L: static[int]](
   a: A;
   b: Word[T, L]
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   let x = T(a)
 
   for lane in 0..<L: result.data[lane] = x div b.data[lane]
@@ -245,7 +265,7 @@ func selectSites[T; L: static[int]](
   mask: Word[bool, L];
   a: Word[T, L],
   b: Word[T, L]
-): Word[T, L] {.untyped.} =
+): Word[T, L] {.untyped, acceleratorInline.} =
   for lane in 0..<L:
     result.data[lane] = if mask.data[lane]: a.data[lane] else: b.data[lane]
 
@@ -253,7 +273,7 @@ func selectSites[P, L: static[int]](
   mask: Word[bool, L];
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   PackedComplex[P, L](
     re: selectSites(mask, a.re, b.re),
     im: selectSites(mask, a.im, b.im)
@@ -263,14 +283,14 @@ func selectSites[T; N, L: static[int]](
   mask: Word[bool, L];
   a: Vector[T, N],
   b: Vector[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   unrolled(i, N): result.data[i] = selectSites(mask, a.data[i], b.data[i])
 
 func selectSites[T; N, L: static[int]; G](
   mask: Word[bool, L];
   a: Matrix[T, N, G],
   b: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   unrolled(i, N):
     unrolled(j, N):
       result.data[i][j] = selectSites(mask, a.data[i][j], b.data[i][j])

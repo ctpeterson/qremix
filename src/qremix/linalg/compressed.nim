@@ -56,14 +56,18 @@ import qremix/field/groups
 import qremix/linalg/scalars
 import qremix/linalg/algebrabases
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 template requireSu3(tag: untyped) {.untyped.} =
   when groupKind(tag) != SpecialUnitaryGroup or
        representationKind(tag) != FundamentalRepresentation:
     {.error: "compressed forms are those of SU(3), fundamental".}
 
-func compressedTwelve*[T; G](u: Matrix[T, 3, G]): Vector[T, 6] {.untyped.} =
+func compressedTwelve*[T; G](
+  u: Matrix[T, 3, G]
+): Vector[T, 6] {.untyped, acceleratorInline.} =
   ## The first two rows of u. `compressed` names the form by its type.
   requireSu3(G)
   for j in 0..<3:
@@ -73,7 +77,7 @@ func compressedTwelve*[T; G](u: Matrix[T, 3, G]): Vector[T, 6] {.untyped.} =
 func compressedEight*[T; G; R](
   u: Matrix[T, 3, G];
   real: typedesc[R]
-): Vector[R, 8] {.untyped.} =
+): Vector[R, 8] {.untyped, acceleratorInline.} =
   ## Re and Im of u01, u02 and u10, arg u00 and arg u20
   requireSu3(G)
   result.data[0] = realPart(u.data[0][1])
@@ -85,7 +89,7 @@ func compressedEight*[T; G; R](
   result.data[6] = atan2(imagPart(u.data[0][0]), realPart(u.data[0][0]))
   result.data[7] = atan2(imagPart(u.data[2][0]), realPart(u.data[2][0]))
 
-func thirdRowInto[T; G](u: var Matrix[T, 3, G]) {.untyped.} =
+func thirdRowInto[T; G](u: var Matrix[T, 3, G]) {.untyped, acceleratorInline.} =
   ## c = (a × b)*
   for j in 0..<3:
     let
@@ -97,7 +101,7 @@ func thirdRowInto[T; G](u: var Matrix[T, 3, G]) {.untyped.} =
 func reconstructedTwelve*[T; G](
   c: Vector[T, 6];
   tag: typedesc[G]
-): Matrix[T, 3, G] {.untyped.} =
+): Matrix[T, 3, G] {.untyped, acceleratorInline.} =
   ## u from its first two rows, the third their conjugated cross product
   requireSu3(G)
   for j in 0..<3:
@@ -105,7 +109,10 @@ func reconstructedTwelve*[T; G](
     result.data[1][j] = c.data[j + 3]
   thirdRowInto(result)
 
-func polar[R, C](r, theta: R; t: typedesc[C]): C {.untyped.} =
+func polar[R, C](
+  r, theta: R;
+  t: typedesc[C]
+): C {.untyped, acceleratorInline.} =
   ## r e^{iθ} as a number of type C
   element(C, r*cos(theta), r*sin(theta))
 
@@ -113,7 +120,7 @@ func reconstructedEightWide[W; C; G](
   e: Vector[W, 8];
   complex: typedesc[C];
   tag: typedesc[G]
-): Matrix[C, 3, G] {.untyped.} =
+): Matrix[C, 3, G] {.untyped, acceleratorInline.} =
   ## The reconstruction from eight real numbers W of double precision, with
   ## complex numbers C: the unitarity of the rows and columns of u gives the
   ## moduli and then b1 and b2 (Clark, Babich, Barros, Brower and Rebbi,
@@ -147,7 +154,7 @@ func reconstructedEightOf*[R; C; G](
   e: Vector[R, 8];
   complex: typedesc[C];
   tag: typedesc[G]
-): Matrix[C, 3, G] {.untyped.} =
+): Matrix[C, 3, G] {.untyped, acceleratorInline.} =
   ## u from eight real numbers, computed in double precision.
   ## `reconstructed` computes the type.
   requireSu3(G)

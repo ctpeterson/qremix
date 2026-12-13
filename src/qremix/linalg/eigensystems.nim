@@ -53,6 +53,8 @@ import qremix/linalg/basics
 import qremix/linalg/factorizations
 import qremix/linalg/inverses
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   HermitianEigensystem*[T, R; N: static[int]] = object
     ## h = vectors diag(values) vectors†, with the values ascending and the
@@ -81,19 +83,19 @@ const
     ## Where 1 - |cos 3φ| is smaller, the closed form for N = 3 leaves its
     ## eigenvalues to Jacobi rotations
 
-func jacobiSweeps*(n: int): int =
+func jacobiSweeps*(n: int): int {.acceleratorInline.} =
   ## Sweeps of cyclic Jacobi rotations for an n by n Hermitian matrix: one
   ## more than random, graded and clustered spectra need to reach rounding
   if n <= 2: 1 elif n == 3: 5 elif n == 4: 6 elif n <= 8: 8
   elif n <= 16: 9 else: 12
 
-func svdSweeps*(n: int): int =
+func svdSweeps*(n: int): int {.acceleratorInline.} =
   ## Sweeps of one-sided Jacobi rotations for an n by n matrix, chosen as
   ## jacobiSweeps is
   if n <= 2: 2 elif n == 3: 5 elif n == 4: 6 elif n <= 6: 7
   elif n <= 10: 8 elif n <= 16: 9 else: 12
 
-{.push inline, noinit.}
+{.push noinit.}
 
 template exchange(a, b, pick: untyped) {.untyped.} =
   block:
@@ -107,7 +109,7 @@ func exchangeColumns[T; N: static[int]; M](
   m: var Matrix[T, N];
   i, j: int;
   pick: M
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for k in 0..<N: exchange(m.data[k][i], m.data[k][j], pick)
 
 template columnLength(m, j: untyped): untyped {.untyped.} =
@@ -121,14 +123,14 @@ func scaleColumn[T; N: static[int]; R](
   m: var Matrix[T, N];
   j: int;
   factor: R
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N: m.data[i][j] = factor*m.data[i][j]
 
 func sortValues*[T; N: static[int]; R; V](
   e: var Vector[R, N];
   v: var Matrix[T, N];
   vectors: typedesc[V]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Sort e into ascending order by exchanges of neighbours, and with
   ## WithVectors the columns of v with it
   for round in 0..<N - 1:
@@ -144,7 +146,7 @@ func closedEigenvalues*[T; N: static[int]; R; M](
   h: Matrix[T, N];
   e: var Vector[R, N];
   ok: var M
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## The eigenvalues of a Hermitian h with N ≤ 3, ascending, in the working
   ## precision of h. N = 3 takes the trigonometric solution of the
   ## characteristic cubic (Smith, Commun. ACM 4 (1961) 168), as Grid-HISQ's
@@ -196,7 +198,7 @@ func jacobiEigensystem*[T; N: static[int]; R; V](
   e: var Vector[R, N];
   v: var Matrix[T, N];
   vectors: typedesc[V]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## The eigenvalues of a Hermitian h, ascending, and with WithVectors its
   ## eigenvectors as the columns of v, by cyclic Jacobi rotations (Jacobi
   ## 1846; Golub and Van Loan, "Matrix Computations", 4th ed. (2013),
@@ -270,7 +272,7 @@ template jacobiEigenvalues*[T; N: static[int]](
 func hermitianEigenvalues*[T; N: static[int]; R](
   h: Matrix[T, N];
   e: var Vector[R, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## The eigenvalues of a Hermitian h, ascending, in its working precision:
   ## closed forms up to N = 3, whose nearly degenerate sites fall back on
   ## Jacobi rotations, and Jacobi rotations beyond
@@ -287,7 +289,7 @@ func hermitianEigenvalues*[T; N: static[int]; R](
 func eigenvaluesInto*[T; N: static[int]; G; R](
   h: Matrix[T, N, G];
   e: var Vector[R, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## e = eigenvalues(h), for a known type of e
   when G is LieGroup:
     {.error: "a matrix of a group has eigenphases, not Hermitian eigenvalues".}
@@ -318,7 +320,7 @@ template eigenvalues*[T; N: static[int]; G](
 func eigensystemInto*[T; N: static[int]; G; R](
   h: Matrix[T, N, G];
   r: var HermitianEigensystem[T, R, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## r = eigensystem(h), for a known type of r
   when G is LieGroup:
     {.error: "a matrix of a group has eigenphases, not Hermitian eigenvalues".}
@@ -354,7 +356,7 @@ func oneSidedJacobi*[T; N: static[int]; R; V](
   s: var Vector[R, N];
   v: var Matrix[T, N];
   vectors: typedesc[V]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## The singular values of a, descending, and with WithVectors the unitary u
   ## and v of a = u diag(s) v†, in the working precision of a, by one-sided
   ## Jacobi rotations (Hestenes, J. SIAM 6 (1958) 51), with MatrixMath's
@@ -447,7 +449,7 @@ func oneSidedJacobi*[T; N: static[int]; R; V](
 func singularValuesInto*[T; N: static[int]; G; R](
   a: Matrix[T, N, G];
   s: var Vector[R, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## s = singularValues(a), for a known type of s
   when G is LieGroup:
     for i in 0..<N: s.data[i] = realConstant(T, 1.0)
@@ -478,7 +480,7 @@ template singularValues*[T; N: static[int]; G](
 func singularValueDecompositionInto*[T; N: static[int]; G; R](
   a: Matrix[T, N, G];
   d: var SingularValueDecomposition[T, R, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## d = singularValueDecomposition(a), for a known type of d
   when G is LieGroup:
     d.u = general(a)
@@ -517,7 +519,7 @@ template singularValueDecomposition*[T; N: static[int]; G](
 func sylvesterGeneral*[T; N: static[int]](
   h: Matrix[T, N];
   c: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## x with h x + x h = c for a Hermitian h, in the working precision of
   ## h, from its eigensystem: (V† x V)_ij = (V† c V)_ij/(λ_i + λ_j). Exact
   ## for any h with no λ_i + λ_j = 0, definite or not.
@@ -537,7 +539,7 @@ func sylvesterClosed*[T; N: static[int]; M](
   h: Matrix[T, N];
   c: Matrix[T, N];
   ok: var M
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## x with h x + x h = c for a Hermitian h and N ≤ 3, by the polynomial
   ## solution that the Cayley-Hamilton theorem gives, as Grid-HISQ's
   ## sylvester and QEX's sylsolve. ok is false where h is not positive
@@ -579,7 +581,7 @@ func sylvesterClosed*[T; N: static[int]; M](
 func sylvesterOf*[T; N: static[int]](
   h: Matrix[T, N];
   c: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## x with h x + x h = c, in the working precision of h: closed forms up to
   ## N = 3 where they are reliable, and the eigensystem of h elsewhere. The
   ## closed forms solve (h/s) (s x) + (s x) (h/s) = c for the largest number
@@ -596,7 +598,7 @@ func sylvesterOf*[T; N: static[int]](
 func sylvester*[T; N: static[int]; G, H](
   h: Matrix[T, N, G];
   c: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The x with h x + x h = c, for a Hermitian h (of which only the
   ## Hermitian part is read) with no two eigenvalues adding to zero, as a
   ## positive definite h has. Up to N = 3, the polynomial solution of
@@ -609,7 +611,9 @@ func sylvester*[T; N: static[int]; G, H](
 
 # Eigenvalues of any matrix, by the shifted QR algorithm
 
-func reduceToHessenberg[T; N: static[int]](h: var Matrix[T, N]) {.untyped.} =
+func reduceToHessenberg[T; N: static[int]](
+  h: var Matrix[T, N]
+) {.untyped, acceleratorInline.} =
   # Householder similarity transformations, column by column
   let
     zero = realConstant(T, 0.0)
@@ -644,7 +648,10 @@ func reduceToHessenberg[T; N: static[int]](h: var Matrix[T, N]) {.untyped.} =
       s = beta*s
       for j in k + 1..<N: h.data[i][j] = h.data[i][j] - s*conj(v.data[j])
 
-func eigenvaluesOfTwo*[T](a, b, c, d: T; first, second: var T) {.untyped.} =
+func eigenvaluesOfTwo*[T](
+  a, b, c, d: T;
+  first, second: var T
+) {.untyped, acceleratorInline.} =
   ## The eigenvalues of [[a, b], [c, d]], complex: the larger root of the
   ## quadratic directly, and the smaller as det/larger, so that neither
   ## cancels
@@ -661,7 +668,7 @@ func eigenvaluesOfTwo*[T](a, b, c, d: T; first, second: var T) {.untyped.} =
 func shiftedQrEigenvalues*[T; N: static[int]](
   a: Matrix[T, N];
   e: var Vector[T, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## The eigenvalues of a complex a, in its working precision, ascending by
   ## real part and then imaginary part: reduction to Hessenberg form by
   ## Householder reflections, then for each eigenvalue a fixed number of
@@ -770,7 +777,7 @@ template complexifiedMatrix*[T; N: static[int]; G](
 func generalEigenvaluesInto*[T; N: static[int]; G; C](
   a: Matrix[T, N, G];
   e: var Vector[C, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## e = generalEigenvalues(a), for a known type of e
   let x = complexifiedMatrix(widen(a))
   var w = default(Vector[typeof(x.data[0][0]), N])
@@ -799,7 +806,7 @@ template generalEigenvalues*[T; N: static[int]; G](
 func eigenphasesInto*[T; N: static[int]; G; R](
   u: Matrix[T, N, G];
   e: var Vector[R, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## e = eigenphases(u), for a known type of e
   let x = complexifiedMatrix(widen(u))
   var

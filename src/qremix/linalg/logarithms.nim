@@ -93,6 +93,8 @@ import qremix/linalg/algebraprojections
 from qremix/linalg/scalars import addFlops, multiplyFlops, realTimesFlops,
   modulusSquaredFlops, matrixProductFlops, isComplexType, anyLane
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 include private/special
 
 const
@@ -104,7 +106,7 @@ const
   Tiny = 1e-300
   AtanhTerms = 9
 
-{.push inline, noinit.}
+{.push noinit.}
 
 template widenedPrecision(T: untyped): bool {.untyped.} =
   sizeof(wideType(T)) != sizeof(T)
@@ -115,7 +117,7 @@ template widenedPrecision(T: untyped): bool {.untyped.} =
 # then twice more.
 
 func squareRoot[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   var
     y = a
@@ -138,7 +140,7 @@ func squareRoot[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
 
 func squareRoot[T; N: static[int]](
   a, da: Matrix[T, N]
-): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
+): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
   ## The same with its tangent along da: dy⁻¹ = -y⁻¹ dy y⁻¹
   var
     y = a
@@ -164,7 +166,7 @@ func squareRoot[T; N: static[int]](
   (y, dy)
 
 func generalLog[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   let n = sqrt(norm2(a))
   var
@@ -186,7 +188,7 @@ func generalLog[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
 
 func generalLogPair[T; N: static[int]](
   a, da: Matrix[T, N]
-): (Matrix[T, N], Matrix[T, N]) {.untyped.} =
+): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
   ## generalLog(a) and its tangent along da
   let n = sqrt(norm2(a))
   var
@@ -216,12 +218,15 @@ func generalLogPair[T; N: static[int]](
   (scale*productOf(z, p), scale*(productOf(dz, p) + productOf(z, dp)))
 
 func generalLogTangent[T; N: static[int]](a, da: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   let (value, tangent) = generalLogPair(a, da)
   tangent
 
-func su2Log[T](u: Matrix[T, 2]; v: Matrix[T, 2]): Matrix[T, 2] {.untyped.} =
+func su2Log[T](
+  u: Matrix[T, 2];
+  v: Matrix[T, 2]
+): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## u = cos θ + v with v = (sin θ) n of su(2), |n|_F² = 2: log u = θ n,
   ## and diag(iπ, -iπ) at u = -1
   let
@@ -234,7 +239,7 @@ func su2Log[T](u: Matrix[T, 2]; v: Matrix[T, 2]): Matrix[T, 2] {.untyped.} =
   half[1, 1] = -turn
   remixChoose(s < Tiny and c < 0.0, half, (theta/(s + Tiny))*v)
 
-func so2Log[T](u: Matrix[T, 2]): Matrix[T, 2] {.untyped.} =
+func so2Log[T](u: Matrix[T, 2]): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## The rotation by θ = atan2(sin θ, cos θ), π at u = -1
   let theta = atan2(0.5*(u[1, 0] - u[0, 1]), 0.5*(u[0, 0] + u[1, 1]))
   var x = 0.0*u
@@ -259,7 +264,9 @@ func so2Log[T](u: Matrix[T, 2]): Matrix[T, 2] {.untyped.} =
 # Higham, "Functions of Matrices", theorem 3.11), for the eigenvalues h_j of
 # -i l.
 
-func largestGapCut[R; N: static[int]](e: Vector[R, N]): R {.untyped.} =
+func largestGapCut[R; N: static[int]](
+  e: Vector[R, N]
+): R {.untyped, acceleratorInline.} =
   ## The middle of the largest gap between ascending phases e in (-π, π] on
   ## the circle, less π
   var
@@ -276,7 +283,7 @@ func largestGapCut[R; N: static[int]](e: Vector[R, N]): R {.untyped.} =
 func eigenphaseCut[T; N: static[int]; R](
   a: Matrix[T, N];
   r: typedesc[R]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## ω for a of SU(N): from the trace for N = 3, else from the eigenphases
   when N == 3: su3Cut(trace(a))
   else:
@@ -284,14 +291,14 @@ func eigenphaseCut[T; N: static[int]; R](
     eigenphasesInto(a, e)
     largestGapCut(e)
 
-func shiftWeight[R](k: R; j, n: int): R {.untyped.} =
+func shiftWeight[R](k: R; j, n: int): R {.untyped, acceleratorInline.} =
   ## 1 for the k largest of n ascending eigenphases when k > 0, -1 for the
   ## -k smallest when k < 0, else 0
   remixChoose(k > float64(n - j) - 0.5, 1.0 + 0.0*k, 0.0*k) -
     remixChoose(k < 0.5 - float64(j + 1), 1.0 + 0.0*k, 0.0*k)
 
 func hermitianOfLog[T; N: static[int]](l: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## -i (l - l†)/2
   result = l
@@ -302,10 +309,10 @@ func hermitianOfLog[T; N: static[int]](l: Matrix[T, N]): Matrix[T, N] {.
 
 {.pop.}
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func centeredLog[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The logarithm of a of SU(N) whose eigenphases add up to zero
   let
@@ -328,7 +335,7 @@ func centeredLog[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
 
 func centeredLogTangent[T; N: static[int]](
   a, da: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of centeredLog at a along da
   let
     omega = eigenphaseCut(a, typeof(reOf(a.data[0][0])))
@@ -356,7 +363,7 @@ func centeredLogTangent[T; N: static[int]](
     result = dl - (2.0*Pi)*productAdjointOf(productOf(v, m), v)
 
 func groupLog[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   when G is Unitary[Fundamental] and N == 1:
     var x = 0.0*general(u)
@@ -378,14 +385,14 @@ func groupLog[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
 
 func log*[T; N: static[int]; G: LieGroup](
   u: Matrix[T, N, G]
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   ## The logarithm of u in the algebra of u's group: the principal one,
   ## projected onto the algebra, and for SU(n), n ≥ 3, the one whose
   ## eigenphases add up to zero, so that e^(log u) = u
   lieAlgebraProjection(groupLog(u), Matrix[T, N, G])
 
 func log*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The principal logarithm of a matrix that is not of a group
   when widenedPrecision(T):
@@ -394,7 +401,7 @@ func log*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
 
 func principalLogTangent[T; N: static[int]](
   a, da: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   when widenedPrecision(T):
     convertPrecision(Matrix[T, N], generalLogTangent(widen(a), widen(da)))
   else: generalLogTangent(a, da)
@@ -402,7 +409,7 @@ func principalLogTangent[T; N: static[int]](
 func groupLogTangent[T; N: static[int]; G](
   a, da: Matrix[T, N];
   group: typedesc[G]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of the logarithm that log takes for matrices of G
   when G is SpecialUnitary[Fundamental] and N >= 3:
     when widenedPrecision(T):
@@ -413,7 +420,7 @@ func groupLogTangent[T; N: static[int]; G](
 func logTangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   dm: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of log at m along dm, a general matrix
   when G is LieGroup:
     general(lieAlgebraProjection(
@@ -424,7 +431,7 @@ func logTangent*[T; N: static[int]; G, H](
 func logCotangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
   sigma: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of log at m of sigma: the tangent at m† along sigma, after
   ## projecting sigma onto the algebra for a matrix of a group
   when G is LieGroup:

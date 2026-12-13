@@ -40,12 +40,14 @@ import qremix/field/groups
 import qremix/linalg/basics
 import qremix/linalg/eigensystems
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 func pseudoInverseOf*[T; N: static[int]](
   x: Matrix[T, N];
   rcond: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## v s⁺ u† in the working precision of x
   var
     u, v = x
@@ -70,7 +72,7 @@ func pseudoInverseOf*[T; N: static[int]](
 func pseudoInverse*[T; N: static[int]; G](
   a: Matrix[T, N, G];
   rcond: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The Moore-Penrose pseudo-inverse a⁺ = v s⁺ u† from the singular value
   ## decomposition a = u s v† (Golub and Van Loan, "Matrix Computations", 4th
   ## ed. (2013), section 5.5.2), with the singular values below rcond times
@@ -81,7 +83,7 @@ func pseudoInverse*[T; N: static[int]; G](
     convertPrecision(Matrix[T, N], pseudoInverseOf(general(widen(a)), rcond))
 
 func pseudoInverse*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## pseudoInverse(a, N ε), with ε that of the precision of a
   pseudoInverse(a, float64(N)*epsilonOf(T))
@@ -90,7 +92,7 @@ func leastSquares*[T; N: static[int]; G](
   a: Matrix[T, N, G];
   b: Vector[T, N];
   rcond: float64
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   ## a⁺ b: the x of least |x| among those that minimize |a x - b| (Golub and
   ## Van Loan, "Matrix Computations", 4th ed. (2013), section 5.5), with
   ## singular values below rcond times the largest taken as zero, in double
@@ -101,7 +103,7 @@ func leastSquares*[T; N: static[int]; G](
 func leastSquares*[T; N: static[int]; G](
   a: Matrix[T, N, G];
   b: Vector[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   ## leastSquares(a, b, N ε), with ε that of the precision of a
   leastSquares(a, b, float64(N)*epsilonOf(T))
 
@@ -109,7 +111,7 @@ func leastSquares*[T; N: static[int]; G, H](
   a: Matrix[T, N, G];
   b: Matrix[T, N, H];
   rcond: float64
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## a⁺ b for each column of b
   convertPrecision(Matrix[T, N],
                    pseudoInverseOf(general(widen(a)), rcond)*
@@ -118,13 +120,13 @@ func leastSquares*[T; N: static[int]; G, H](
 func leastSquares*[T; N: static[int]; G, H](
   a: Matrix[T, N, G];
   b: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   leastSquares(a, b, float64(N)*epsilonOf(T))
 
 func conditionNumberInto*[T; N: static[int]; G; R](
   a: Matrix[T, N, G];
   k: var R
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## k = conditionNumber(a)
   when G is LieGroup: k = realConstant(T, 1.0)
   else:

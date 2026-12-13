@@ -55,7 +55,9 @@ export algebraflops
 import qremix/linalg/representations
 import qremix/linalg/generators
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 template requireFundamental(tag: typedesc) {.untyped.} =
   when representationKind(tag) != FundamentalRepresentation:
@@ -65,7 +67,7 @@ func adjointActionOf*[T; N: static[int]; G: LieGroup; K: static[int]; R](
   u: Matrix[T, N, G];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
-): Matrix[R, K] {.untyped.} =
+): Matrix[R, K] {.untyped, acceleratorInline.} =
   ## Ad(u). `adjointAction` computes the size and the type.
   requireFundamental(G)
   adjointGroupInto(result, G, u)
@@ -74,7 +76,7 @@ func adjointActionOf*[T; N: static[int]; G; K: static[int]; R](
   x: Matrix[T, N, Algebra[G]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
-): Matrix[R, K] {.untyped.} =
+): Matrix[R, K] {.untyped, acceleratorInline.} =
   ## ad(x). `adjointAction` computes the size and the type.
   requireFundamental(G)
   adjointAlgebraInto(result, G, x, true)
@@ -91,7 +93,7 @@ func adjointActionTangentOf*[
   du: Matrix[T, N, E];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
-): Matrix[R, K] {.untyped.} =
+): Matrix[R, K] {.untyped, acceleratorInline.} =
   requireFundamental(G)
   adjointGroupTangentInto(result, G, u, du)
 
@@ -100,7 +102,7 @@ func adjointActionTangentOf*[T; N: static[int]; G, E; K: static[int]; R](
   dx: Matrix[T, N, E];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
-): Matrix[R, K] {.untyped.} =
+): Matrix[R, K] {.untyped, acceleratorInline.} =
   requireFundamental(G)
   adjointAlgebraInto(result, G, dx, false)
 
@@ -127,12 +129,12 @@ template adjointActionTangent*[T; N: static[int]; G, E](
   adjointActionTangentOf(u, du, Dimension[dimension],
                          typeof(realPart(u.data[0][0])))
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func adjointActionCotangent*[T; N: static[int]; G: LieGroup; R; K: static[int]](
   u: Matrix[T, N, G];
   sigma: Matrix[R, K]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The general matrix c with Re tr(c† du) = Σ_ab σ_ab
   ## adjointActionTangent(u, du)_ab for all du:
   ## c = -4 Σ_ab σ_ab t_a u t_b
@@ -142,7 +144,7 @@ func adjointActionCotangent*[T; N: static[int]; G: LieGroup; R; K: static[int]](
 func adjointActionCotangent*[T; N: static[int]; G; R; K: static[int]](
   x: Matrix[T, N, Algebra[G]];
   sigma: Matrix[R, K]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The adjoint of the linear map dx → ad(dx): 2 Σ_ab σ_ab [t_b, t_a]
   requireFundamental(G)
   adjointAlgebraCotangentInto(result, G, sigma)

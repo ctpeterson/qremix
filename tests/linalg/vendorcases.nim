@@ -46,21 +46,21 @@ const
   NarrowSingular* = 4 ## as Singular, scaled by 1/8, 1 or 8
   UnitPhases* = 5 ## as Phases, of modulus 1: a is unitary (orthogonal)
 
-func mixed(x: uint64): uint64 =
+func mixed(x: uint64): uint64 {.acceleratorInline.} =
   # The finalizer of SplitMix64 (Steele, Lea and Flood, OOPSLA 2014)
   result = x + 0x9E3779B97F4A7C15'u64
   result = (result xor (result shr 30))*0xBF58476D1CE4E5B9'u64
   result = (result xor (result shr 27))*0x94D049BB133111EB'u64
   result = result xor (result shr 31)
 
-func uniform*(site, a, b: int): float64 =
+func uniform*(site, a, b: int): float64 {.acceleratorInline.} =
   ## A number in [-1, 1) for a site and two indices
   let h = mixed(
     uint64(site)*1000003'u64 + uint64(a)*7919'u64 + uint64(b) + 20261212'u64
   )
   float64(h shr 11)*(2.0/9007199254740992.0) - 1.0
 
-func scaleAt(site, kind: int): float64 =
+func scaleAt(site, kind: int): float64 {.acceleratorInline.} =
   ## Large, ordinary and tiny matrices
   let wide = kind == Spectrum or kind == Singular
   case site mod 3
@@ -68,11 +68,11 @@ func scaleAt(site, kind: int): float64 =
   of 1: 1.0
   else: (if wide: 1.0e6 else: 8.0)
 
-func singularAt*(site: int): bool =
+func singularAt*(site: int): bool {.acceleratorInline.} =
   ## Sites whose matrices have a zero last column
   site mod 7 == 3
 
-func degenerateAt*(site: int): bool =
+func degenerateAt*(site: int): bool {.acceleratorInline.} =
   ## Sites whose eigenvalues or singular values come in equal pairs
   site mod 5 == 1
 
@@ -84,16 +84,22 @@ type
     uu, ww: float64
     alpha: Complex[D] ## Σ conj(uₖ) dₖ wₖ
 
-func vectorEntry*(site, which, i: int; complex: bool): Complex[D] =
+func vectorEntry*(
+  site, which, i: int;
+  complex: bool
+): Complex[D] {.acceleratorInline.} =
   Complex[D](
     uniform(site, which, 2*i), if complex: uniform(site, which, 2*i + 1) else: 0
   )
 
-func reciprocal*(z: Complex[D]): Complex[D] =
+func reciprocal*(z: Complex[D]): Complex[D] {.acceleratorInline.} =
   let size = norm2(z).toDouble
   Complex[D](z.re/size, -z.im/size)
 
-func diagonalAt*(site, kind, n, k: int; complex: bool): Complex[D] =
+func diagonalAt*(
+  site, kind, n, k: int;
+  complex: bool
+): Complex[D] {.acceleratorInline.} =
   ## dₖ at a site
   case kind
   of Phases, UnitPhases:
@@ -122,7 +128,7 @@ func diagonalAt*(site, kind, n, k: int; complex: bool): Complex[D] =
 func reflected*(
   site, first, second, kind, n: int;
   complex, inverted: bool
-): Reflected =
+): Reflected {.acceleratorInline.} =
   ## The scalars of R(u) diag(d) R(w) for the vectors numbered first and
   ## second
   result = Reflected(
@@ -143,7 +149,7 @@ func reflected*(
     result.alpha =
       result.alpha + conj(x)*(if inverted: reciprocal(d) else: d)*y
 
-func entry*(r: Reflected; i, j: int): Complex[D] =
+func entry*(r: Reflected; i, j: int): Complex[D] {.acceleratorInline.} =
   ## Entry i, j of the matrix
   let
     u = if r.inverted: r.second else: r.first
@@ -161,24 +167,30 @@ func entry*(r: Reflected; i, j: int): Complex[D] =
       (2/r.ww)*wi*conj(wj)
   d*reflection - (2/r.uu)*ui*t
 
-func determinantAt*(site, kind, n: int; complex: bool): Complex[D] =
+func determinantAt*(
+  site, kind, n: int;
+  complex: bool
+): Complex[D] {.acceleratorInline.} =
   ## d₀ d₁ ... d₍ₙ₋₁₎
   result = Complex[D](1, 0)
   for k in 0..<n: result = result*diagonalAt(site, kind, n, k, complex)
 
-func asElement*[P: static[int]](t: typedesc[Real[P]]; z: Complex[D]): Real[P] =
+func asElement*[P: static[int]](
+  t: typedesc[Real[P]];
+  z: Complex[D]
+): Real[P] {.acceleratorInline.} =
   convertPrecision(Real[P], Real[D](z.re))
 
 func asElement*[P: static[int]](
   t: typedesc[Complex[P]];
   z: Complex[D]
-): Complex[P] =
+): Complex[P] {.acceleratorInline.} =
   convertPrecision(Complex[P], z)
 
-func widened*[P: static[int]](x: Real[P]): Complex[D] =
+func widened*[P: static[int]](x: Real[P]): Complex[D] {.acceleratorInline.} =
   Complex[D](convertPrecision(Real[D], x).value, 0)
 
-func widened*[P: static[int]](x: Complex[P]): Complex[D] =
+func widened*[P: static[int]](x: Complex[P]): Complex[D] {.acceleratorInline.} =
   convertPrecision(Complex[D], x)
 
 func isComplex*[P: static[int]](t: typedesc[Real[P]]): bool = false
@@ -235,7 +247,10 @@ proc fill*[E; N: static[int]](
       for i in 0..<N:
         x[n][i] = asElement(E, vectorEntry(site, which, i, complex))
 
-func largest*(site, kind, n: int; complex: bool): float64 =
+func largest*(
+  site, kind, n: int;
+  complex: bool
+): float64 {.acceleratorInline.} =
   ## The largest |dₖ|
   result = 0
   for k in 0..<n:

@@ -83,6 +83,8 @@ import qremix/linalg/algebrakernels
 import qremix/linalg/representationmaps
 import qremix/linalg/representations
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 template algebraDimension*[T; N: static[int]; G](
   m: typedesc[Matrix[T, N, G]]
 ): int {.untyped.} =
@@ -104,12 +106,12 @@ func generatorNormalization*[T; N: static[int]; G](
     n = fundamentalSize(Matrix[T, N, G])
   normalizationOf(group, representationKind(G), n, isCentral(group, n, a))
 
-{.push inline, noinit.}
+{.push noinit.}
 
 func generatorsOf*[T; N: static[int]; G: LieGroup; K: static[int]](
   m: typedesc[Matrix[T, N, G]];
   size: typedesc[Dimension[K]]
-): array[K, Matrix[T, N, Algebra[G]]] {.untyped.} =
+): array[K, Matrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
   ## The generators for the matrices of m. `generators` computes the size.
   const n = fundamentalSize(Matrix[T, N, G])
   type R = typeof(realPart(default(T)))
@@ -126,7 +128,7 @@ func generatorsOf*[T; N: static[int]; G: LieGroup; K: static[int]](
 func generatorsOf*[T; N: static[int]; G; K: static[int]](
   m: typedesc[Matrix[T, N, Algebra[G]]];
   size: typedesc[Dimension[K]]
-): array[K, Matrix[T, N, Algebra[G]]] {.untyped.} =
+): array[K, Matrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
   generatorsOf(Matrix[T, N, G], Dimension[K])
 
 {.pop.}

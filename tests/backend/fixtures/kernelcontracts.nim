@@ -202,3 +202,11 @@ elif defined(badBlockSites):
 
     parallel for x in grid.coarsen([2]).sites(Dense):
       for n in grid.coarsen([2]).sites(x): w[n] = Real[D](1.0)
+elif defined(badUnmarked):
+  # Nimony inlines a body this small by itself, unless asked not to.
+  proc twice(x: int): int {.noinline.} = 2*x
+
+  within Accelerator:
+    var w = f.view(WriteDiscard)
+
+    parallel for n in grid.sites(Dense): w[n] = Real[D](twice(n.slot))

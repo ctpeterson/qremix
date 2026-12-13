@@ -79,12 +79,14 @@ import qremix/linalg/algebraflops
 
 export algebraflops
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 func squaredFrobenius[T; N: static[int]; G; R](
   m: Matrix[T, N, G];
   real: typedesc[R]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   result = default(R)
   for i in 0..<N:
     for j in 0..<N: result = result + norm2(m.data[i][j])
@@ -94,7 +96,7 @@ func extendedInto[T; N, K: static[int]; R; S](
   tag: typedesc[S];
   q: Matrix[R, K];
   y: Matrix[T, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Φ(y), for q the real matrix of a linear map of the algebra of U(N) or
   ## SU(N) in the coordinates of its generators: the complex-linear map of
   ## all N by N matrices that it extends to, with Φ(1) = 1 for SU(N). y is
@@ -142,7 +144,7 @@ func innerDefect2[T; N, K: static[int]; R; S](
   tag: typedesc[S];
   q: Matrix[R, K];
   fundamental: typedesc[Matrix[T, N]]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## The part of the deviation of Ad of U(N) or SU(N) that is zero exactly
   ## on its image, above: zero exactly when Φ is a unital homomorphism of the
   ## algebra of N by N matrices, which the shift and diag(1, ..., N)
@@ -186,7 +188,7 @@ func bracketDefect2[T; N, K: static[int]; R; S](
   tag: typedesc[S];
   q: Matrix[R, K];
   fundamental: typedesc[Matrix[T, N]]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## Σ_a<b |q [t_a, t_b] - [q t_a, q t_b]|², zero exactly when q is an
   ## automorphism of the Lie algebra of tag S, which for a compact simple
   ## algebra is Ad(u) up to the automorphisms of its Dynkin diagram
@@ -230,7 +232,7 @@ func bracketDefect2[T; N, K: static[int]; R; S](
 func groupDeviation2[T; N: static[int]; G; R](
   u: Matrix[T, N, G];
   real: typedesc[R]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## The squared deviation of u, of numbers of double precision
   const
     group = groupKind(G)
@@ -278,7 +280,7 @@ func groupDeviation2[T; N: static[int]; G; R](
 func deviationOf*[T; N: static[int]; G; R](
   m: Matrix[T, N, G];
   real: typedesc[R]
-): R {.untyped.} =
+): R {.untyped, acceleratorInline.} =
   ## The deviation of m, as a number of type R. `deviation` computes R.
   let wide = widen(m)
   type W = typeof(realPart(wide.data[0][0]))

@@ -34,41 +34,51 @@ SOFTWARE.
 
 import qremix/field/tensors
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 # The real and imaginary parts of a number
 
-func realComponent*[P: static[int]](x: Real[P]): Real[P] = x
+func realComponent*[P: static[int]](
+  x: Real[P]
+): Real[P] {.acceleratorInline.} = x
 
-func realComponent*[P: static[int]](x: Complex[P]): Real[P] {.untyped.} =
+func realComponent*[P: static[int]](
+  x: Complex[P]
+): Real[P] {.untyped, acceleratorInline.} =
   ## The real part, as the real counterpart of x
   Real[P](value: x.re)
 
 func realComponent*[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[Real[P], L] =
+): Word[Real[P], L] {.acceleratorInline.} =
   x
 
 func realComponent*[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = Real[P](value: x.re.data[i])
 
-func imagPart*[P: static[int]](x: Real[P]): Real[P] {.untyped.} =
+func imagPart*[P: static[int]](
+  x: Real[P]
+): Real[P] {.untyped, acceleratorInline.} =
   ## The imaginary part, zero for a real number
   default(Real[P])
 
-func imagPart*[P: static[int]](x: Complex[P]): Real[P] {.untyped.} =
+func imagPart*[P: static[int]](
+  x: Complex[P]
+): Real[P] {.untyped, acceleratorInline.} =
   Real[P](value: x.im)
 
 func imagPart*[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   default(Word[Real[P], L])
 
 func imagPart*[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L: result.data[i] = Real[P](value: x.im.data[i])
 
 # Numbers made from their parts, and constants, of the type of a matrix's
@@ -77,52 +87,52 @@ func imagPart*[P, L: static[int]](
 func element*[P: static[int]](
   t: typedesc[Real[P]];
   re: Real[P]
-): Real[P] {.untyped.} =
+): Real[P] {.untyped, acceleratorInline.} =
   ## The number of type t with real part re and no imaginary part
   re
 
 func element*[P: static[int]](
   t: typedesc[Complex[P]];
   re: Real[P]
-): Complex[P] {.untyped.} =
+): Complex[P] {.untyped, acceleratorInline.} =
   Complex[P](re: re.value, im: default(Real[P]).value)
 
 func element*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   re: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   re
 
 func element*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: result.re.data[i] = re.data[i].value
 
 func element*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: Real[P]
-): Real[P] {.untyped.} =
+): Real[P] {.untyped, acceleratorInline.} =
   ## re + i im as a number of type t; a real t keeps re
   re
 
 func element*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: Real[P]
-): Complex[P] {.untyped.} =
+): Complex[P] {.untyped, acceleratorInline.} =
   Complex[P](re: re.value, im: im.value)
 
 func element*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   re, im: Word[Real[P], L]
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   re
 
 func element*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re, im: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   for i in 0..<L:
     result.re.data[i] = re.data[i].value
     result.im.data[i] = im.data[i].value
@@ -130,68 +140,72 @@ func element*[P, L: static[int]](
 func constant*[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped.} =
+): Real[P] {.untyped, acceleratorInline.} =
   ## x as a number of type t
   Real[P](x)
 
 func constant*[P: static[int]](
   t: typedesc[Complex[P]];
   x: float64
-): Complex[P] {.untyped.} =
+): Complex[P] {.untyped, acceleratorInline.} =
   Complex[P](x)
 
 func constant*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   x: float64
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   splat(Word[Real[P], L], Real[P](x))
 
 func constant*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   x: float64
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   broadcast(Complex[P](x), L)
 
 func realConstant*[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped.} =
+): Real[P] {.untyped, acceleratorInline.} =
   ## x as the real counterpart of the numbers of type t
   Real[P](x)
 
 func realConstant*[P: static[int]](
   t: typedesc[Complex[P]];
   x: float64
-): Real[P] {.untyped.} =
+): Real[P] {.untyped, acceleratorInline.} =
   Real[P](x)
 
 func realConstant*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   x: float64
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   splat(Word[Real[P], L], Real[P](x))
 
 func realConstant*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   x: float64
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] {.untyped, acceleratorInline.} =
   splat(Word[Real[P], L], Real[P](x))
 
-func complexified*[P: static[int]](x: Real[P]): Complex[P] {.untyped.} =
+func complexified*[P: static[int]](
+  x: Real[P]
+): Complex[P] {.untyped, acceleratorInline.} =
   ## x as a complex number, unchanged if it is one
   Complex[P](re: x.value, im: default(Real[P]).value)
 
-func complexified*[P: static[int]](x: Complex[P]): Complex[P] = x
+func complexified*[P: static[int]](
+  x: Complex[P]
+): Complex[P] {.acceleratorInline.} = x
 
 func complexified*[P, L: static[int]](
   x: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] {.untyped, acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: result.re.data[i] = x.data[i].value
 
 func complexified*[P, L: static[int]](
   x: PackedComplex[P, L]
-): PackedComplex[P, L] =
+): PackedComplex[P, L] {.acceleratorInline.} =
   x
 
 template isComplexType*(t: typedesc): bool {.untyped.} =
@@ -201,25 +215,30 @@ template isComplexType*(t: typedesc): bool {.untyped.} =
 
 # Masks
 
-func allLanes*[P: static[int]](x: Real[P]; value: bool): bool = value
+func allLanes*[P: static[int]](
+  x: Real[P];
+  value: bool
+): bool {.acceleratorInline.} = value
 
 func allLanes*[P, L: static[int]](
   x: Word[Real[P], L];
   value: bool
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   ## A mask with value in every lane, of the shape that comparing x gives
   for i in 0..<L: result.data[i] = value
 
-func anyLane*(mask: bool): bool = mask
+func anyLane*(mask: bool): bool {.acceleratorInline.} = mask
 
-func anyLane*[L: static[int]](mask: Word[bool, L]): bool {.untyped.} =
+func anyLane*[L: static[int]](
+  mask: Word[bool, L]
+): bool {.untyped, acceleratorInline.} =
   ## Whether any lane of a mask is true
   result = false
   for i in 0..<L: result = result or mask.data[i]
 
 # Sites that a closed form fails
 
-func laneValue*(x: float64; lane: int): float64 =
+func laneValue*(x: float64; lane: int): float64 {.acceleratorInline.} =
   ## A number that is the same in every lane, as fallBack passes it on
   x
 
@@ -259,21 +278,21 @@ template fallBack*(ok, target, compute, x, y, z: untyped) {.untyped.} =
 
 # Real functions that elementary.nim leaves out
 
-func clamp*[R](x, lo, hi: R): R {.untyped.} =
+func clamp*[R](x, lo, hi: R): R {.untyped, acceleratorInline.} =
   ## x, or the nearer of lo and hi when it is outside [lo, hi]
   min(max(x, lo), hi)
 
-func sign*[R](x: R): R {.untyped.} =
+func sign*[R](x: R): R {.untyped, acceleratorInline.} =
   ## 1 with the sign of x, which is +1 for +0
   copySign(realConstant(typeof(x), 1.0), x)
 
-func roundToInteger*[R](x: R): R {.untyped.} =
+func roundToInteger*[R](x: R): R {.untyped, acceleratorInline.} =
   ## The nearest whole number, with halves away from zero
   trunc(x + copySign(realConstant(typeof(x), 0.5), x))
 
 {.pop.}
 
-func precisionEpsilon*(p: int): float64 =
+func precisionEpsilon*(p: int): float64 {.acceleratorInline.} =
   ## The unit roundoff 2^-t of precision p (H, S or D): the spacing of the
   ## numbers just above one
   case p
@@ -281,11 +300,15 @@ func precisionEpsilon*(p: int): float64 =
   of 32: 1.1920928955078125e-7
   else: 2.220446049250313e-16
 
-func epsilonOf*[P: static[int]](t: typedesc[Real[P]]): float64 =
+func epsilonOf*[P: static[int]](
+  t: typedesc[Real[P]]
+): float64 {.acceleratorInline.} =
   ## precisionEpsilon of the numbers of type t
   precisionEpsilon(P)
 
-func epsilonOf*[P: static[int]](t: typedesc[Complex[P]]): float64 =
+func epsilonOf*[P: static[int]](
+  t: typedesc[Complex[P]]
+): float64 {.acceleratorInline.} =
   precisionEpsilon(P)
 
 func epsilonOf*[P, L: static[int]](t: typedesc[Word[Real[P], L]]): float64 =

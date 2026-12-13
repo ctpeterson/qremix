@@ -110,7 +110,7 @@ func relative[E; N: static[int]; K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SqrtCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   hermitianSqrt(x)
 
 func errorOf[E; N: static[int]](
@@ -125,7 +125,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[InverseSqrtCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   hermitianInverseSqrt(x)
 
 func errorOf[E; N: static[int]](
@@ -140,7 +140,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LogCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   hermitianLog(x)
 
 func errorOf[E; N: static[int]](
@@ -157,7 +157,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ExpCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   hermitianExp(x)
 
 func errorOf[E; N: static[int]](
@@ -172,7 +172,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PowerCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   hermitianPower(x, exponent)
 
 func errorOf[E; N: static[int]](
@@ -192,7 +192,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SemidefiniteCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
     s = hermitianSqrt(x)
     p = hermitianPower(x, exponent)
@@ -224,7 +224,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedRootsCheck];
   x: Matrix[T, N]
-): Vector[T, 4*N*N] {.untyped.} =
+): Vector[T, 4*N*N] {.untyped, acceleratorInline.} =
   let
     h = hermitianPart(general(widen(x)))
     a = convertPrecision(Matrix[T, N], sqrtOf(h))
@@ -263,7 +263,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SqrtTangentCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
     dh = maxAbs(x)*direction(Matrix[T, N], 0, 3)
     s = hermitianSqrt(x)
@@ -309,7 +309,7 @@ func powerOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] {.untyped.} =
 func apply[T; N: static[int]](
   f: typedesc[TangentsCheck];
   x: Matrix[T, N]
-): Vector[T, 5*N*N] {.untyped.} =
+): Vector[T, 5*N*N] {.untyped, acceleratorInline.} =
   let
     dh = maxAbs(x)*direction(Matrix[T, N], 0, 3)
     a = hermitianSqrtTangent(x, dh)
@@ -371,22 +371,36 @@ func errorOf[E; N, K: static[int]](
                (k*exp(e[N - 1].toDouble)))
   r
 
-# Each cotangent against the tangent in double precision, for general g and
-# dh: Re tr(g† t(dh)) = Re tr(c(g)† dh), relative to |g| |dh| and the size
-# of the derivative
+# Each cotangent against the tangent, for general g and dh: Re tr(g† t(dh))
+# = Re tr(c(g)† dh), relative to |g| |dh| and the size of the derivative.
+# Both are evaluated in the same loop: an accelerator rounds apart from the
+# host, as by contracting products and sums across statements, and where h is
+# ill-conditioned its eigensystem makes that more than the rounding of the
+# pairing.
+
+func cotangentDirection[T; N: static[int]](
+  x: Matrix[T, N]
+): Matrix[T, N] {.untyped, acceleratorInline.} =
+  maxAbs(x)*direction(Matrix[T, N], 0, 3)
 
 func apply[T; N: static[int]](
   f: typedesc[CotangentsCheck];
   x: Matrix[T, N]
-): Vector[T, 5*N*N] {.untyped.} =
+): Vector[T, 10*N*N] {.untyped, acceleratorInline.} =
   let
     g = direction(Matrix[T, N], 0, 4)
+    dh = cotangentDirection(x)
     a = hermitianSqrtCotangent(x, g)
     b = hermitianInverseSqrtCotangent(x, g)
     c = hermitianLogCotangent(x, g)
     d = hermitianExpCotangent(x, g)
     p = hermitianPowerCotangent(x, g, exponent)
-  result = default(Vector[T, 5*N*N])
+    ta = hermitianSqrtTangent(x, dh)
+    tb = hermitianInverseSqrtTangent(x, dh)
+    tc = hermitianLogTangent(x, dh)
+    td = hermitianExpTangent(x, dh)
+    tp = hermitianPowerTangent(x, dh, exponent)
+  result = default(Vector[T, 10*N*N])
   for i in 0..<N:
     for j in 0..<N:
       result[N*i + j] = a[i, j]
@@ -394,6 +408,11 @@ func apply[T; N: static[int]](
       result[2*N*N + N*i + j] = c[i, j]
       result[3*N*N + N*i + j] = d[i, j]
       result[4*N*N + N*i + j] = p[i, j]
+      result[5*N*N + N*i + j] = ta[i, j]
+      result[6*N*N + N*i + j] = tb[i, j]
+      result[7*N*N + N*i + j] = tc[i, j]
+      result[8*N*N + N*i + j] = td[i, j]
+      result[9*N*N + N*i + j] = tp[i, j]
 
 func errorOf[E; N, K: static[int]](
   f: typedesc[CotangentsCheck];
@@ -403,25 +422,22 @@ func errorOf[E; N, K: static[int]](
 ): float64 {.untyped.} =
   if not usableDefinite(E, N, x, site): return 0.0
   let
-    h = widen(x)
     g = widen(direction(Matrix[E, N], 0, 4))
-    dh = maxAbs(h)*direction(typeof(h), 0, 3)
+    dh = widen(cotangentDirection(x))
     e = spectrum(x)
     lo = e[0].toDouble
     hi = e[N - 1].toDouble
     k = matrixSize(g)*matrixSize(dh)
-  var r = abs(pairing(g, hermitianSqrtTangent(h, dh)) -
-              pairing(widen(part(y, 0, Size[N])), dh))*sqrt(lo)/k
-  r = max(r, abs(pairing(g, hermitianInverseSqrtTangent(h, dh)) -
-                 pairing(widen(part(y, 1, Size[N])), dh))*pow(lo, 1.5)/k)
-  r = max(r, abs(pairing(g, hermitianLogTangent(h, dh)) -
-                 pairing(widen(part(y, 2, Size[N])), dh))*lo/k)
-  r = max(r, abs(pairing(g, hermitianPowerTangent(h, dh, exponent)) -
-                 pairing(widen(part(y, 4, Size[N])), dh))*
-             pow(lo, 1.0 - exponent)/k)
-  if hermitianFlagged(N, site, 2):
-    r = max(r, abs(pairing(g, hermitianExpTangent(h, dh)) -
-                   pairing(widen(part(y, 3, Size[N])), dh))/(k*exp(hi)))
+
+  template gap(which: int): float64 =
+    abs(pairing(g, widen(part(y, which + 5, Size[N]))) -
+        pairing(widen(part(y, which, Size[N])), dh))/k
+
+  var r = gap(0)*sqrt(lo)
+  r = max(r, gap(1)*pow(lo, 1.5))
+  r = max(r, gap(2)*lo)
+  r = max(r, gap(4)*pow(lo, 1.0 - exponent))
+  if hermitianFlagged(N, site, 2): r = max(r, gap(3)/exp(hi))
   r
 
 proc checkHermitian[E; N: static[int]](
@@ -454,7 +470,8 @@ proc checkHermitian[E; N: static[int]](
          checkSites(l, h, TangentsCheck, Vector[E, 5*N*N]),
          64.0*n*eps + 1e-8)
   report("cotangents adjoint to tangents",
-         checkSites(l, h, CotangentsCheck, Vector[E, 5*N*N]), 64.0*n*eps)
+         checkSites(l, h, CotangentsCheck, Vector[E, 10*N*N]),
+         64.0*n*eps)
 
 proc run() =
   let l = newLattice([4, 4, 4, 4])

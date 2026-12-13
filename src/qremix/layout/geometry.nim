@@ -47,6 +47,8 @@ import qremix/comms/communicator
 
 import std/atomics
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const
   RemixLanes* {.intdefine.} = 4 ## Sites in a packed word: -d:RemixLanes=N
   MaxDimensions* = 8 ## The most dimensions of a lattice
@@ -377,11 +379,11 @@ func physicalCount*[K; L: static[int]](d: Domain[K, L]): int =
   d.lattice.geometry.outer
 
 # Compilers know that these are not negative.
-func wordOf*(slot, lanes: int): int {.inline.} =
+func wordOf*(slot, lanes: int): int {.acceleratorInline.} =
   ## The word of a packed slot
   int(uint(slot) div uint(lanes))
 
-func laneOf*(slot, lanes: int): int {.inline.} =
+func laneOf*(slot, lanes: int): int {.acceleratorInline.} =
   ## The lane of a packed slot
   int(uint(slot) mod uint(lanes))
 
@@ -441,7 +443,7 @@ func siteCoordinates*[L: static[int]](l: Lattice[L]): SiteCoordinates[L] =
 func slotOf*[S: Geometry|SlotShape](
   s: S;
   outer, lane: int
-): int {.untyped, inline.} =
+): int {.untyped, acceleratorInline.} =
   ## The slot of a site in dense order, from its word and lane
   var
     o = outer
@@ -462,7 +464,7 @@ func placeSite[S: Geometry|SlotShape; L: static[int]](
   i: int;
   packed: bool;
   site: var LaneIndex[L]
-) {.untyped, inline.} =
+) {.untyped, acceleratorInline.} =
   ## The site at index i in packed order, lane i mod L of word i div L, or
   ## else at slot i in dense order
   site.identity = s.identity
@@ -514,7 +516,7 @@ func siteAt*[L: static[int]](
 func siteAt*[L: static[int]](
   d: KernelDomain[PackedLane, L];
   i: int
-): LaneIndex[L] =
+): LaneIndex[L] {.acceleratorInline.} =
   ## The site at index i in packed order: lane i mod L of word i div L
   result = default(LaneIndex[L])
   placeSite(d.shape, i, true, result)
@@ -522,7 +524,7 @@ func siteAt*[L: static[int]](
 func siteAt*[L: static[int]](
   d: KernelDomain[ScalarSite, L];
   i: int
-): LaneIndex[L] =
+): LaneIndex[L] {.acceleratorInline.} =
   ## The site at slot i in dense order, or at index i in packed order if the
   ## domain is packed
   result = default(LaneIndex[L])
@@ -597,7 +599,7 @@ proc latticeMap*[L: static[int]](
 func targetOuter*[L: static[int]](
   m: LatticeMap[L];
   outer: int
-): int {.inline.} =
+): int {.acceleratorInline.} =
   ## The word of the target that holds a word of the source
   if m.plain: return outer div m.leading
   var
@@ -621,7 +623,7 @@ func mapSite*[L: static[int]](
 func mapSite*[L: static[int]](
   m: LatticeMap[L];
   n: LaneIndex[L]
-): LaneIndex[L] {.inline.} =
+): LaneIndex[L] {.acceleratorInline.} =
   ## The site of the target that holds the site n of the source
   let outer = targetOuter(m, n.outer)
   LaneIndex[L](
@@ -632,7 +634,7 @@ func mapSite*[L: static[int]](
 func blockWord[L: static[int]](
   m: LatticeMap[L];
   outer, k: int
-): int {.inline.} =
+): int {.acceleratorInline.} =
   ## The kth word of the source in the block of the word `outer` of the
   ## target, in the order of words
   let e = k mod m.leading
@@ -703,7 +705,7 @@ func coordsAt[S: Geometry|SlotShape; G: Geometry|SiteCoordinates](
   slot: int,
   sites: int,
   parity: int
-): Coordinates {.untyped, inline.} =
+): Coordinates {.untyped, acceleratorInline.} =
   ## The global coordinates of the site at a slot, of the `sites` of this
   ## rank. A checkerboard slot needs its field's parity.
   let checker = int(g.checker)
@@ -770,7 +772,7 @@ func siteParity*[L: static[int]](
 func siteParity*[L: static[int]](
   c: SiteCoordinates[L];
   coords: Coordinates
-): int =
+): int {.acceleratorInline.} =
   ## The parity of the site at these global coordinates, as the lattice of c
   ## gives it
   parityAt(c.shape, c, coords)
@@ -881,7 +883,7 @@ func globalCoords*[L: static[int]](
   c: SiteCoordinates[L];
   index: LaneIndex[L];
   parity: int
-): Coordinates =
+): Coordinates {.acceleratorInline.} =
   ## The global coordinates of a site of the lattice of c
   discard componentIndex(ord(index.identity != c.shape.identity), 0)
   coordsAt(c.shape, c, index.slot, int(c.outer)*L, parity)
@@ -898,7 +900,7 @@ func globalLinear*[L: static[int]](
   c: SiteCoordinates[L];
   index: LaneIndex[L];
   parity: int
-): int =
+): int {.acceleratorInline.} =
   ## The global lexicographic index of a site of the lattice of c
   linearAt(c.shape, c, globalCoords(c, index, parity))
 
@@ -921,6 +923,6 @@ func coordinate*[L: static[int]](
   n: LaneIndex[L];
   axis: int,
   parity: int
-): int =
+): int {.acceleratorInline.} =
   ## The global coordinate along the axis of a site of the lattice of c
   c.globalCoords(n, parity)[componentIndex(axis, int(c.shape.rank) - 1)]

@@ -93,6 +93,8 @@ import qremix/linalg/vendor/rocm
 
 export MatrixForm
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 const vendorLinalg* = remixBackend == "hip" or remixBackend == "cuda"
   ## Whether this build has the vendor's batched linear algebra
 
@@ -175,9 +177,11 @@ func iterative[P: static[int]](x: Real[P]): Real[D] = Real[D](0)
 
 func iterative[P: static[int]](x: Complex[P]): Complex[D] = Complex[D](0)
 
-func conjugated[P: static[int]](x: Real[P]): Real[P] = x
+func conjugated[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} = x
 
-func conjugated[P: static[int]](x: Complex[P]): Complex[P] = conj(x)
+func conjugated[P: static[int]](
+  x: Complex[P]
+): Complex[P] {.acceleratorInline.} = conj(x)
 
 proc batchFor[F, B](a: Field[F]; site: typedesc[B]): Field[B] {.untyped.} =
   ## A lexicographic field of the lattice and parity of a

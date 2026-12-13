@@ -27,12 +27,15 @@ SOFTWARE.
 ## Exercise elementary functions on portable SIMD words and scalar
 ## and packed complex values, including oppositely scaled components.
 
+import qremix/backend/accelerator
 import qremix/backend/execution
 import qremix/comms/communicator
 
 import std/assertions
 
-func combo[L: static[int]](w: Word[float64, L]): Word[float64, L] {.untyped.} =
+func combo[L: static[int]](
+  w: Word[float64, L]
+): Word[float64, L] {.untyped, acceleratorInline.} =
   let
     a = sqrt(w) + rsqrt(w) + inv(w) + cos(w) + sin(w) + acos(w) + tanh(w)
     b = exp(w) + expm1(w) + ln(w) + ln1p(w) + erfc(w) + arctan(w) + trunc(w)

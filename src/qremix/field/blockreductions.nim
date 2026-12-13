@@ -190,7 +190,10 @@ template remixBlockZero(
   when kind is PackedWord: default(packedType(typeof(e), lanes))
   else: default(typeof(e))
 
-func remixBlockPart[P, T](target: typedesc[P]; x: T): P {.untyped.} =
+func remixBlockPart[P, T](
+  target: typedesc[P];
+  x: T
+): P {.untyped, acceleratorInline.} =
   ## What a site returns, in the type of the sum
   when T is P: x
   elif T is SomeFloat:

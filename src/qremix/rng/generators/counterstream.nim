@@ -35,6 +35,8 @@ import qremix/backend/devicemath
 import qremix/rng/generators/philox4x64
 import qremix/rng/generators/threefry4x64
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type Block = array[4, uint64]
 
 type CounterRng*[Algorithm: static[int]] = object
@@ -47,7 +49,9 @@ type
   Philox4x64* = CounterRng[0]
   Threefry4x64* = CounterRng[1]
 
-func refresh[A: static[int]](r: var CounterRng[A]) {.untyped.} =
+func refresh[A: static[int]](
+  r: var CounterRng[A]
+) {.untyped, acceleratorInline.} =
   when CounterRng[A] is Philox4x64: r.output = philoxBlock(r.counter, r.key)
   elif CounterRng[A] is Threefry4x64: r.output = threefryBlock(r.counter, r.key)
   else: {.error: "unsupported counter generator".}
@@ -66,7 +70,11 @@ func seedIndep*[A: static[int]; I, J: SomeInteger](
   r.part = 0
   refresh(r)
 
-func addWord(counter: var Block; word: int; value: uint64) =
+func addWord(
+  counter: var Block;
+  word: int;
+  value: uint64
+) {.acceleratorInline.} =
   var
     carry = value
     i = word
@@ -103,7 +111,9 @@ func skip*[A: static[int]](
 
   refresh(r)
 
-func next*[A: static[int]](r: var CounterRng[A]): uint {.untyped.} =
+func next*[A: static[int]](
+  r: var CounterRng[A]
+): uint {.untyped, acceleratorInline.} =
   ## The next 32 bits of the block: the low half of each word, then the high
   result = uint(
     (r.output[r.part shr 1] shr ((r.part and 1) shl 5)) and 0xffffffff'u64
@@ -118,10 +128,14 @@ func next*[A: static[int]](r: var CounterRng[A]): uint {.untyped.} =
 func integer*[A: static[int]](r: var CounterRng[A]): int {.untyped.} =
   int(r.next())
 
-func high*[A: static[int]](rng: typedesc[CounterRng[A]]): uint =
+func high*[A: static[int]](
+  rng: typedesc[CounterRng[A]]
+): uint {.acceleratorInline.} =
   uint(high(uint32))
 
-func uniform*[A: static[int]](r: var CounterRng[A]): float64 {.untyped.} =
+func uniform*[A: static[int]](
+  r: var CounterRng[A]
+): float64 {.untyped, acceleratorInline.} =
   ## Random123 u01 mapping to (0,1], consuming two integers.
   let
     lo = uint64(r.next())
@@ -130,7 +144,9 @@ func uniform*[A: static[int]](r: var CounterRng[A]): float64 {.untyped.} =
 
   float64(lo or (hi shl 32))*unit + (0.5*unit)
 
-func gaussian*[A: static[int]](r: var CounterRng[A]): float64 {.untyped.} =
+func gaussian*[A: static[int]](
+  r: var CounterRng[A]
+): float64 {.untyped, acceleratorInline.} =
   ## A standard normal variate by the Box-Muller transform, from four draws
   const tau = 6.283185307179586476925286766559
   let

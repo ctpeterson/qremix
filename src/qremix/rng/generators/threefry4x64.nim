@@ -29,12 +29,17 @@ SOFTWARE.
 ## QEX's implementation follows Salmon, Moraes, Dror and Shaw's Random123.
 ## See ATTRIBUTION.md.
 
-func rotate(x: uint64; n: int): uint64 = (x shl n) or (x shr (64 - n))
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+func rotate(
+  x: uint64;
+  n: int
+): uint64 {.acceleratorInline.} = (x shl n) or (x shr (64 - n))
 
 func threefryBlock*(
   counter: array[4, uint64];
   key: array[4, uint64]
-): array[4, uint64] =
+): array[4, uint64] {.acceleratorInline.} =
   ## Transform one counter block using all four key words.
   const rotations = [
     [14, 16], [52, 57], [23, 40], [5, 37],
@@ -62,6 +67,9 @@ func threefryBlock*(
       for i in 0..<4: result[i] += keys[(s + i) mod 5]
       result[3] += uint64(s)
 
-func threefryBlock*(counter: array[4, uint64]; seed: uint64): array[4, uint64] =
+func threefryBlock*(
+  counter: array[4, uint64];
+  seed: uint64
+): array[4, uint64] {.acceleratorInline.} =
   ## QEX places the scalar seed in the first key word.
   threefryBlock(counter, [seed, 0'u64, 0'u64, 0'u64])

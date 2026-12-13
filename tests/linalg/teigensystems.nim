@@ -98,7 +98,7 @@ func ascendingDefect[E; K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[EigenvaluesCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   let e = eigenvalues(x)
   result = default(Vector[T, N])
   for i in 0..<N: result[i] = element(T, e[i])
@@ -123,7 +123,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[EigensystemCheck];
   x: Matrix[T, N]
-): Vector[T, N*N + 2*N] {.untyped.} =
+): Vector[T, N*N + 2*N] {.untyped, acceleratorInline.} =
   let
     s = eigensystem(x)
     e = eigenvalues(x)
@@ -164,7 +164,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedEigenvaluesCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N] {.untyped.} =
+): Vector[T, 2*N] {.untyped, acceleratorInline.} =
   let h = hermitianPart(general(widen(x)))
   var e = default(Vector[typeof(realPart(h[0, 0])), N])
   hermitianEigenvalues(h, e)
@@ -191,7 +191,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SingularValuesCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   let s = singularValues(x)
   result = default(Vector[T, N])
   for i in 0..<N: result[i] = element(T, s[i])
@@ -215,7 +215,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SvdCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N + N] {.untyped.} =
+): Vector[T, 2*N*N + N] {.untyped, acceleratorInline.} =
   let d = singularValueDecomposition(x)
   result = default(Vector[T, 2*N*N + N])
   for i in 0..<N:
@@ -254,7 +254,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SylvesterCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   sylvester(x, direction(Matrix[T, N], 0, 5))
 
 func errorOf[E; N: static[int]](
@@ -277,7 +277,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedSylvesterCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
     h = hermitianPart(general(widen(x)))
     c = widen(direction(Matrix[T, N], 0, 5))
@@ -317,7 +317,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[GeneralEigenvaluesCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   let e = generalEigenvalues(x)
   result = default(Vector[T, N])
   for i in 0..<N: result[i] = e[i]
@@ -365,7 +365,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[EigenphasesCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   let e = eigenphases(x)
   result = default(Vector[T, N])
   for i in 0..<N: result[i] = element(T, e[i])
@@ -401,7 +401,7 @@ type RealGeneralEigenvaluesCheck = object
 func apply[T; N: static[int]](
   f: typedesc[RealGeneralEigenvaluesCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N] {.untyped.} =
+): Vector[T, 2*N] {.untyped, acceleratorInline.} =
   let e = generalEigenvalues(x)
   result = default(Vector[T, 2*N])
   for i in 0..<N:

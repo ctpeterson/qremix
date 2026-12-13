@@ -56,13 +56,19 @@ type LaneCount[L: static[int]] = object
 # What a site returns becomes 64-bit numbers. On the host, a packed site has
 # those of every lane, even if it returns the same for all of them.
 
-func wide(x: bool): int = ord(x)
+func wide(x: bool): int {.acceleratorInline.} = ord(x)
 func wide[T: SomeSignedInt](x: T): int {.untyped.} = int(x)
 func wide[T: SomeUnsignedInt](x: T): uint {.untyped.} = uint(x)
-func wide[T: SomeFloat](x: T): float64 {.untyped.} = float64(x)
+func wide[T: SomeFloat](
+  x: T
+): float64 {.untyped, acceleratorInline.} = float64(x)
 func wide(x: Half): float64 = float64(toSingle(x))
-func wide[P: static[int]](x: Real[P]): float64 {.untyped.} = toDouble(x)
-func wide[P: static[int]](x: Complex[P]): Complex[D] {.untyped.} = widen(x)
+func wide[P: static[int]](
+  x: Real[P]
+): float64 {.untyped, acceleratorInline.} = toDouble(x)
+func wide[P: static[int]](
+  x: Complex[P]
+): Complex[D] {.untyped, acceleratorInline.} = widen(x)
 
 func wide[T; N: static[int]](
   x: Vector[T, N]
@@ -71,7 +77,7 @@ func wide[T; N: static[int]](
 
 func wide[T; N: static[int]; G](
   x: Matrix[T, N, G]
-): Matrix[wideType(T), N] {.untyped.} =
+): Matrix[wideType(T), N] {.untyped, acceleratorInline.} =
   Matrix[wideType(T), N](data: widen(x).data)
 
 func wide[P, L: static[int]](
@@ -209,7 +215,7 @@ proc join[H; T: SomeNumber](
   how: typedesc[H];
   a: var T;
   b: T
-) {.untyped, inline.} =
+) {.untyped, acceleratorInline.} =
   # Something that is not a number stays.
   when H is ReduceSum: a = a + b
   elif H is ReduceMin:
@@ -230,7 +236,7 @@ proc join[H; T: Complex|PackedComplex](
   how: typedesc[H];
   a: var T;
   b: T
-) {.untyped, inline.} =
+) {.untyped, acceleratorInline.} =
   when H isnot ReduceSum:
     {.error: "only real numbers have a smallest or largest".}
   a.re = a.re + b.re
@@ -240,18 +246,22 @@ proc join[H; T; N: static[int]](
   how: typedesc[H];
   a: var Vector[T, N];
   b: Vector[T, N]
-) {.untyped, inline.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N: join(how, a.data[i], b.data[i])
 
 proc join[H; T; N: static[int]; G](
   how: typedesc[H];
   a: var Matrix[T, N, G];
   b: Matrix[T, N, G]
-) {.untyped, inline.} =
+) {.untyped, acceleratorInline.} =
   for i in 0..<N:
     for j in 0..<N: join(how, a.data[i][j], b.data[i][j])
 
-proc join[H; T: tuple](how: typedesc[H]; a: var T; b: T) {.untyped, inline.} =
+proc join[H; T: tuple](
+  how: typedesc[H];
+  a: var T;
+  b: T
+) {.untyped, acceleratorInline.} =
   for x, y in fields(a, b): join(how, x, y)
 
 template joinSite(how, a, x: untyped) {.untyped.} = join(how, a[], x)

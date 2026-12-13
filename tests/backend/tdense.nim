@@ -32,10 +32,10 @@ import std/assertions
 
 type Site = Vector[Matrix[Complex[D], 2], 3]
 
-func component(site: int; a, i, j: int): Complex[D] =
+func component(site: int; a, i, j: int): Complex[D] {.acceleratorInline.} =
   Complex[D](site, 4*a + 2*i + j)
 
-func siteValue(site: int): Site =
+func siteValue(site: int): Site {.acceleratorInline.} =
   result = default(Site)
   for a in 0..<3:
     for i in 0..<2:

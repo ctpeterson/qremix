@@ -59,13 +59,13 @@ proc report*(name: string; error, tolerance: float64) =
 func entry*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: float64
-): Real[P] {.untyped.} =
+): Real[P] {.untyped, acceleratorInline.} =
   convertPrecision(Real[P], Real[D](re))
 
 func entry*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: float64
-): Complex[P] {.untyped.} =
+): Complex[P] {.untyped, acceleratorInline.} =
   convertPrecision(Complex[P], Complex[D](re, im))
 
 func entry*[P, L: static[int]](
@@ -210,7 +210,7 @@ func mixed(x: uint64): uint64 =
   result = (result xor (result shr 27))*0x94D049BB133111EB'u64
   result = result xor (result shr 31)
 
-func uniform*(site, a, b: int): float64 =
+func uniform*(site, a, b: int): float64 {.acceleratorInline.} =
   ## A number in [-1, 1) for a site and two indices
   let h = mixed(
     uint64(site)*1000003'u64 + uint64(a)*7919'u64 + uint64(b) + 20261213'u64
@@ -220,7 +220,7 @@ func uniform*(site, a, b: int): float64 =
 func direction*[E; N: static[int]](
   m: typedesc[Matrix[E, N]];
   site, which: int
-): Matrix[E, N] {.untyped.} =
+): Matrix[E, N] {.untyped, acceleratorInline.} =
   ## A matrix of entries in [-1/2, 1/2) for a site
   result = default(Matrix[E, N])
   for i in 0..<N:

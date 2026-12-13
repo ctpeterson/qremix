@@ -62,7 +62,9 @@ func spoiled(m: General3; kind: int): General3 =
   elif kind == 3: huge*m
   else: m
 
-func gathered[T](a, b, c, d, e, f, g, h: T): Vector[T, 8] {.untyped.} =
+func gathered[T](
+  a, b, c, d, e, f, g, h: T
+): Vector[T, 8] {.untyped, acceleratorInline.} =
   result = default(Vector[T, 8])
   result[0] = a
   result[1] = b

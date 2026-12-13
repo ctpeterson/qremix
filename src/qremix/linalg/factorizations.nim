@@ -40,6 +40,8 @@ import qremix/field/tensors
 import qremix/field/groups
 import qremix/linalg/basics
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   LuDecomposition*[T; N: static[int]] = object
     ## P a = L U: L lower triangular with a unit diagonal, U upper
@@ -53,7 +55,7 @@ type
     ## with a real, non-negative diagonal
     q*, r*: Matrix[T, N]
 
-{.push inline, noinit.}
+{.push noinit.}
 
 # Rows chosen by a mask: a bool at one site, or a mask of a word's lanes
 
@@ -61,7 +63,7 @@ func swapRows[T; N: static[int]; M](
   a: var Matrix[T, N];
   i, k: int;
   pick: M
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for j in 0..<N:
     let
       x = a.data[i][j]
@@ -73,7 +75,7 @@ func swapRows[T; N: static[int]; M](
   a: var Vector[T, N];
   i, k: int;
   pick: M
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   let
     x = a.data[i]
     y = a.data[k]
@@ -84,28 +86,28 @@ func subtractRow[T; N: static[int]](
   a: var Matrix[T, N];
   i, k: int;
   factor: T
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for j in 0..<N: a.data[i][j] = a.data[i][j] - factor*a.data[k][j]
 
 func subtractRow[T; N: static[int]](
   a: var Vector[T, N];
   i, k: int;
   factor: T
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   a.data[i] = a.data[i] - factor*a.data[k]
 
 func scaleRow[T; N: static[int]](
   a: var Matrix[T, N];
   i: int;
   factor: T
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   for j in 0..<N: a.data[i][j] = a.data[i][j]*factor
 
 func scaleRow[T; N: static[int]](
   a: var Vector[T, N];
   i: int;
   factor: T
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   a.data[i] = a.data[i]*factor
 
 template magnitude(x: untyped): untyped {.untyped.} =
@@ -117,7 +119,7 @@ func eliminate*[T; N: static[int]; B; O](
   rhs: var B;
   order: var Vector[O, N];
   sign: var T
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Gaussian elimination with partial pivoting, in place: w becomes U above
   ## its diagonal and the multipliers of L below it, rhs (a vector or a
   ## matrix) becomes L⁻¹ P rhs, order the rows of the input in their new
@@ -157,7 +159,7 @@ func eliminate*[T; N: static[int]; B; O](
 func substituteBackward*[T; N: static[int]; B](
   u: Matrix[T, N];
   rhs: var B
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## rhs ← U⁻¹ rhs for the upper triangle U of u, a vector or a matrix
   for step in 0..<N:
     let i = N - 1 - step
@@ -168,13 +170,13 @@ func substituteBackward*[T; N: static[int]; B](
 func substituteForward[T; N: static[int]; B](
   l: Matrix[T, N];
   rhs: var B
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   # rhs ← L⁻¹ rhs for the unit lower triangle L of l
   for i in 0..<N:
     for j in 0..<i: subtractRow(rhs, i, j, l.data[i][j])
 
 func factorLu[T; N: static[int]](a: Matrix[T, N]): LuDecomposition[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   var
     w = a
@@ -198,7 +200,7 @@ func factorLu[T; N: static[int]](a: Matrix[T, N]): LuDecomposition[T, N] {.
 
 func luDecomposition*[T; N: static[int]; G](
   a: Matrix[T, N, G]
-): LuDecomposition[T, N] {.untyped.} =
+): LuDecomposition[T, N] {.untyped, acceleratorInline.} =
   ## LU decomposition with partial pivoting, P a = L U, by Gaussian
   ## elimination (Golub and Van Loan, "Matrix Computations", 4th ed. (2013),
   ## section 3.4), in double precision. Each lane of a word has its own
@@ -211,7 +213,7 @@ func luDecomposition*[T; N: static[int]; G](
   result.sign = convertPrecision(T, f.sign)
 
 func determinant*[T; N: static[int]](f: LuDecomposition[T, N]): T {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## det a = sign of P × the product of the diagonal of U
   result = f.sign
@@ -220,7 +222,7 @@ func determinant*[T; N: static[int]](f: LuDecomposition[T, N]): T {.
 func solve*[T; N: static[int]](
   f: LuDecomposition[T, N];
   b: Vector[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   ## x with a x = b, from the LU decomposition of a
   result = f.permutation*b
   substituteForward(f.lower, result)
@@ -229,14 +231,14 @@ func solve*[T; N: static[int]](
 func solve*[T; N: static[int]; G](
   f: LuDecomposition[T, N];
   b: Matrix[T, N, G]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## x with a x = b for a matrix b
   result = f.permutation*b
   substituteForward(f.lower, result)
   substituteBackward(f.upper, result)
 
 func factorCholesky*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The Cholesky factor of a Hermitian a, in its working precision
   result = default(Matrix[T, N])
@@ -257,7 +259,7 @@ func factorCholesky*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
       result.data[i][j] = s*reciprocal
 
 func cholesky*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The lower triangular L with a = L L† and a real, non-negative diagonal,
   ## for a Hermitian positive semidefinite a, of which only the lower
@@ -294,7 +296,7 @@ func factorQr*[T; N: static[int]](
   a: Matrix[T, N];
   q: var Matrix[T, N];
   r: var Matrix[T, N]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Householder QR in the working precision of a: a = q r, with the
   ## diagonal of r real and non-negative
   let
@@ -343,7 +345,7 @@ func factorQr*[T; N: static[int]](
 
 func qrDecomposition*[T; N: static[int]; G](
   a: Matrix[T, N, G]
-): QrDecomposition[T, N] {.untyped.} =
+): QrDecomposition[T, N] {.untyped, acceleratorInline.} =
   ## a = q r by Householder reflections (Golub and Van Loan, "Matrix
   ## Computations", 4th ed. (2013), section 5.2), in double precision, with
   ## the diagonal of r made real and non-negative. q is unitary for every a:
@@ -356,7 +358,7 @@ func qrDecomposition*[T; N: static[int]; G](
   result.r = convertPrecision(Matrix[T, N], r)
 
 func gramSchmidt*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## The columns of a made orthonormal in their order: column k is the unit
   ## vector in the span of columns 0..k orthogonal to those before it, with

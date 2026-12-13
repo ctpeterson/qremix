@@ -26,6 +26,7 @@ SOFTWARE.
 
 ## Exercise component access to tensor-valued fields in execution contexts.
 
+import qremix/backend/accelerator
 import qremix/backend/execution
 import qremix/comms/communicator
 
@@ -36,7 +37,7 @@ type
 
 # An imported public numerical procedure can call non-exported helpers along
 # the device closure. No launch annotation belongs on the mathematics.
-func entries(k: int): Links =
+func entries(k: int): Links {.acceleratorInline.} =
   result = default(Links)
   for d in 0..<2:
     for i in 0..<nc:

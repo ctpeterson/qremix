@@ -40,6 +40,8 @@ SOFTWARE.
 import qremix/backend/execution
 import expressions
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 template eachKind(packed: bool; body: untyped) {.untyped.} =
   ## body with `blockKind` Packed, for packed fields, or Dense
   if packed:
@@ -106,7 +108,7 @@ template blockNorm2*[T](f: Field[T]; coarse: Lattice[RemixLanes]): untyped =
 func projection[T; N: static[int]](
   basis: Vector[T, N];
   x: T
-): Vector[scalarType(T), N] {.untyped.} =
+): Vector[scalarType(T), N] {.untyped, acceleratorInline.} =
   ## dot(basis[k], x) for each k
   result = default(Vector[scalarType(T), N])
   for k in 0..<N: result.data[k] = dot(basis.data[k], x)
@@ -139,7 +141,7 @@ template blockProject*[T; N: static[int]](
 func promotion[T, S; N: static[int]](
   basis: Vector[T, N];
   c: Vector[S, N]
-): T {.untyped.} =
+): T {.untyped, acceleratorInline.} =
   ## The sum of basis[k] c[k], at the precision of the basis
   result = default(T)
   for k in 0..<N:

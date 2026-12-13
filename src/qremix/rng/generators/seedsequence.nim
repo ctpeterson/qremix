@@ -27,14 +27,16 @@ SOFTWARE.
 ## The C++ seed_seq mixing algorithm, [rand.util.seedseq]. The MT and RANLUX
 ## engines use four input words for a decomposition-independent site seed.
 
-func siteWords*(seed, index: uint64): array[4, uint32] =
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+func siteWords*(seed, index: uint64): array[4, uint32] {.acceleratorInline.} =
   ## The low and high halves of the seed, then of the index
   [uint32(seed), uint32(seed shr 32), uint32(index), uint32(index shr 32)]
 
 func expandSeed*[N, M: static[int]](
   words: var array[N, uint32];
   input: array[M, uint32]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Fill the words from the input as std::seed_seq generates them.
   let
     t = if N >= 623: 11 elif N >= 68: 7 elif N >= 39: 5

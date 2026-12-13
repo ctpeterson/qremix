@@ -26,7 +26,9 @@ SOFTWARE.
 
 ## Device closure, using the pinned compiler's existing Leng
 ## loader, symbol identities and serializer. No source parsing or copying.
-## The link driver is a Nim program and imports this module.
+## The link driver is a Nim program and imports this module. Every procedure
+## that a kernel calls must be inlined, as with `accelerator_inline` of Grid
+## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import nifcoreparse
 import nifcdecl
@@ -46,6 +48,11 @@ type
     visiting, done: HashSet[SymId]
     declarations: seq[Cursor]
     bounds: Table[string, SymId] ## The library's checks of indices
+    library: string ## Nimony's library, whose procedures are not checked
+    roots: HashSet[SymId] ## Kernels, which their entry points inline
+    unmarked: seq[string] ## Procedures without `acceleratorInline`
+    places: Table[SymId, (string, int)] ## The file and line of each procedure
+    checking: bool ## Whether kernels are for an accelerator
 
 proc systemBounds(c: Closure; sym: SymId; d: Definition): string =
   ## The name of Nimony's own check of an index, which prints a message
@@ -67,6 +74,52 @@ proc definition(m: var MainModule; sym: SymId): Definition =
   if found == nil:
     quit "device closure: " & m.pool.symString(sym) & ": missing definition"
   found[]
+
+proc marked(pragmas: Cursor): bool =
+  ## Whether the pragmas include `inline`, which `acceleratorInline` is to
+  ## Nimony, or `alwaysInline`
+  result = false
+  if pragmas.kind == TagLit:
+    var n = pragmas
+
+    n.into:
+      while n.hasMore:
+        if n.pragmaKind in {InlineP, AlwaysInlineP}: result = true
+        skip n
+
+proc placeOf(p: ProcDecl): (string, int) =
+  ## The file and line of the procedure's definition, if its code has them
+  # An instance of a generic procedure has the line of its instantiation, and
+  # its parameters the line of its definition, which is where the pragma goes.
+  var at = p.name
+
+  for part in [p.params, p.body, p.returnType]:
+    if part.kind == TagLit and lineInfoFile(part).len > 0:
+      at = part
+      break
+  (lineInfoFile(at), int(rawLineInfo(at).line))
+
+proc check(c: var Closure; sym: SymId; d: Definition) =
+  ## Note a procedure that a kernel for an accelerator calls without the
+  ## pragma `acceleratorInline`. Nimony's library and hooks are exempt.
+  var n = d.pos
+  let
+    p = takeProcDecl(n)
+    name = c.m.pool.symBasename(sym)
+
+  if not c.checking or d.isImport or sym in c.roots or p.pragmas.marked or
+      name.startsWith("="): return
+  # A procedure of another module comes from the loader without its place.
+  var (file, line) = placeOf(p)
+  if file.len == 0:
+    (file, line) = c.places.getOrDefault(sym,
+      ("module " & c.m.pool.symModule(sym), 0))
+  # Nimony records its library by absolute path, perhaps through a link.
+  let real = if file.isAbsolute and fileExists(file): expandFilename(file)
+             else: file
+  if c.library.len > 0 and real.startsWith(c.library): return
+  let place = file & ":" & $line & ": " & name
+  if place notin c.unmarked: c.unmarked.add place
 
 proc scan(c: var Closure; node: Cursor) =
   var n = node
@@ -144,7 +197,8 @@ proc visit(c: var Closure; sym: SymId) =
     return
 
   case d.kind
-  of ProcY, TypeY, ConstY: discard
+  of ProcY: c.check(sym, d)
+  of TypeY, ConstY: discard
   of VarY: return # local with a retained module suffix
   else: c.fail(sym, "host/global storage is unsupported")
   c.visiting.incl sym
@@ -153,34 +207,69 @@ proc visit(c: var Closure; sym: SymId) =
   c.done.incl sym
   c.declarations.add d.pos
 
-proc cudaPragmas(dest: var TokenBuf; pragmas: Cursor; tags: TagPool) =
+proc devicePragmas(
+  dest: var TokenBuf;
+  pragmas: Cursor;
+  pool: Pool;
+  tags: TagPool;
+  cuda, inline: bool
+) =
+  ## The pragmas, with the device attribute for CUDA and `always_inline` for
+  ## a procedure to inline, which loses `noinline`. Leng writes one attribute
+  ## list, so a procedure's own attributes join these.
+  var attributes: seq[string]
+
+  if cuda: attributes.add "device"
+  if inline: attributes.add "always_inline"
+  if attributes.len == 0:
+    dest.addSubtree pragmas
+    return
   dest.openTag(tags.registerTag("pragmas"))
   if pragmas.kind != DotToken:
     var original = pragmas
 
     original.into:
       while original.hasMore:
-        dest.addSubtree original
+        case original.pragmaKind
+        of AttrP:
+          var text = original
+
+          inc text
+          attributes.add pool.strings[text.strId]
+        of NoinlineP:
+          # It keeps a call on a processor. A kernel inlines the procedure
+          # all the same, which `noinline` beside `always_inline` would stop.
+          if not inline: dest.addSubtree original
+        else: dest.addSubtree original
         skip original
   dest.openTag(tags.registerTag("attr"))
-  dest.addStrLit "device"
+  dest.addStrLit attributes.join(", ")
   dest.closeTag()
   dest.closeTag()
 
-proc cudaConstant(dest: var TokenBuf; d: Cursor; tags: TagPool) =
+proc cudaConstant(
+  dest: var TokenBuf; d: Cursor; pool: Pool; tags: TagPool
+) =
   var walk = d
   let v = takeVarDecl(walk)
 
   dest.openTag(tags.registerTag("const"))
   dest.addSubtree v.name
-  cudaPragmas(dest, v.pragmas, tags)
+  devicePragmas(dest, v.pragmas, pool, tags, cuda = true, inline = false)
   dest.addSubtree v.typ
   dest.addSubtree v.value
   dest.closeTag()
 
-proc cudaDecl(dest: var TokenBuf; d: Cursor; tags: TagPool) =
-  # Qualify every definition reached from an entry point. Apply the CUDA
-  # attribute to typed Leng procedures, before the stock C++ generator.
+proc deviceDecl(
+  dest: var TokenBuf;
+  d: Cursor;
+  pool: Pool;
+  tags: TagPool;
+  cuda: bool
+) =
+  # Qualify every definition reached from an entry point. Apply the device
+  # attributes to typed Leng procedures, before the stock C++ generator. A
+  # kernel inlines every procedure it calls.
   var walk = d
   let p = takeProcDecl(walk)
 
@@ -188,7 +277,7 @@ proc cudaDecl(dest: var TokenBuf; d: Cursor; tags: TagPool) =
   dest.addSubtree p.name
   dest.addSubtree p.params
   dest.addSubtree p.returnType
-  cudaPragmas(dest, p.pragmas, tags)
+  devicePragmas(dest, p.pragmas, pool, tags, cuda, inline = true)
   dest.addSubtree p.body
   dest.closeTag()
 
@@ -218,7 +307,9 @@ proc writeDeviceClosure*(
   input: string,
   output: string;
   objects: seq[string];
-  cuda: bool
+  cuda: bool;
+  accelerator = false;
+  library = ""
 ): seq[string] =
   ## Write the procedures reachable from this program's kernels to `output`
   ## and return the exported name of each kernel, sorted. `input` is the main
@@ -227,9 +318,11 @@ proc writeDeviceClosure*(
   ## not written. With `cuda`, defined procedures and constants get the device
   ## attribute. Quits with a message on code that a device cannot run, such as
   ## recursion, an indirect call, global storage or a C procedure without a
-  ## device version.
+  ## device version. With `accelerator`, the kernels run on one: every
+  ## procedure that they call gets the `always_inline` attribute, and each
+  ## outside of Nimony's `library` must have the pragma `acceleratorInline`.
   var
-    c = Closure(m: load(input))
+    c = Closure(m: load(input), library: library)
     entries: seq[string]
     candidates: seq[tuple[name: string, sym: SymId]]
     hostRoots: seq[SymId]
@@ -255,6 +348,9 @@ proc writeDeviceClosure*(
           let
             decl = takeProcDecl(p)
             def = module.definition(decl.name.symId)
+            place = placeOf(decl)
+
+          if place[0].len > 0: c.places[decl.name.symId] = place
 
           if def.extern != StrId(0):
             let name = c.m.pool.strings[def.extern]
@@ -275,10 +371,16 @@ proc writeDeviceClosure*(
   # Kernels in the order of their names, which must differ
   candidates.sort(proc (a, b: tuple[name: string, sym: SymId]): int =
     cmp(a.name, b.name))
+  for root in candidates: c.roots.incl root.sym
+  c.checking = accelerator
   for root in candidates:
     if root.name in entries: quit "device closure: duplicate kernel export"
     entries.add root.name
     c.visit(root.sym)
+  if c.unmarked.len > 0:
+    c.unmarked.sort()
+    quit "device closure: these procedures run on an accelerator and need " &
+      "the pragma acceleratorInline:\n  " & c.unmarked.join("\n  ")
 
   # Each definition after those that it uses
   outbuf.openTag(c.m.tags.registerTag("stmts"))
@@ -293,9 +395,10 @@ proc writeDeviceClosure*(
       if bounds.len > 0:
         var ours = c.m.definition(c.bounds[bounds]).pos
         boundDecl(outbuf, p, takeProcDecl(ours), c.m.tags, cuda)
-      elif info.isImport or not cuda: outbuf.addSubtree d
-      else: cudaDecl(outbuf, d, c.m.tags)
-    elif d.stmtKind == ConstS and cuda: cudaConstant(outbuf, d, c.m.tags)
+      elif info.isImport or not (cuda or accelerator): outbuf.addSubtree d
+      else: deviceDecl(outbuf, d, c.m.pool, c.m.tags, cuda)
+    elif d.stmtKind == ConstS and cuda:
+      cudaConstant(outbuf, d, c.m.pool, c.m.tags)
     else: outbuf.addSubtree d
   outbuf.closeTag()
   writeFile(output, toModuleString(outbuf))

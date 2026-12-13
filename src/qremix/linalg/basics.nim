@@ -37,11 +37,13 @@ import qremix/linalg/scalars
 
 export scalars
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 func transpose*[T; N: static[int]; G](
   m: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## mᵀ. Every group and algebra here is closed under it, as their
   ## representations are given in real bases, so the set of m is kept.
   for i in 0..<N:
@@ -49,32 +51,34 @@ func transpose*[T; N: static[int]; G](
 
 func conj*[T; N: static[int]; G](
   m: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped.} =
+): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## The complex conjugate of each number, which keeps m in its set
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = conj(m.data[i][j])
 
-func conj*[T; N: static[int]](v: Vector[T, N]): Vector[T, N] {.untyped.} =
+func conj*[T; N: static[int]](
+  v: Vector[T, N]
+): Vector[T, N] {.untyped, acceleratorInline.} =
   for i in 0..<N: result.data[i] = conj(v.data[i])
 
 func commutator*[T; N: static[int]; G, H](
   a: Matrix[T, N, G];
   b: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## [a, b] = a b - b a. That of two matrices of one Lie algebra is in it.
   general(a)*general(b) - general(b)*general(a)
 
 func commutator*[T; N: static[int]; G](
   a: Matrix[T, N, Algebra[G]];
   b: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped.} =
+): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   trusted(Matrix[T, N, Algebra[G]],
           general(a)*general(b) - general(b)*general(a))
 
 func anticommutator*[T; N: static[int]; G, H](
   a: Matrix[T, N, G];
   b: Matrix[T, N, H]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## {a, b} = a b + b a
   general(a)*general(b) + general(b)*general(a)
 
@@ -87,7 +91,7 @@ func anticommutator*[T; N: static[int]; G, H](
 const loopedSize = 5 # the smallest N whose products are loops
 
 func productOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## a b, unrolled up to N = 4 and a loop above
   when N < loopedSize: result = a*b
@@ -100,7 +104,7 @@ func productOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
         result.data[i][j] = sum
 
 func adjointProductOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## a† b, unrolled up to N = 4 and a loop above
   when N < loopedSize: result = adj(a)*b
@@ -113,7 +117,7 @@ func adjointProductOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
         result.data[i][j] = sum
 
 func productAdjointOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
-  untyped
+  untyped, acceleratorInline
 .} =
   ## a b†, unrolled up to N = 4 and a loop above
   when N < loopedSize: result = a*adj(b)
@@ -125,13 +129,15 @@ func productAdjointOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
         for k in 1..<N: sum = sum + a.data[i][k]*conj(b.data[j][k])
         result.data[i][j] = sum
 
-func gram*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.untyped.} =
+func gram*[T; N: static[int]; G](
+  a: Matrix[T, N, G]
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## a† a, Hermitian and positive semidefinite
   adj(general(a))*general(a)
 
 func hermitianPart*[T; N: static[int]; G](
   a: Matrix[T, N, G]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## (a + a†)/2, the Hermitian matrix nearest to a (symmetric for real a)
   for i in 0..<N:
     for j in 0..<N:
@@ -139,22 +145,26 @@ func hermitianPart*[T; N: static[int]; G](
 
 # Finite numbers. x - x is zero for finite x and NaN for infinities and NaN.
 
-func isFinite*[P: static[int]](x: Real[P]): bool {.untyped.} =
+func isFinite*[P: static[int]](
+  x: Real[P]
+): bool {.untyped, acceleratorInline.} =
   ## Whether x is neither infinite nor NaN
   x - x == Real[P](0.0)
 
-func isFinite*[P: static[int]](x: Complex[P]): bool {.untyped.} =
+func isFinite*[P: static[int]](
+  x: Complex[P]
+): bool {.untyped, acceleratorInline.} =
   isFinite(realPart(x)) and isFinite(imagPart(x))
 
 func isFinite*[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   ## Whether each lane is finite
   x - x == Real[P](0.0)
 
 func isFinite*[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[bool, L] {.untyped.} =
+): Word[bool, L] {.untyped, acceleratorInline.} =
   isFinite(realPart(x)) and isFinite(imagPart(x))
 
 template isFinite*[T; N: static[int]](

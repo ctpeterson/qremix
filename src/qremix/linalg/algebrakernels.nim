@@ -37,13 +37,15 @@ import qremix/linalg/algebrabases
 
 import std/math
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
 
-func scaled*[T](c: float64; x: T): T {.untyped.} =
+{.push noinit.}
+
+func scaled*[T](c: float64; x: T): T {.untyped, acceleratorInline.} =
   ## c times x
   c*x
 
-func times*[T](z: T; re, im: float64): T {.untyped.} =
+func times*[T](z: T; re, im: float64): T {.untyped, acceleratorInline.} =
   ## z times the complex constant re + i im. A real z takes re only.
   when isComplexType(T):
     if re == 0.0: scaled(im, timesI(z))
@@ -51,7 +53,7 @@ func times*[T](z: T; re, im: float64): T {.untyped.} =
     else: scaled(re, z) + scaled(im, timesI(z))
   else: scaled(re, z)
 
-func zeroOf*[T](t: typedesc[T]): T {.untyped.} = default(T)
+func zeroOf*[T](t: typedesc[T]): T {.untyped, acceleratorInline.} = default(T)
 
 # The algebras in their defining representations. Each loop goes through the
 # generators in their order: the pairs i < j, then the diagonal ones.
@@ -61,7 +63,7 @@ func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
   tag: typedesc[S];
   m: Matrix[T, N, G];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## x^a = 2 Re tr(t_a† m), the coordinates of the orthogonal projection of
   ## m onto the algebra of the group of N by N matrices that tag S names.
   ## With antihermitian, m is taken to be in the algebra already, and only
@@ -152,7 +154,7 @@ func combinationInto*[T; N: static[int]; G; R; K: static[int]; S](
   m: var Matrix[T, N, G];
   tag: typedesc[S];
   x: Vector[R, K]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## m = Σ_a x^a t_a, the element of the algebra of the group of N by N
   ## matrices that tag S names, with coordinates x
   const group = groupKind(S)
@@ -228,7 +230,7 @@ func projectionInto*[T; N: static[int]; G, H; S](
   p: var Matrix[T, N, H];
   tag: typedesc[S];
   m: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## p, the orthogonal projection of m onto the algebra of the group of N by
   ## N matrices that tag S names: the antisymmetric or antihermitian part of
   ## m, traceless for SU(N), and for Sp(2n) also the part that Ω Xᵀ Ω

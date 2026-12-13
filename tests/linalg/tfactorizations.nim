@@ -128,7 +128,7 @@ func secondOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LuCheck];
   x: Matrix[T, N]
-): Vector[T, 3*N*N + 1] {.untyped.} =
+): Vector[T, 3*N*N + 1] {.untyped, acceleratorInline.} =
   let d = luDecomposition(x)
   result = default(Vector[T, 3*N*N + 1])
   for i in 0..<N:
@@ -180,7 +180,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LuSolveCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   solve(luDecomposition(x), direction(Matrix[T, N], 0, 2))
 
 func errorOf[E; N: static[int]](
@@ -200,7 +200,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[CholeskyCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   cholesky(x)
 
 func choleskyError[E; N: static[int]](
@@ -226,7 +226,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SemidefiniteCholeskyCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   cholesky(x)
 
 func errorOf[E; N: static[int]](
@@ -244,7 +244,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[QrCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped.} =
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let d = qrDecomposition(x)
   packedPair(T, N, d.q, d.r)
 
@@ -268,7 +268,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[GramSchmidtCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   gramSchmidt(x)
 
 func errorOf[E; N: static[int]](
@@ -303,7 +303,7 @@ func keptCondition[N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PseudoInverseCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   pseudoInverse(x)
 
 func errorOf[E; N: static[int]](
@@ -324,7 +324,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PenroseCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] {.untyped, acceleratorInline.} =
   pseudoInverse(x)
 
 func errorOf[E; N: static[int]](
@@ -352,7 +352,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LeastSquaresCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped.} =
+): Vector[T, N] {.untyped, acceleratorInline.} =
   leastSquares(x, column(direction(Matrix[T, N], 0, 1), 0))
 
 func errorOf[E; N: static[int]](
@@ -389,7 +389,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ConditionCheck];
   x: Matrix[T, N]
-): Vector[T, 1] {.untyped.} =
+): Vector[T, 1] {.untyped, acceleratorInline.} =
   result = default(Vector[T, 1])
   result[0] = element(T, conditionNumber(x))
 

@@ -34,6 +34,8 @@ import qremix/backend/devicemath
 import qremix/rng/generators/milc
 import qremix/rng/generators/mrg32k3a
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   CountedGenerator*[R] = object
     state*: R
@@ -74,9 +76,11 @@ func mrg32k3aGenerator*[I, J: SomeInteger](
   result = default(Mrg32k3aGenerator)
   result.seedIndep(seed, index)
 
-func high*[R](t: typedesc[CountedGenerator[R]]): uint {.untyped.} = R.high
+func high*[R](
+  t: typedesc[CountedGenerator[R]]
+): uint {.untyped, acceleratorInline.} = R.high
 
-func next*[R](r: var CountedGenerator[R]): uint {.untyped.} =
+func next*[R](r: var CountedGenerator[R]): uint {.untyped, acceleratorInline.} =
   inc r.count
   r.state.next()
 
@@ -93,7 +97,7 @@ template state*[R](r: ConcatGenerator[R]): untyped {.untyped.} = r.source
 
 template state*[R](r: ConcatGenerator[ptr R]): untyped {.untyped.} = r.source[]
 
-func digitBase[R](kind: typedesc[R]): uint {.untyped.} =
+func digitBase[R](kind: typedesc[R]): uint {.untyped, acceleratorInline.} =
   when R.high > uint(high(uint32)):
     {.error: "two generator digits must fit uint64".}
   R.high + 1'u
@@ -134,11 +138,11 @@ template setCount*[R](r: var ConcatGenerator[R]; c: int = 0) {.untyped.} =
 template incCount*[R](r: var ConcatGenerator[R]; by: int = 1) {.untyped.} =
   r.state.incCount(2*by)
 
-func unitDigit(x, top: uint): float64 =
+func unitDigit(x, top: uint): float64 {.acceleratorInline.} =
   result = float64(x)/(float64(top) + 1.0)
   if result >= 1.0: result = deviceNextAfter(1.0, 0.0)
 
-func boxMuller(u, v: float64): float64 =
+func boxMuller(u, v: float64): float64 {.acceleratorInline.} =
   let angle = 6.283185307179586476925286766559*v
   deviceSqrt(-2.0*deviceLog1p(-u))*deviceCos(angle)
 

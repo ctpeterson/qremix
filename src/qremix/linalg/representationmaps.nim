@@ -43,13 +43,15 @@ import qremix/linalg/algebrabases
 import qremix/linalg/algebrakernels
 import qremix/linalg/representationkernels
 
-{.push inline, noinit.}
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
+{.push noinit.}
 
 func columnInto[T; K: static[int]; H; R](
   r: var Matrix[T, K, H];
   b: int;
   x: Vector[R, K]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   let zero = default(R)
 
   for a in 0..<K: r.data[a][b] = element(T, x.data[a], zero)
@@ -60,7 +62,7 @@ func adjointGroupSparseInto*[T, E; N, K: static[int]; G, H; S](
   r: var Matrix[E, K, H];
   tag: typedesc[S];
   u: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Column b of Ad(u) holds the coordinates of u t_b u†, which is
   ## antihermitian, so that only its upper triangle is needed: Ad as Hall,
   ## "Lie Groups, Lie Algebras, and Representations", 2nd ed., Springer
@@ -91,7 +93,7 @@ func commutatorInto*[T; N, K: static[int]; G](
   w: var Matrix[T, N];
   x: Matrix[T, N, G];
   t: SparseMatrix[K]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## w = [x, t] for a sparse t
   for p in 0..<N:
     for q in 0..<N: w.data[p][q] = default(T)
@@ -110,7 +112,7 @@ func adjointAlgebraSparseInto*[T, E; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   x: Matrix[T, N, G];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Column b of ad(x) holds the coordinates of [x, t_b].
   type R = typeof(realPart(default(T)))
   const group = groupKind(S)
@@ -130,7 +132,7 @@ func adjointAlgebraCotangentInto*[T, E; N, K: static[int]; G; S](
   y: var Matrix[T, N];
   tag: typedesc[S];
   sigma: Matrix[E, K, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## y = 2 Σ_ab Re(σ_ab) [t_b, t_a] = 2 Σ_a [z_a, t_a] with
   ## z_a = Σ_b Re(σ_ab) t_b, the adjoint of x → ad(x) under Re tr(a† b)
   type R = typeof(realPart(default(T)))
@@ -162,7 +164,7 @@ func adjointGroupTangentSparseInto*[T, E; N, K: static[int]; G, H, I; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Column b holds the coordinates of du t_b u† + u t_b du†, which is
   ## antihermitian.
   type R = typeof(realPart(default(T)))
@@ -195,7 +197,7 @@ func adjointGroupCotangentInto*[T, E; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   sigma: Matrix[E, K, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## c = -4 Σ_ab Re(σ_ab) t_a u t_b, the adjoint of du → dAd(u)[du]
   const group = groupKind(S)
   var t = default(array[K, SparseMatrix[N + 2]])
@@ -226,10 +228,12 @@ func adjointGroupCotangentInto*[T, E; N, K: static[int]; G, H; S](
 # du S uᵀ + u S duᵀ has the symmetry of S, so that a component along e_A
 # needs only the entries of e_A on and above the diagonal.
 
-func twoIndexSign(representation: RepresentationKind): float64 =
+func twoIndexSign(
+  representation: RepresentationKind
+): float64 {.acceleratorInline.} =
   if representation == SymmetricRepresentation: 1.0 else: -1.0
 
-func componentWeight(entry: BasisEntry): float64 =
+func componentWeight(entry: BasisEntry): float64 {.acceleratorInline.} =
   ## The weight of an entry of e_A in a component of a matrix with the
   ## symmetry of the basis: 0 below the diagonal, twice its value above
   if entry.row < entry.column: 2.0*entry.re
@@ -240,7 +244,7 @@ func twoIndexGroupSparseInto*[T; N, K: static[int]; G, H; S](
   r: var Matrix[T, K, H];
   tag: typedesc[S];
   u: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† u e_B uᵀ), the action S → u S uᵀ on the symmetric or
   ## antisymmetric tensors of Georgi, "Lie Algebras in Particle Physics",
   ## 2nd ed., chapter 10
@@ -276,7 +280,7 @@ func twoIndexGroupTangentSparseInto*[T; N, K: static[int]; G, H, I; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† (du e_B uᵀ + u e_B duᵀ))
   const
     group = groupKind(S)
@@ -311,7 +315,7 @@ func twoIndexGroupCotangentInto*[T; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   sigma: Matrix[T, K, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## c = ±2 Σ_AB σ_AB e_A ū e_B, the adjoint of du → du e uᵀ + u e duᵀ, with
   ## the sign of the symmetry of the basis
   const
@@ -344,7 +348,7 @@ func twoIndexAlgebraSparseInto*[T; N, K: static[int]; G, H; S](
   r: var Matrix[T, K, H];
   tag: typedesc[S];
   x: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† (x e_B + e_B xᵀ))
   const
     group = groupKind(S)
@@ -379,7 +383,7 @@ func twoIndexAlgebraCotangentInto*[T; N, K: static[int]; G; S](
   y: var Matrix[T, N];
   tag: typedesc[S];
   sigma: Matrix[T, K, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## y = ±2 Σ_AB σ_AB e_A e_B, the adjoint of x → x e + e xᵀ
   const
     group = groupKind(S)
@@ -415,7 +419,7 @@ func adjointGroupInto*[T, E; N, K: static[int]; G, H; S](
   r: var Matrix[E, K, H];
   tag: typedesc[S];
   u: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## Ad(u)
   when groupKind(S) == SymplecticGroup: adjointGroupSparseInto(r, S, u)
   else: adjointStructuredInto(r, S, GroupProduct, u, u)
@@ -425,7 +429,7 @@ func adjointGroupTangentInto*[T, E; N, K: static[int]; G, H, I; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## The derivative of Ad(u) along du
   when groupKind(S) == SymplecticGroup:
     adjointGroupTangentSparseInto(r, S, u, du)
@@ -436,7 +440,7 @@ func adjointAlgebraInto*[T, E; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   x: Matrix[T, N, G];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   ## ad(x)
   const group = groupKind(S)
 
@@ -450,7 +454,7 @@ func twoIndexGroupInto*[T; N, K: static[int]; G, H; S](
   r: var Matrix[T, K, H];
   tag: typedesc[S];
   u: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const group = groupKind(S)
 
   when group == UnitaryGroup or group == SpecialUnitaryGroup:
@@ -462,7 +466,7 @@ func twoIndexGroupTangentInto*[T; N, K: static[int]; G, H, I; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const group = groupKind(S)
 
   when group == UnitaryGroup or group == SpecialUnitaryGroup:
@@ -473,7 +477,7 @@ func twoIndexAlgebraInto*[T; N, K: static[int]; G, H; S](
   r: var Matrix[T, K, H];
   tag: typedesc[S];
   x: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const group = groupKind(S)
 
   when group == UnitaryGroup or group == SpecialUnitaryGroup:
@@ -488,7 +492,7 @@ func representGroupInto*[T; N, K: static[int]; G, H; S](
   r: var Matrix[T, K, H];
   tag: typedesc[S];
   u: Matrix[T, N, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const kind = representationKind(S)
 
   when kind == FundamentalRepresentation: r = Matrix[T, K, H](data: u.data)
@@ -500,7 +504,7 @@ func representAlgebraInto*[T; N, K: static[int]; G, H; S](
   tag: typedesc[S];
   x: Matrix[T, N, G];
   antihermitian: bool
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const kind = representationKind(S)
 
   when kind == FundamentalRepresentation: r = Matrix[T, K, H](data: x.data)
@@ -513,7 +517,7 @@ func representGroupTangentInto*[T; N, K: static[int]; G, H, I; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   du: Matrix[T, N, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const kind = representationKind(S)
 
   when kind == FundamentalRepresentation: r = Matrix[T, K, I](data: du.data)
@@ -525,7 +529,7 @@ func representGroupCotangentInto*[T; N, K: static[int]; G, H, I; S](
   tag: typedesc[S];
   u: Matrix[T, N, G];
   sigma: Matrix[T, K, H]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const kind = representationKind(S)
 
   when kind == FundamentalRepresentation:
@@ -538,7 +542,7 @@ func representAlgebraCotangentInto*[T; N, K: static[int]; G, I; S](
   y: var Matrix[T, N, I];
   tag: typedesc[S];
   sigma: Matrix[T, K, G]
-) {.untyped.} =
+) {.untyped, acceleratorInline.} =
   const kind = representationKind(S)
 
   when kind == FundamentalRepresentation:

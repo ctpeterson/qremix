@@ -30,6 +30,8 @@ SOFTWARE.
 import qremix/backend/kernels
 import qremix/layout/geometry
 
+{.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
+
 type
   SiteShape* = object
     ## The bytes of a site, and of each of its numeric components
@@ -59,7 +61,11 @@ func after*(p: SitePlaces; n: int): SitePlaces =
   result = p
   result.first += n
 
-func siteAt(p: SitePlaces; slot: int; shape: SiteShape): uint {.inline.} =
+func siteAt(
+  p: SitePlaces;
+  slot: int;
+  shape: SiteShape
+): uint {.acceleratorInline.} =
   ## Where the first component of a site is
   let offset =
     if p.packed:
@@ -68,15 +74,18 @@ func siteAt(p: SitePlaces; slot: int; shape: SiteShape): uint {.inline.} =
     else: slot*shape.bytes
   cast[uint](p.data) + uint(offset)
 
-func strideOf(p: SitePlaces; shape: SiteShape): uint {.inline.} =
+func strideOf(
+  p: SitePlaces;
+  shape: SiteShape
+): uint {.acceleratorInline.} =
   ## The distance between two components of a site
   uint(if p.packed: RemixLanes*shape.leaf else: shape.leaf)
 
-func slotOf(p: SitePlaces; i: int): int {.inline.} =
+func slotOf(p: SitePlaces; i: int): int {.acceleratorInline.} =
   if p.slots == nil: p.first + i
   else: int(cast[ptr UncheckedArray[int32]](p.slots)[p.first + i])
 
-proc moveUnits[T](m: ptr SiteMove; i: int) {.untyped.} =
+proc moveUnits[T](m: ptr SiteMove; i: int) {.untyped, acceleratorInline.} =
   let
     ahead = strideOf(m.source, m.shape)
     onward = strideOf(m.target, m.shape)
@@ -134,6 +143,11 @@ proc moveWord[T](m: ptr SiteMove; i: int): bool {.untyped, inline.} =
       c += RemixLanes
   true
 
+proc moveSiteApart[T](m: ptr SiteMove; i: int) {.untyped, noinline.} =
+  ## moveUnits as a call: inlined into the loop below, it slows the copies of
+  ## whole words there by a twentieth.
+  moveUnits[T](m, i)
+
 proc moveRange[T](m: ptr SiteMove; first, past: int) {.untyped.} =
   let words = m.source.packed and m.target.packed and
     m.shape.leaf == sizeof(T)
@@ -141,7 +155,7 @@ proc moveRange[T](m: ptr SiteMove; first, past: int) {.untyped.} =
   while i < past:
     if words and i + RemixLanes <= past and moveWord[T](m, i): i += RemixLanes
     else:
-      moveUnits[T](m, i)
+      moveSiteApart[T](m, i)
       inc i
 
 proc moveHostSites(m: ptr SiteMove; first, past: int) {.cdecl.} =

@@ -48,7 +48,7 @@ proc expect(ok: bool; what: string) =
     print "FAILED: ", what
     inc tally.failed
 
-proc distance(x: Complex[D]; y: Complex[D]): float64 =
+proc distance(x: Complex[D]; y: Complex[D]): float64 {.acceleratorInline.} =
   sqrt(norm2(x - y).toDouble)
 
 proc check[M; E; N: static[int]](
