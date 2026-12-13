@@ -64,18 +64,19 @@ SOFTWARE.
 ## QEX's expProjMulLogJac: J = 1 + φ(-ad_F) D, F = P(m), D the derivative of
 ## the coordinates of F along those of the perturbation u → e^ω u.
 ##
-## Open limit: the log-Jacobian, its tangent and its cotangent hold J, a
-## real k × k matrix with k = N² - 1, in each site; up to 4 × 4 they also
-## hold ad_F, D and φ(-ad_F), and above it they form J by columns. Their
-## memory grows as N⁴ and their work as N⁶. On an AMD GPU the scratch per
-## thread is 76 KB (the log-Jacobian) and 154 KB (its tangent and
-## cotangent) at N = 8, and 1.1 MB and 1.6 MB at N = 16, within the 2 MiB
-## of stack that the compiler allows a thread. Growing as k², it would reach
-## that at about N = 19 and N = 17, which has not been tried. Beyond, J
-## would have to be factored across the field, by a batched LU over the
-## sites, rather than in each site. For now, like the general method of
-## exp that they use, they and the second derivative stop at 7 × 7 in a build
-## for AMD GPUs of GFX12 (see largestGeneralExp in exponentials.nim).
+## Open limit: the log-Jacobian, its tangent and its cotangent hold J, a real
+## k × k matrix with k = N² - 1, in each site. They form J by columns, the
+## log-Jacobian from 3 × 3 and its tangent and cotangent above 4 × 4, and
+## otherwise hold ad_F, D and φ(-ad_F) as well. Their memory grows as N⁴ and
+## their work as N⁶. On an AMD GPU the scratch per thread is 76 KB (the
+## log-Jacobian) and 154 KB (its tangent and cotangent) at N = 8, and 1.1 MB
+## and 1.6 MB at N = 16, within the 2 MiB of stack that the compiler allows a
+## thread. Growing as k², it would reach that at about N = 19 and N = 17,
+## which has not been tried. Beyond, J would have to be factored across the
+## field, by a batched LU over the sites, rather than in each site. For now,
+## like the general method of exp that they use, they and the second
+## derivative stop at 7 × 7 in a build for AMD GPUs of GFX12 (see
+## largestGeneralExp in exponentials.nim).
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -276,9 +277,13 @@ template jacobianParts(m, target: untyped): untyped {.untyped.} =
 
 # J by columns. The k × k real matrices of ad_F, D and φ(-ad_F), k = N² - 1,
 # take memory that grows as N⁴ and work that grows as N⁶ in each site. For
-# matrices larger than 4 × 4 of complex numbers, J is formed one column at a
-# time from N × N matrices, J e_c = e_c + coordinates(φ(-ad_F)(P(t_c m))),
-# and is the only k × k matrix held, factored in place.
+# matrices of complex numbers, J is formed one column at a time from N × N
+# matrices, J e_c = e_c + coordinates(φ(-ad_F)(P(t_c m))), and is the only
+# k × k matrix held, factored in place: for the log-Jacobian from 3 × 3, and
+# for its tangent and cotangent above 4 × 4. At 3 × 3 and 4 × 4 the columns
+# made the log-Jacobian 1.1 to 4.4 times faster than the k × k form, on a
+# processor and on a GPU, but its tangent and cotangent 1.6 to 4 times
+# slower.
 
 {.push noinit.}
 
@@ -512,14 +517,14 @@ template expProjectionLogJacobian*[T; N: static[int]; E; U; G: LieGroup](
 ): untyped {.untyped.} =
   ## ln det J of u → e^(P(m)) u at m = u s, J = 1 + φ(-ad_F) D, for the
   ## fundamental representation of the group of target: a real number of
-  ## m's precision and lanes. Above 4 × 4, of complex numbers, J is formed
-  ## by columns and factored in place; otherwise from the k × k matrices.
+  ## m's precision and lanes. From 3 × 3, of complex numbers, J is formed by
+  ## columns and factored in place; otherwise from the k × k matrices.
   ## J can be ill-conditioned, so that the accuracy of the log-Jacobian and
   ## of its derivatives is about cond₁(J) ε, whatever the method: in tests
   ## of SU(8) at m = u s with a general s, cond₁(J) reaches 10⁷.
   block:
     type V = Matrix[T, N, G]
-    when N > 4 and isComplexType(T):
+    when N > 2 and isComplexType(T):
       logJacobianByColumns(m, V, typeof(reOf(m.data[0][0])))
     else:
       let (f, d, ad) = jacobianParts(m, V)
@@ -707,8 +712,8 @@ template expProjectionLogJacobianFlops*[T; N: static[int]; G](
 ): int {.untyped.} =
   ## Real floating-point operations of expProjectionLogJacobian(m, target),
   ## m general, with the squarings of φ(-ad_F); by columns, for matrices
-  ## larger than 4 × 4 of complex numbers, with none
-  when N > 4 and isComplexType(T):
+  ## of complex numbers from 3 × 3, with none
+  when N > 2 and isComplexType(T):
     byColumnsFlops(target) + 2*algebraDimension(target)
   else:
     jacobianPartsFlops(target) +

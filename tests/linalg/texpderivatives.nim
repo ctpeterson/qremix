@@ -36,8 +36,9 @@ SOFTWARE.
 ## the cotangent agrees with the tangent, and the tangent with central
 ## differences whose error falls fourfold as the step halves. These hold at
 ## general m and at m where F = P(m) is zero or has equal or nearly equal
-## eigenvalues; above 4 × 4, where the log-Jacobian is formed by columns,
-## at SU(5) and SU(8), and at SU(12) on the host without the k × k form.
+## eigenvalues; from 3 × 3, where the log-Jacobian is formed by columns,
+## and above 4 × 4, where its tangent and cotangent are too, at SU(3), SU(5)
+## and SU(8), and at SU(12) on the host without the k × k form.
 
 import std/math
 import qremix
@@ -143,8 +144,9 @@ proc checkDerivatives[E; N: static[int]; G](
     ", for differences ", differences
 
 # A reference for the log-Jacobian: J = 1 + φ(-ad_F) D in the k × k form,
-# as expProjectionLogJacobian forms it up to 4 × 4, with φ and its tangent by
-# their Taylor series rather than by scaling and squaring, on the host.
+# as expProjectionLogJacobian forms it at 2 × 2 and its tangent and cotangent
+# up to 4 × 4, with φ and its tangent by their Taylor series rather than by
+# scaling and squaring, on the host.
 
 func phiSeries[T; K: static[int]](a: Matrix[T, K]): Matrix[T, K] {.
   untyped
