@@ -234,7 +234,7 @@ func nearest[P, L: static[int]](
 # The eigenphases of a matrix of SU(3) from its trace t: by Cayley and
 # Hamilton its eigenvalues are the roots of λ³ - t λ² + t̄ λ - 1, which
 # Cardano's formula gives (Higham, "Accuracy and Stability of Numerical
-# Algorithms", 2nd ed. (SIAM, 2002), section 1.18, for the choice of the
+# Algorithms", 2nd ed. (SIAM, 2002), section 1.8, for the choice of the
 # larger root). Near a double or triple root they are accurate to the square
 # or cube root of the rounding, which is ample for finding the largest gap
 # between them on the unit circle, the only use made of them.

@@ -25,10 +25,11 @@ SOFTWARE.
 ]#
 
 ## Real powers m^t = e^(t log m) of site matrices with the principal
-## logarithm of logarithms.nim, and geodesics u (u† v)^t between two
-## elements of a group, which run from u at t = 0 to v at t = 1 (Higham,
-## "Functions of Matrices" (SIAM, 2008), section 11.1). A power of a group
-## element is in its group; of other matrices, general.
+## logarithm of logarithms.nim (Higham, "Functions of Matrices" (SIAM,
+## 2008), chapter 11), and geodesics u (u† v)^t between two elements of a
+## group, which run from u at t = 0 to v at t = 1, as Moakher (SIAM J.
+## Matrix Anal. Appl. 24 (2002) 1) has them for rotations. A power of a
+## group element is in its group; of other matrices, general.
 ##
 ## ```nim
 ## let

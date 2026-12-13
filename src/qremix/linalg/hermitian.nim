@@ -277,8 +277,10 @@ func cayleyHamiltonSqrt*[T; N: static[int]; R](
   e: Vector[R, N]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## √q for a positive semidefinite q with N ≤ 3 and its eigenvalues e, as
-  ## the polynomial in q of the Cayley-Hamilton theorem (Follana et al.,
-  ## Phys. Rev. D 75 (2007) 054502, appendix C, as Grid-HISQ's hermSqrt):
+  ## the polynomial in q of the Cayley-Hamilton theorem, in the manner of
+  ## the inverse square root of Hasenfratz, Hoffmann and Schaefer (JHEP 05
+  ## (2007) 029; Bazavov et al., Phys. Rev. D 82 (2010) 074501, appendix C),
+  ## as Grid-HISQ's hermSqrt:
   ## √q = (r0 r1 + q)/(r0 + r1) for N = 2 and (u w + (u² - v) q - q²)/((r0
   ## + r1)(r0 + r2)(r1 + r2)) for N = 3, with r = √e and u, v, w their
   ## elementary symmetric polynomials. Undefined where two eigenvalues are
@@ -311,8 +313,8 @@ func cayleyHamiltonInverseSqrt*[T; N: static[int]; R](
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## 1/√q for a positive definite q with N ≤ 3 and its eigenvalues e, as
   ## the polynomial f0 + f1 q + f2 q² of the Cayley-Hamilton theorem
-  ## (Follana et al., Phys. Rev. D 75 (2007) 054502, eqs. (C6)-(C7);
-  ## Bazavov et al., Phys. Rev. D 82 (2010) 074501, eq. (29); as Grid-HISQ's
+  ## (Hasenfratz, Hoffmann and Schaefer, JHEP 05 (2007) 029; Bazavov et al.,
+  ## Phys. Rev. D 82 (2010) 074501, eqs. (C1)-(C8); as Grid-HISQ's
   ## hermInvSqrt)
   when N == 1: result.data[0][0] = element(T, rsqrt(e.data[0]))
   elif N == 2:
@@ -414,8 +416,8 @@ func hermitianSqrt*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The positive semidefinite square root of the Hermitian positive
-  ## semidefinite h: up to N = 3 the Cayley-Hamilton polynomial (Follana et
-  ## al., Phys. Rev. D 75 (2007) 054502, appendix C) where its backward
+  ## semidefinite h: up to N = 3 the Cayley-Hamilton polynomial (Bazavov et
+  ## al., Phys. Rev. D 82 (2010) 074501, appendix C) where its backward
   ## error is below 10⁻¹², and the eigensystem by Jacobi rotations elsewhere
   ## (Higham, "Functions of Matrices" (2008), chapter 6), in double
   ## precision
@@ -441,8 +443,8 @@ func hermitianInverseSqrt*[T; N: static[int]; G](
   h: Matrix[T, N, G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## h^(-1/2) for a Hermitian positive definite h: up to N = 3 the
-  ## Cayley-Hamilton polynomial (Follana et al., Phys. Rev. D 75 (2007)
-  ## 054502, eqs. (C6)-(C7)) where |z h z - 1| is below 10⁻¹², and the
+  ## Cayley-Hamilton polynomial (Bazavov et al., Phys. Rev. D 82 (2010)
+  ## 074501, eqs. (C1)-(C8)) where |z h z - 1| is below 10⁻¹², and the
   ## eigensystem by Jacobi rotations elsewhere, in double precision
   convertPrecision(Matrix[T, N],
                    inverseSqrtOf(hermitianPart(general(widen(h)))))

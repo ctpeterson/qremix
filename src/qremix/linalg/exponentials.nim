@@ -82,9 +82,9 @@ SOFTWARE.
 ##
 ## Squaring e^x - 1 rather than e^x, r → r(r + 2), keeps the relative accuracy
 ## of small exponents, as `expAH` of QEX (https://github.com/jcosborn/qex)
-## does. Grid (https://github.com/paboyle/Grid) exponentiates by a truncated
-## Taylor series (`Exponentiate`, `taExp`), with a Cayley–Hamilton form for
-## SU(3) that it keeps disabled. See ATTRIBUTION.md.
+## does; see ATTRIBUTION.md. Grid (https://github.com/paboyle/Grid)
+## exponentiates by a truncated Taylor series (`Exponentiate`, `taExp`),
+## with a Cayley–Hamilton form for SU(3) that it keeps disabled.
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -102,7 +102,8 @@ const
   Theta = 0.779
     ## The norm within which the Taylor polynomials below have a backward
     ## error below the unit roundoff: θ₁₆ = 0.780 in double and θ₉ = 0.780
-    ## in single precision (Al-Mohy and Higham 2011, Table 3.1)
+    ## in single precision, by the analysis of Al-Mohy and Higham 2011,
+    ## section 3, whose Table 3.1 gives θ_m for other m
   MostSquarings = 60
     ## Squarings for matrices of any norm up to 2⁶⁰ θ; NaN and infinity
     ## take this many
@@ -794,7 +795,7 @@ func expCotangent*[T; N: static[int]; G, H](
   ## The cotangent of exp at x: the g with Re tr(g† dx) =
   ## Re tr(σ† expTangent(x, dx)) for every dx. The exponential's power
   ## series has real coefficients, so g is its tangent at x† along σ
-  ## (Higham, Functions of Matrices (2008), §3.1), computed by the method
+  ## (Higham, Functions of Matrices (2008), chapter 3), computed by the method
   ## of x†, which is in the same algebra as x.
   expTangent(adj(x), sigma)
 

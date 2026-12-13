@@ -57,8 +57,8 @@ SOFTWARE.
 ## eigenvalues have imaginary parts in (-π, π); the coordinate forms hold
 ## wherever φ(ad_x) is invertible, and are for fundamental representations,
 ## as adjoint.nim is. φ is computed by scaling and doubling, φ(2w) =
-## φ(w)(e^w + 1)/2 (Higham, "Functions of Matrices" (SIAM, 2008), chapter
-## 10), the second derivative by differentiating every step of the
+## φ(w)(e^w + 1)/2 (Skaflestad and Wright, Appl. Numer. Math. 59 (2009)
+## 783), the second derivative by differentiating every step of the
 ## scaling and squaring of exponentials.nim twice (Al-Mohy and Higham, SIAM
 ## J. Matrix Anal. Appl. 30 (2009) 1639, for once), and the Jacobian as
 ## QEX's expProjMulLogJac: J = 1 + φ(-ad_F) D, F = P(m), D the derivative of

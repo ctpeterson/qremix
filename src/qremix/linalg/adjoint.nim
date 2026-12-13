@@ -38,8 +38,10 @@ SOFTWARE.
 ## ```
 ##
 ## Ad(u)_ab = 2 Re tr(t_a† u t_b u†) and ad(x)_ab = 2 Re tr(t_a† [x, t_b]) =
-## Σ_c f_cba x^c. They are QEX's `SUAd` and `suad` (src/maths/groupOps.nim),
-## for every group, in the basis of Grid's generators. Ad(u) is orthogonal,
+## Σ_c f_cba x^c (Hall, "Lie Groups, Lie Algebras, and Representations",
+## 2nd ed., Springer 2015, chapter 3), in the basis of Grid's generators,
+## for every group; for SU(n) they are the matrices that QEX's `SUAd` and
+## `suad` (src/maths/groupOps.nim) compute. Ad(u) is orthogonal,
 ## and ad(x) antisymmetric. They are the matrices of the adjoint
 ## representation of representations.nim, as real numbers rather than numbers
 ## of u's kind, for products with real coordinates.

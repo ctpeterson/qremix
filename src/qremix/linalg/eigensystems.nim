@@ -206,11 +206,12 @@ func jacobiEigensystem*[T; N: static[int]; R; V](
   vectors: typedesc[V]
 ) {.untyped, acceleratorInline.} =
   ## The eigenvalues of a Hermitian h, ascending, and with WithVectors its
-  ## eigenvectors as the columns of v, by cyclic Jacobi rotations (Jacobi
-  ## 1846; Golub and Van Loan, "Matrix Computations", 4th ed. (2013),
-  ## section 8.5), with the complex rotation that a phase reduces to a real
-  ## one, a fixed number of sweeps, and the scale-free rotation angle of
-  ## Rutishauser. h is scaled by its largest number first. An element
+  ## eigenvectors as the columns of v, by cyclic Jacobi rotations (Jacobi,
+  ## J. Reine Angew. Math. 30 (1846) 51; Golub and Van Loan, "Matrix
+  ## Computations", 4th ed. (2013), section 8.5), with the complex rotation
+  ## that a phase reduces to a real one, a fixed number of sweeps, and the
+  ## scale-free rotation angle of Rutishauser (Numer. Math. 9 (1966) 1). h
+  ## is scaled by its largest number first. An element
   ## already negligible, below 1e-140 of that, is not rotated.
   let
     scale = scaleOf(h)
@@ -372,7 +373,8 @@ func oneSidedJacobi*[T; N: static[int]; R; V](
   ## (2008) 1322). A pair whose columns are already orthogonal to 8 units of
   ## rounding, or one of whose columns is zero, is not rotated. The columns
   ## of u whose singular values are below N ε of the largest are replaced by
-  ## a completion of the others to a unitary matrix, by Householder QR.
+  ## a completion of the others to a unitary matrix, by Householder QR
+  ## (Golub and Van Loan, sections 5.1-5.2).
   let
     scale = scaleOf(a)
     zero = realConstant(T, 0.0)
@@ -547,8 +549,9 @@ func sylvesterClosed*[T; N: static[int]; M](
   ok: var M
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## x with h x + x h = c for a Hermitian h and N ≤ 3, by the polynomial
-  ## solution that the Cayley-Hamilton theorem gives, as Grid-HISQ's
-  ## sylvester and QEX's sylsolve. ok is false where h is not positive
+  ## solution that the Cayley-Hamilton theorem gives (Jameson, SIAM J. Appl.
+  ## Math. 16 (1968) 1020), as Grid-HISQ's sylvester has it, and as QEX's
+  ## sylsolve computes it too. ok is false where h is not positive
   ## definite or, for N = 3, where det h < 10⁻² tr(h) tr(adj h), and the
   ## closed form may lose accuracy.
   when N == 1:
@@ -607,8 +610,9 @@ func sylvester*[T; N: static[int]; G, H](
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The x with h x + x h = c, for a Hermitian h (of which only the
   ## Hermitian part is read) with no two eigenvalues adding to zero, as a
-  ## positive definite h has. Up to N = 3, the polynomial solution of
-  ## Grid-HISQ's MatrixMath and QEX, from the Cayley-Hamilton theorem; where
+  ## positive definite h has. Up to N = 3, the polynomial solution from the
+  ## Cayley-Hamilton theorem (Jameson, SIAM J. Appl. Math. 16 (1968) 1020),
+  ## as Grid-HISQ's MatrixMath has it; where
   ## h is far from well conditioned, and for larger N, the eigensystem of h,
   ## (V† x V)_ij = (V† c V)_ij/(λ_i + λ_j) (Bhatia and Rosenthal, Bull.
   ## London Math. Soc. 29 (1997) 1). In double precision. The closed forms
@@ -662,7 +666,8 @@ func eigenvaluesOfTwo*[T](
 ) {.untyped, acceleratorInline.} =
   ## The eigenvalues of [[a, b], [c, d]], complex: the larger root of the
   ## quadratic directly, and the smaller as det/larger, so that neither
-  ## cancels
+  ## cancels (Higham, "Accuracy and Stability of Numerical Algorithms",
+  ## 2nd ed. (2002), section 1.8)
   let
     mean = 0.5*(a + d)
     half = 0.5*(a - d)
@@ -682,7 +687,7 @@ func shiftedQrEigenvalues*[T; N: static[int]](
   ## Householder reflections, then for each eigenvalue a fixed number of
   ## explicitly shifted QR steps by Givens rotations with Wilkinson's shift
   ## and two exceptional shifts where the last subdiagonal stalls (Francis,
-  ## Comput. J. 4 (1961) 265 and 332; Golub and Van Loan, "Matrix
+  ## Comput. J. 4 (1961) 265 and (1962) 332; Golub and Van Loan, "Matrix
   ## Computations", 4th ed. (2013), sections 7.4-7.5; the exceptional shift
   ## is that of LAPACK's zlahqr), and the last two from the quadratic.
   let
@@ -799,8 +804,9 @@ template generalEigenvalues*[T; N: static[int]; G](
   ## The eigenvalues of any matrix, complex (also for a real a), ascending
   ## by real part and then by imaginary part: Hessenberg reduction and the
   ## shifted QR algorithm with a fixed number of steps for each eigenvalue
-  ## (Francis, Comput. J. 4 (1961) 265 and 332; Golub and Van Loan, "Matrix
-  ## Computations", 4th ed. (2013), sections 7.4-7.5), in double precision.
+  ## (Francis, Comput. J. 4 (1961) 265 and (1962) 332; Golub and Van Loan,
+  ## "Matrix Computations", 4th ed. (2013), sections 7.4-7.5), in double
+  ## precision.
   ## Backward stable: each is accurate to rounding times its condition
   ## number, which is one for normal matrices such as unitary ones; the
   ## eigenvalues of a defective block are only as accurate as the

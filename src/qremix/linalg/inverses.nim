@@ -210,10 +210,11 @@ func inverse*[T; N: static[int]; G: LieGroup](
 ): Matrix[T, N, G] {.untyped, acceleratorInline.} =
   ## m⁻¹. For a matrix of a group, which is unitary or orthogonal, it is
   ## adj(m), in the group. Others take adjugate/determinant up to N = 4 and
-  ## Gauss-Jordan elimination with partial pivoting beyond (Golub and Van
-  ## Loan, "Matrix Computations", 4th ed. (2013), sections 3.4 and 3.5), in
-  ## double precision, of m divided by its largest number, so that neither
-  ## tiny nor huge m overflows; a singular m gives infinities or NaN.
+  ## beyond Gaussian elimination with partial pivoting, then back
+  ## substitution on the identity (Golub and Van Loan, "Matrix
+  ## Computations", 4th ed. (2013), section 3.4), in double precision, of m
+  ## divided by its largest number, so that neither tiny nor huge m
+  ## overflows; a singular m gives infinities or NaN.
   adj(m)
 
 func inverse*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.

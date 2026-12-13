@@ -73,7 +73,7 @@ SOFTWARE.
 ## or that of SU(n) above, as a function of all matrices, projected onto the
 ## algebra for groups: the tangent by differentiating every step of the
 ## inverse scaling and squaring, and the cotangent as the tangent at m†,
-## L(m)* = L(m†) (Higham, "Functions of Matrices", section 3.1). Where moved
+## L(m)* = L(m†) (Higham, "Functions of Matrices", chapter 3). Where moved
 ## and unmoved eigenphases of SU(n) coincide the logarithm is not
 ## differentiable, and near there its derivatives grow as the inverse of
 ## their distance; exactly there, the derivatives returned leave out the

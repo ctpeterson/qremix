@@ -247,8 +247,9 @@ template fallBack*(ok, target, compute, x: untyped) {.untyped.} =
   ## a branch at one site, as on a GPU, and on a CPU a loop over the lanes of
   ## the word whose ok is false, each computed as one site. This is how a
   ## fast closed form hands its rare failures to a reliable general method,
-  ## as Grid-HISQ's unitary projection does, without the cost of the general
-  ## method at every site.
+  ## as the unitary projection of Grid-HISQ, a fork of Grid
+  ## (https://github.com/paboyle/Grid), does, without the cost of the
+  ## general method at every site. See ATTRIBUTION.md.
   when typeof(ok) is bool:
     if not ok: target = compute(x)
   else:

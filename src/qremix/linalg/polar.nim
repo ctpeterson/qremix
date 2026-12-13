@@ -28,7 +28,7 @@ SOFTWARE.
 ## Hermitian positive semidefinite, with the tangent and cotangent of w, as
 ## the unitary projection of HISQ smearing needs, with its force filter.
 ## The design follows Grid-HISQ's MatrixMath and UnitaryProjection
-## (https://github.com/ctpeterson/Grid-HISQ), after QEX
+## (https://github.com/ctpeterson/Grid-HISQ), which follow QEX
 ## (https://github.com/jcosborn/qex): up to N = 3, w = m (m†m)^(-1/2) by the
 ## Cayley-Hamilton theorem, checked at every site, and the sites that fail
 ## the checks, or larger N, by the singular value decomposition. Grid-HISQ
@@ -64,16 +64,16 @@ type
 
   ForceFilter* = object
     ## The force filter of HISQ (Bazavov et al., Phys. Rev. D 82 (2010)
-    ## 074501, eq. (44)): where the smallest eigenvalue of m†m is below
-    ## cutoff, the derivative of the unitary projection takes m†m + cutoff
-    ## in its place. MILC and Grid-HISQ take cutoff = 5·10⁻⁵.
+    ## 074501, eqs. (B12) and (C23)): where the smallest eigenvalue of m†m
+    ## is below cutoff, the derivative of the unitary projection takes
+    ## m†m + cutoff in its place. MILC and Grid-HISQ take cutoff = 5·10⁻⁵.
     cutoff*: float64
 
 const
   eigenvalueTolerance = 1e-8
     ## Relative agreement of the product of the eigenvalues of m†m with
-    ## |det m|², as Grid-HISQ's checkEigs (Follana et al., Phys. Rev. D 75
-    ## (2007) 054502, eq. (C22))
+    ## |det m|², as Grid-HISQ's checkEigs and step 2 of the force of Bazavov
+    ## et al., Phys. Rev. D 82 (2010) 074501, appendix C, before eq. (C22)
   polarTolerance = 1e-12
     ## Of the unitarity, hermiticity and positivity checks, as Grid-HISQ's
     ## isPolar
@@ -174,8 +174,8 @@ func polarUnitaryOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
 # is f = (g z - a L_h⁻¹(z (a†g + g†a) z))/scale and the tangent along dm is
 # (dm z - a z L_h⁻¹(dm†a + a†dm) z)/scale. δ = 0 gives the exact derivative,
 # and the force filter takes δ = cutoff/scale² where the smallest eigenvalue
-# of a†a is below it (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eq.
-# (44); Follana et al., Phys. Rev. D 75 (2007) 054502, eq. (C23)).
+# of a†a is below it (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eqs.
+# (B12) and (C23)).
 
 func shiftOf[R](smallest, delta: R): R {.untyped, acceleratorInline.} =
   remixChoose(smallest < delta, delta, realConstant(R, 0.0))
@@ -305,9 +305,9 @@ func polar*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
   ## h, the unitary matrix nearest to m in the Frobenius norm (Higham,
   ## "Functions of Matrices" (2008), theorem 8.4), orthogonal for real m.
   ## Up to N = 3 by the Cayley-Hamilton theorem (Hasenfratz, Hoffmann and
-  ## Schaefer, JHEP 05 (2007) 029; Follana et al., Phys. Rev. D 75 (2007)
-  ## 054502, appendix C), as Grid-HISQ's polar: the eigenvalues of m†m in
-  ## closed form, checked against |det m|² (eq. (C22) there), and w checked
+  ## Schaefer, JHEP 05 (2007) 029; Bazavov et al., Phys. Rev. D 82 (2010)
+  ## 074501, appendix C), as Grid-HISQ's polar: the eigenvalues of m†m in
+  ## closed form, checked against |det m|² as step 2 there does, and w checked
   ## for unitarity and w†m for positivity to 10⁻¹². Sites that fail, and
   ## larger N, take the singular value decomposition m = u s v†, w = u v†,
   ## by one-sided Jacobi rotations (Hestenes, J. SIAM 6 (1958) 51). In
@@ -359,7 +359,7 @@ func polarTangent*[T; N: static[int]; G, H](
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of polar with the force filter: m†m + cutoff in place of
   ## m†m where the smallest eigenvalue of m†m is below the cutoff
-  ## (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eq. (44))
+  ## (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eqs. (B12) and (C23))
   convertPrecision(Matrix[T, N],
                    polarDerivativeOf(general(widen(m)), general(widen(dm)),
                                      filter.cutoff, WithVectors))
@@ -372,7 +372,8 @@ func polarCotangent*[T; N: static[int]; G, H](
   ## tr(a† b): g z - m L_h⁻¹(z (m†g + g†m) z) with z = (m†m)^(-1/2), h =
   ## (m†m)^(1/2) and L_h(x) = h x + x h, which is the force of the unitary
   ## projection in HISQ smearing (Grid-HISQ's polarDerivCayleyHamilton;
-  ## Follana et al., Phys. Rev. D 75 (2007) 054502, appendix C). Computed as
+  ## Follana et al., Phys. Rev. D 75 (2007) 054502, eqs. (42)-(43); Bazavov
+  ## et al., Phys. Rev. D 82 (2010) 074501, appendix C). Computed as
   ## polarTangent is. For m of a group, (g - m g† m)/2.
   when G is LieGroup:
     let
@@ -391,9 +392,10 @@ func polarCotangent*[T; N: static[int]; G, H](
   filter: ForceFilter
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of polar with the force filter of HISQ (Bazavov et al.,
-  ## Phys. Rev. D 82 (2010) 074501, eq. (44)): m†m + cutoff in place of m†m
-  ## in z and h where the smallest eigenvalue of m†m is below the cutoff, as
-  ## MILC and Grid-HISQ apply it. The value w is not filtered.
+  ## Phys. Rev. D 82 (2010) 074501, eqs. (B12) and (C23)): m†m + cutoff in
+  ## place of m†m in z and h where the smallest eigenvalue of m†m is below
+  ## the cutoff, as MILC and Grid-HISQ apply it. The value w is not
+  ## filtered.
   convertPrecision(Matrix[T, N],
                    polarDerivativeOf(general(widen(m)), general(widen(g)),
                                      filter.cutoff, WithoutVectors))

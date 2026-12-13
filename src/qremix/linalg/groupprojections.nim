@@ -40,19 +40,32 @@ SOFTWARE.
 ##   (https://github.com/paboyle/Grid) and QEX project onto SU(n); not the
 ##   nearest element where det is far from one.
 ## - SO(n): the nearest rotation u diag(1, ..., 1, det(u vᵀ)) vᵀ from the
-##   singular value decomposition (Kabsch, Acta Cryst. A 32 (1976) 922;
-##   Umeyama, IEEE TPAMI 13 (1991) 376), in closed form for n = 2 and by
+##   singular value decomposition (Kabsch, Acta Cryst. A 32 (1976) 922 and
+##   A 34 (1978) 827; Umeyama, IEEE TPAMI 13 (1991) 376), in closed form for
+##   n = 2 and by
 ##   the polar decomposition for n = 3 where its unitary factor is a
 ##   rotation.
-## - Sp(2n): the unitary factor of the quaternionic part (m + Ω m̄ Ωᵀ)/2,
-##   which is the nearest symplectic matrix; Grid instead orthogonalizes
-##   the columns. Closed forms for n = 1 and for n = 2, where (m†m) has two
-##   eigenvalues, each twice.
+## - Sp(2n): the unitary factor of the quaternionic part q = (m + Ω m̄ Ωᵀ)/2,
+##   which is the nearest symplectic matrix: q is the orthogonal projection
+##   of m onto the real subspace of quaternionic matrices, which holds
+##   Sp(2n), so that |m - u|² = |m - q|² + |q - u|² for every u there; and
+##   the unitary factor of q, the unitary matrix nearest to q (Higham,
+##   "Functions of Matrices" (2008), theorem 8.4), is quaternionic too, so in
+##   Sp(2n). Grid instead orthogonalizes the columns. Closed forms for n = 1
+##   and for n = 2, where (m†m) has two eigenvalues, each twice.
 ##
 ## Per site against the general paths, on a CPU and on a GPU: SO(2) about
 ## 21 and 10 times faster than the singular value decomposition, Sp(2) 5.8
 ## and 4.3 times and Sp(4) 5.6 and 4.2 times faster than the polar factor of
 ## the quaternionic part, SO(3) as specialOrthogonalOf says.
+##
+## The closed forms take functions of the small Hermitian matrices from
+## their minimal polynomials (Higham, "Functions of Matrices", section 1.2),
+## and solve their Sylvester equations h x + x h = c by the polynomial
+## solution of Jameson (SIAM J. Appl. Math. 16 (1968) 1020). The tangent of
+## a unitary factor w of x = w h is w L_h⁻¹(w†dx - dx†w), L_h y = h y + y h
+## (Mathias, SIAM J. Matrix Anal. Appl. 14 (1993) 588), and the tangents of
+## the projections onto SO(n) and Sp(2n) are that of their unitary factor.
 ##
 ## Other representations have a projection only where their matrices fill
 ## a whole group of matrices of their size K, whose projection above is
@@ -236,8 +249,9 @@ func specialOrthogonalGeneral*[T; N: static[int]](
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The rotation nearest to a real a, u diag(1, ..., 1, det(u vᵀ)) vᵀ from
   ## the singular value decomposition a = u s vᵀ, flipping the column of the
-  ## smallest singular value (Kabsch, Acta Cryst. A 32 (1976) 922), for
-  ## every N: the general path of the projection on SO(N)
+  ## smallest singular value (Kabsch, Acta Cryst. A 34 (1978) 827; Umeyama,
+  ## IEEE TPAMI 13 (1991) 376), for every N: the general path of the
+  ## projection on SO(N)
   var
     u, v = a
     s = default(Vector[typeof(realPart(a.data[0][0])), N])
