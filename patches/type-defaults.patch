@@ -1,0 +1,27 @@
+--- a/src/nimony/semdecls.nim
++++ b/src/nimony/semdecls.nim
+@@ -378,7 +378,12 @@
+     case kind
+     of TypevarY:
+       discard semLocalType(c, dest, n, InGenericConstraint)
+-      wantDot c, dest, n
++      if n.isDotToken or c.phase == SemcheckTopLevelSyms:
++        takeTree dest, n
++      else:
++        # A default type, checked in the declaring module like a constraint.
++        # Instantiation substitutes it for a missing trailing argument.
++        discard semLocalType(c, dest, n)
+     of StaticTypevarY:
+       let constraintStart = dest.len
+       semStaticTypevarType c, dest, n
+--- a/src/nimony/semtypes.nim
++++ b/src/nimony/semtypes.nim
+@@ -601,7 +601,7 @@
+         if not m.err:
+           matchExplicitGenericArg m, v, kind, elemType, beginRead(argBuf)
+           if not m.err: dest.addSubtree m.inferred.getOrQuit(v)
+-      elif kind == StaticTypevarY and not m.err:
++      elif kind in {StaticTypevarY, TypevarY} and not m.err:
+         var defaultArg = elemType
+         skip defaultArg  # value slot immediately follows the constraint
+         if not defaultArg.isDotToken:

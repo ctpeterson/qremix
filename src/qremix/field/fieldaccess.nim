@@ -184,9 +184,9 @@ converter value*[T, A; N: static[int]](
   ## Load what a cell refers to.
   loadCell(v)
 
-converter value*[T, A; N: static[int]](
-  v: SiteCell[Matrix[T, N], A]
-): Matrix[T, N] {.untyped, sideEffect.} =
+converter value*[T, A; N: static[int]; G](
+  v: SiteCell[Matrix[T, N, G], A]
+): Matrix[T, N, G] {.untyped, sideEffect.} =
   loadCell(v)
 
 func value*[T](v: T): T =
@@ -232,11 +232,11 @@ proc `[]`*[T, A; N: static[int]](
 ): T {.untyped.} =
   loadCell(element(v, componentIndex(i, N - 1), T))
 
-proc `[]`*[T, A; N, K: static[int]](
-  v: SiteCell[Vector[Matrix[T, K], N], A];
+proc `[]`*[T, A; N, K: static[int]; G](
+  v: SiteCell[Vector[Matrix[T, K, G], N], A];
   i: int
-): SiteCell[Matrix[T, K], A] {.untyped.} =
-  element(v, componentIndex(i, N - 1), Matrix[T, K])
+): SiteCell[Matrix[T, K, G], A] {.untyped.} =
+  element(v, componentIndex(i, N - 1), Matrix[T, K, G])
 
 proc `[]`*[T, A; N, K: static[int]](
   v: SiteCell[Vector[Vector[T, K], N], A];
@@ -244,26 +244,26 @@ proc `[]`*[T, A; N, K: static[int]](
 ): SiteCell[Vector[T, K], A] {.untyped.} =
   element(v, componentIndex(i, N - 1), Vector[T, K])
 
-proc `[]`*[T, A; N: static[int]](
-  v: SiteCell[Matrix[T, N], A];
+proc `[]`*[T, A; N: static[int]; G](
+  v: SiteCell[Matrix[T, N, G], A];
   i: int,
   j: int
 ): T {.untyped.} =
   loadCell(element(v, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T))
 
-proc `[]`*[T, A; N, K: static[int]](
-  v: SiteCell[Matrix[Matrix[T, K], N], A];
+proc `[]`*[T, A; N, K: static[int]; G, H](
+  v: SiteCell[Matrix[Matrix[T, K, H], N, G], A];
   i: int,
   j: int
-): SiteCell[Matrix[T, K], A] {.untyped.} =
+): SiteCell[Matrix[T, K, H], A] {.untyped.} =
   element(
     v,
     componentIndex(i, N - 1)*N + componentIndex(j, N - 1),
-    Matrix[T, K]
+    Matrix[T, K, H]
   )
 
-proc `[]`*[T, A; N, K: static[int]](
-  v: SiteCell[Matrix[Vector[T, K], N], A];
+proc `[]`*[T, A; N, K: static[int]; G](
+  v: SiteCell[Matrix[Vector[T, K], N, G], A];
   i: int,
   j: int
 ): SiteCell[Vector[T, K], A] {.untyped.} =
@@ -293,8 +293,8 @@ proc `[]=`*[T, A, X; N: static[int]](
 ) {.untyped.} =
   writeCell(element(v, componentIndex(i, N - 1), T), x)
 
-proc `[]=`*[T, A, X; N: static[int]](
-  v: SiteCell[Matrix[T, N], A];
+proc `[]=`*[T, A, X; N: static[int]; G](
+  v: SiteCell[Matrix[T, N, G], A];
   i: int,
   j: int;
   x: X
@@ -355,14 +355,14 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
     lane: if v.order == Lexicographic: -1 else: n.lane
   )
 
-proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
-  v: FieldView[Matrix[T, N], M];
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
+  v: FieldView[Matrix[T, N, G], M];
   n: LaneIndex[L]
-): SiteCell[Matrix[T, N], HostAddress] {.untyped.} =
+): SiteCell[Matrix[T, N, G], HostAddress] {.untyped.} =
   discard baseAt(v, n)
-  SiteCell[Matrix[T, N], HostAddress](
+  SiteCell[Matrix[T, N, G], HostAddress](
     address: address(v),
-    offset: laneOffset(n, v.order, Matrix[T, N]),
+    offset: laneOffset(n, v.order, Matrix[T, N, G]),
     lane: if v.order == Lexicographic: -1 else: n.lane
   )
 
@@ -378,11 +378,11 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
     lane: -1
   )
 
-proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
-  v: FieldView[Matrix[T, N], M];
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
+  v: FieldView[Matrix[T, N, G], M];
   n: PackedIndex[L]
-): SiteCell[Matrix[packedType(T, L), N], HostAddress] {.untyped.} =
-  type P = Matrix[packedType(T, L), N]
+): SiteCell[Matrix[packedType(T, L), N, G], HostAddress] {.untyped.} =
+  type P = Matrix[packedType(T, L), N, G]
   discard baseAt(v, n)
   SiteCell[P, HostAddress](
     address: address(v),
@@ -442,14 +442,14 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
     lane: if v.order == Lexicographic: -1 else: n.lane
   )
 
-proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
-  v: KernelView[Matrix[T, N], M];
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
+  v: KernelView[Matrix[T, N, G], M];
   n: LaneIndex[L]
-): SiteCell[Matrix[T, N], KernelAddress] {.untyped.} =
+): SiteCell[Matrix[T, N, G], KernelAddress] {.untyped.} =
   discard baseAt(v, n)
-  SiteCell[Matrix[T, N], KernelAddress](
+  SiteCell[Matrix[T, N, G], KernelAddress](
     address: address(v),
-    offset: laneOffset(n, v.order, Matrix[T, N]),
+    offset: laneOffset(n, v.order, Matrix[T, N, G]),
     lane: if v.order == Lexicographic: -1 else: n.lane
   )
 
@@ -465,11 +465,11 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
     lane: -1
   )
 
-proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
-  v: KernelView[Matrix[T, N], M];
+proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
+  v: KernelView[Matrix[T, N, G], M];
   n: PackedIndex[L]
-): SiteCell[Matrix[packedType(T, L), N], KernelAddress] {.untyped.} =
-  type P = Matrix[packedType(T, L), N]
+): SiteCell[Matrix[packedType(T, L), N, G], KernelAddress] {.untyped.} =
+  type P = Matrix[packedType(T, L), N, G]
   discard baseAt(v, n)
   SiteCell[P, KernelAddress](
     address: address(v),
@@ -534,29 +534,34 @@ template sitePart[T, M, I; N: static[int]](
 ): untyped {.untyped.} =
   readPart(v, n, componentIndex(i, N - 1), T)
 
-template sitePart[T, M, I; N: static[int]](
-  v: KernelView[Matrix[T, N], M];
+template sitePart[T, M, I; N: static[int]; G](
+  v: KernelView[Matrix[T, N, G], M];
   n: I;
   i: int,
   j: int
 ): untyped {.untyped.} =
   readPart(v, n, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T)
 
-proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]](
-  z: KernelView[Matrix[Complex[P], N], M];
+proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]; G, GX, GY](
+  z: KernelView[Matrix[Complex[P], N, G], M];
   n: PackedIndex[L];
-  x: KernelView[Matrix[Complex[P], N], Read],
-  y: KernelView[Matrix[Complex[P], N], Read]
+  x: KernelView[Matrix[Complex[P], N, GX], Read],
+  y: KernelView[Matrix[Complex[P], N, GY], Read]
 ) {.untyped.} =
-  type Site = Matrix[PackedComplex[P, L], N]
+  # The sets of the matrices only decide what the product's type is, which
+  # its assignment checks: the layout is the same.
+  type
+    Site = Matrix[PackedComplex[P, L], N, G]
+    Left = Matrix[PackedComplex[P, L], N, GX]
+    Right = Matrix[PackedComplex[P, L], N, GY]
   let
     offset = sizeof(Site)*n.outer
-    a = cast[ptr Site](offsetPointer(baseAt(x, n), offset))
-    b = cast[ptr Site](offsetPointer(baseAt(y, n), offset))
+    a = cast[ptr Left](offsetPointer(baseAt(x, n), offset))
+    b = cast[ptr Right](offsetPointer(baseAt(y, n), offset))
     c = cast[ptr Site](offsetPointer(baseAt(z, n), offset))
 
-  checkBytes(address(x), offset, Site, -1, false)
-  checkBytes(address(y), offset, Site, -1, false)
+  checkBytes(address(x), offset, Left, -1, false)
+  checkBytes(address(y), offset, Right, -1, false)
   checkBytes(address(z), offset, Site, -1, true)
 
   # A fused assignment may borrow both reads from the output lease.
@@ -565,10 +570,10 @@ proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]](
     let product = a[]*b[]
     c[] = product
   else:
-    if c == a or c == b:
+    if c == cast[ptr Site](a) or c == cast[ptr Site](b):
       let product = a[]*b[]
       c[] = product
-    else: contractPacked[Site, L, N](c[], a, b)
+    else: contractPacked[Site, Left, Right, L, N](c[], a, b)
 
 # For example, a dense-site field may itself contain an already packed tensor.
 # Its mathematical operator is the same, but its addressing is different.

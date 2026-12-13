@@ -800,8 +800,8 @@ template stencilPart[T, K, I; N: static[int]](
     v, n, entry, componentIndex(i, N - 1)*sizeof(packedType(T, RemixLanes)), T
   )
 
-template stencilPart[T, K, I; N: static[int]](
-  v: StencilInput[Matrix[T, N], K];
+template stencilPart[T, K, I; N: static[int]; G](
+  v: StencilInput[Matrix[T, N, G], K];
   n: I;
   entry: StencilPoint;
   i: int,

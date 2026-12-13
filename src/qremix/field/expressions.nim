@@ -176,8 +176,8 @@ template `*`*[T; B: SomeNumber|Real|Complex](
 ): untyped {.untyped.} =
   remixMultiply(a, b, ExpressionLibrary, operationLocation())
 
-proc remixMultiply[T, U; N: static[int]](
-  a: Field[Matrix[T, N]];
+proc remixMultiply[T, U; N: static[int]; G](
+  a: Field[Matrix[T, N, G]];
   b: Field[Vector[U, N]];
   library: typedesc[ExpressionLibrary];
   target: Location
@@ -185,8 +185,8 @@ proc remixMultiply[T, U; N: static[int]](
   result = b.newLike()
   eagerBody(`*`, a, b, result, target)
 
-template `*`*[T, U; N: static[int]](
-  a: Field[Matrix[T, N]];
+template `*`*[T, U; N: static[int]; G](
+  a: Field[Matrix[T, N, G]];
   b: Field[Vector[U, N]]
 ): untyped {.untyped.} =
   remixMultiply(a, b, ExpressionLibrary, operationLocation())
@@ -291,16 +291,16 @@ proc remixConj[T](
 template conj*[T](src: Field[T]): untyped {.untyped.} =
   remixConj(src, ExpressionLibrary, operationLocation())
 
-proc remixTrace[T; N: static[int]](
-  src: Field[Matrix[T, N]];
+proc remixTrace[T; N: static[int]; G](
+  src: Field[Matrix[T, N, G]];
   library: typedesc[ExpressionLibrary];
   target: Location
 ): Field[T] {.untyped.} =
   result = remixNewResult(src, Field[T])
   unaryBody(trace, src, result, target)
 
-template trace*[T; N: static[int]](
-  src: Field[Matrix[T, N]]
+template trace*[T; N: static[int]; G](
+  src: Field[Matrix[T, N, G]]
 ): untyped {.untyped.} =
   remixTrace(src, ExpressionLibrary, operationLocation())
 

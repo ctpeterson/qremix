@@ -31,6 +31,7 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | Reading SciDAC, ILDG and NERSC files with the headers and checksums that Grid gives them | `parallelIO` | `io/formats/scidac.nim`, `io/formats/nersc.nim` |
 | Compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim` |
 | Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/job.nim`, `comms/packets.nim`, `backend/device.nim` |
+| Gauge groups and their representations as parameters of a type, and the compact symplectic group with its Ω | `qcd/utils/GaugeGroup.h`, `qcd/utils/GaugeGroupTwoIndex.h`, `qcd/utils/Sp2n.impl.h` | `field/groups/sets.nim` |
 
 Library paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one. Test paths start at each repository’s root.
 

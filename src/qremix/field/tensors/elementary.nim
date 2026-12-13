@@ -327,6 +327,44 @@ func `/`*[P: static[int]](a: float64; b: Complex[P]): Complex[P] {.untyped.} =
 func inv*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
   Complex[P](1.0)/z
 
+func modulus(x, y: float64): float64 =
+  # |x + iy|, scaled so that neither square overflows or underflows
+  let
+    a = abs(x)
+    b = abs(y)
+    big = max(a, b)
+    small = min(a, b)
+
+  if big == 0.0 or big == Inf or small != small: return big + small
+  let r = small/big
+  big*deviceSqrt(1.0 + r*r)
+
+func abs*[P: static[int]](z: Complex[P]): Real[P] {.untyped.} =
+  ## The modulus |z|, without overflow or underflow in between
+  Real[P](modulus(working(z.re), working(z.im)))
+
+func arg*[P: static[int]](z: Complex[P]): Real[P] {.untyped.} =
+  ## The argument of z, in (-π, π]. The sign of imaginary zero selects the
+  ## side of the cut along the negative real axis.
+  Real[P](deviceAtan2(working(z.im), working(z.re)))
+
+func exp*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
+  ## e^z = e^x (cos y + i sin y)
+  let
+    y = working(z.im)
+    r = deviceExp(working(z.re))
+
+  Complex[P](r*deviceCos(y), r*deviceSin(y))
+
+func ln*[P: static[int]](z: Complex[P]): Complex[P] {.untyped.} =
+  ## The principal logarithm, ln |z| + i arg z, with its cut along the
+  ## negative real axis
+  let
+    x = working(z.re)
+    y = working(z.im)
+
+  Complex[P](deviceLog(modulus(x, y)), deviceAtan2(y, x))
+
 # Packed complex numbers, one lane at a time
 
 func sqrt*[P, L: static[int]](
@@ -360,6 +398,30 @@ func inv*[P, L: static[int]](
 ): PackedComplex[P, L] {.untyped.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, inv(laneValue(z, i)))
+
+func abs*[P, L: static[int]](
+  z: PackedComplex[P, L]
+): Word[Real[P], L] {.untyped.} =
+  result = default(Word[Real[P], L])
+  for i in 0..<L: result.data[i] = abs(laneValue(z, i))
+
+func arg*[P, L: static[int]](
+  z: PackedComplex[P, L]
+): Word[Real[P], L] {.untyped.} =
+  result = default(Word[Real[P], L])
+  for i in 0..<L: result.data[i] = arg(laneValue(z, i))
+
+func exp*[P, L: static[int]](
+  z: PackedComplex[P, L]
+): PackedComplex[P, L] {.untyped.} =
+  result = default(PackedComplex[P, L])
+  for i in 0..<L: putLane(result, i, exp(laneValue(z, i)))
+
+func ln*[P, L: static[int]](
+  z: PackedComplex[P, L]
+): PackedComplex[P, L] {.untyped.} =
+  result = default(PackedComplex[P, L])
+  for i in 0..<L: putLane(result, i, ln(laneValue(z, i)))
 
 func realPart[T: SomeNumber|Real|Word](x: T): T = x
 

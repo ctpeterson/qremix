@@ -91,6 +91,29 @@ proc testValues() =
   assert cut == Complex[D](0.0, -3.0)
   assert inv(Complex[S](0.0, 0.5)) == Complex[S](0.0, -2.0)
 
+  # Complex modulus, argument, exponential and logarithm, against values
+  # from numpy 2.3 (abs, angle, exp, log of complex128)
+  let
+    z = Complex[D](3.0e300, -4.0e300)
+    w = Complex[D](-1.5, 0.75)
+    e = exp(w)
+    l = ln(w)
+    pz = broadcast(w, 4)
+
+  assert abs(abs(z).toDouble/5.0e300 - 1.0) < 1e-15
+  assert abs(Complex[D](3e-310, 4e-310)).toDouble > 0.0
+  assert abs(arg(Complex[D](-1.0, 0.0)).toDouble - 3.141592653589793) < 1e-15
+  assert abs(arg(Complex[D](-1.0, -0.0)).toDouble + 3.141592653589793) < 1e-15
+  assert abs(e.re - 0.16326185449063912) < 1e-15
+  assert abs(e.im - 0.15209416568738365) < 1e-15
+  assert abs(l.re - 0.5170368837652692) < 1e-15
+  assert abs(l.im - 2.677945044588987) < 1e-15
+  assert laneValue(exp(pz), 3) == e and laneValue(ln(pz), 2) == l
+  assert abs(pz)[1] == abs(w) and arg(pz)[0] == arg(w)
+  let back = ln(exp(Complex[S](0.25, -1.0)))
+  assert abs(float64(back.re) - 0.25) < 1e-6
+  assert abs(float64(back.im) + 1.0) < 1e-6
+
 remix.init()
 testPacked()
 testValues()

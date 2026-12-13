@@ -42,10 +42,13 @@ const NotLinks* = "this format holds gauge fields as fields of Matrix " &
 
 template holdsLinks[T](site: T): bool = false
 
-template holdsLinks[P, N: static[int]](site: Matrix[Complex[P], N]): bool = true
+template holdsLinks[P, N: static[int]; G](
+  site: Matrix[Complex[P], N, G]
+): bool =
+  true
 
-template holdsLinks[P, N, K: static[int]](
-  site: Vector[Matrix[Complex[P], N], K]
+template holdsLinks[P, N, K: static[int]; G](
+  site: Vector[Matrix[Complex[P], N, G], K]
 ): bool =
   true
 
@@ -71,21 +74,21 @@ proc gaugeColors*(
   )
   site.axes[inner].extent
 
-proc link*[P, N: static[int]](
-  u: openArray[Field[Matrix[Complex[P], N]]];
+proc link*[P, N: static[int]; G](
+  u: openArray[Field[Matrix[Complex[P], N, G]]];
   mu: int
-): Field[Matrix[Complex[P], N]] {.untyped.} =
+): Field[Matrix[Complex[P], N, G]] {.untyped.} =
   ## The links in one direction.
-  result = u[mu].lattice.newField(Matrix[Complex[P], N])
+  result = u[mu].lattice.newField(Matrix[Complex[P], N, G])
   copyField(result, u[mu])
 
-proc link*[P, N, K: static[int]](
-  u: openArray[Field[Vector[Matrix[Complex[P], N], K]]];
+proc link*[P, N, K: static[int]; G](
+  u: openArray[Field[Vector[Matrix[Complex[P], N, G], K]]];
   mu: int
-): Field[Matrix[Complex[P], N]] {.untyped.} =
+): Field[Matrix[Complex[P], N, G]] {.untyped.} =
   ## The links in one direction, copied out of the vectors.
   let l = u[0].lattice
-  result = l.newField(Matrix[Complex[P], N])
+  result = l.newField(Matrix[Complex[P], N, G])
   within Accelerator:
     let source = u[0].view(Read)
     var target = result.view(WriteDiscard)
@@ -94,18 +97,18 @@ proc link*[P, N, K: static[int]](
       let site = source[n]
       target[n] = site[mu]
 
-proc setLink*[P, N: static[int]](
-  u: var openArray[Field[Matrix[Complex[P], N]]];
+proc setLink*[P, N: static[int]; G](
+  u: var openArray[Field[Matrix[Complex[P], N, G]]];
   mu: int;
-  x: Field[Matrix[Complex[P], N]]
+  x: Field[Matrix[Complex[P], N, G]]
 ) {.untyped.} =
   ## Replace the links in one direction.
   copyField(u[mu], x)
 
-proc setLink*[P, N, K: static[int]](
-  u: var openArray[Field[Vector[Matrix[Complex[P], N], K]]];
+proc setLink*[P, N, K: static[int]; G](
+  u: var openArray[Field[Vector[Matrix[Complex[P], N, G], K]]];
   mu: int;
-  x: Field[Matrix[Complex[P], N]]
+  x: Field[Matrix[Complex[P], N, G]]
 ) {.untyped.} =
   ## Replace the links in one direction inside the vectors.
   let
@@ -116,7 +119,7 @@ proc setLink*[P, N, K: static[int]](
     var target = fusionWrite(executionContext, u[0], started)
 
     parallel for n in l.sites(Dense):
-      var site = default(Vector[Matrix[Complex[P], N], K])
+      var site = default(Vector[Matrix[Complex[P], N, G], K])
       if started: site = target[n].value
       site[mu] = source[n]
       target[n] = site
@@ -162,7 +165,7 @@ proc planeSum[T](
         y[n] = Real[D](widen(trace(loop)).re)
   sum(traces).toDouble
 
-proc colors[T; N: static[int]](u: Field[Matrix[T, N]]): int = N
+proc colors[T; N: static[int]; G](u: Field[Matrix[T, N, G]]): int = N
 
 proc linkTrace*[T](u: openArray[Field[T]]): float64 {.untyped.} =
   ## The mean of Re tr(U)/N.
@@ -189,7 +192,9 @@ proc plaquette*[T](u: openArray[Field[T]]): float64 {.untyped.} =
       scale += colors(x)*l.globalSites
   result = result/float64(scale)
 
-func restoreRow[P, N: static[int]](u: var Matrix[Complex[P], N]) {.untyped.} =
+func restoreRow[P, N: static[int]; G](
+  u: var Matrix[Complex[P], N, G]
+) {.untyped.} =
   when N == 2:
     u[1, 0] = -conj(u[0, 1])
     u[1, 1] = conj(u[0, 0])
@@ -200,8 +205,8 @@ func restoreRow[P, N: static[int]](u: var Matrix[Complex[P], N]) {.untyped.} =
         m = (j + 2) mod 3
       u[2, j] = conj(u[0, k]*u[1, m] - u[0, m]*u[1, k])
 
-func restoreRow[P, N, K: static[int]](
-  u: var Vector[Matrix[Complex[P], N], K]
+func restoreRow[P, N, K: static[int]; G](
+  u: var Vector[Matrix[Complex[P], N, G], K]
 ) {.untyped.} =
   for mu in 0..<K: restoreRow(u.data[mu])
 

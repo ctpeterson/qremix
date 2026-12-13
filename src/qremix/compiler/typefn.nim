@@ -91,7 +91,9 @@ proc transform(
 ) =
   ## Emit the type that `operation` makes of `t`. scalarType is the type under
   ## any vectors and matrices; the others keep vectors and matrices and change
-  ## their elements.
+  ## their elements. The tag of a matrix, which names the set it is in, stays
+  ## with packing and lanes. wideType, the type of a sum, and generalType drop
+  ## it, since a sum of group elements is in no group.
   let
     shape = state.inspect(t)
     own =
@@ -108,6 +110,13 @@ proc transform(
       tree.addSubtree shape.head
       state.transform(tree, shape.element, lanes, operation)
       tree.addSubtree shape.extent
+      if operation notin ["wideType", "generalType"]:
+        var tag = shape.extent
+        skip tag
+        while tag.hasMore:
+          tree.addSubtree tag
+          skip tag
+  elif operation == "generalType": tree.addSubtree t
   elif operation == "wideType":
     if own and shape.name in ["Real", "Complex", "PackedComplex"]:
       tree.withTree AtT, t.info:

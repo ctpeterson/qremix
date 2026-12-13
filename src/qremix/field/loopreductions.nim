@@ -69,10 +69,10 @@ func wide[T; N: static[int]](
 ): Vector[wideType(T), N] {.untyped.} =
   widen(x)
 
-func wide[T; N: static[int]](
-  x: Matrix[T, N]
+func wide[T; N: static[int]; G](
+  x: Matrix[T, N, G]
 ): Matrix[wideType(T), N] {.untyped.} =
-  widen(x)
+  Matrix[wideType(T), N](data: widen(x).data)
 
 func wide[P, L: static[int]](
   x: PackedComplex[P, L]
@@ -128,11 +128,11 @@ func inLanes[P, L, N: static[int]](
   result = default(Vector[PackedComplex[P, L], N])
   for i in 0..<N: result.data[i] = inLanes(x.data[i], lanes)
 
-func inLanes[P, L, N: static[int]](
-  x: Matrix[Complex[P], N];
+func inLanes[P, L, N: static[int]; G](
+  x: Matrix[Complex[P], N, G];
   lanes: typedesc[LaneCount[L]]
-): Matrix[PackedComplex[P, L], N] {.untyped.} =
-  result = default(Matrix[PackedComplex[P, L], N])
+): Matrix[PackedComplex[P, L], N, G] {.untyped.} =
+  result = default(Matrix[PackedComplex[P, L], N, G])
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = inLanes(x.data[i][j], lanes)
 
@@ -155,10 +155,10 @@ func oneLane[T; N: static[int]](
   result = default(Vector[laneType(T), N])
   for i in 0..<N: result.data[i] = oneLane(x.data[i])
 
-func oneLane[T; N: static[int]](
-  x: Matrix[T, N]
-): Matrix[laneType(T), N] {.untyped.} =
-  result = default(Matrix[laneType(T), N])
+func oneLane[T; N: static[int]; G](
+  x: Matrix[T, N, G]
+): Matrix[laneType(T), N, G] {.untyped.} =
+  result = default(Matrix[laneType(T), N, G])
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = oneLane(x.data[i][j])
 
@@ -243,10 +243,10 @@ proc join[H; T; N: static[int]](
 ) {.untyped, inline.} =
   for i in 0..<N: join(how, a.data[i], b.data[i])
 
-proc join[H; T; N: static[int]](
+proc join[H; T; N: static[int]; G](
   how: typedesc[H];
-  a: var Matrix[T, N];
-  b: Matrix[T, N]
+  a: var Matrix[T, N, G];
+  b: Matrix[T, N, G]
 ) {.untyped, inline.} =
   for i in 0..<N:
     for j in 0..<N: join(how, a.data[i][j], b.data[i][j])

@@ -76,7 +76,10 @@ func siteDot[T; N: static[int]](a, b: Vector[T, N]): Complex[D] {.untyped.} =
   result = default(Complex[D])
   for j in 0..<N: result = result + siteDot(a.data[j], b.data[j])
 
-func siteDot[T; N: static[int]](a, b: Matrix[T, N]): Complex[D] {.untyped.} =
+func siteDot[T; N: static[int]; G, H](
+  a: Matrix[T, N, G];
+  b: Matrix[T, N, H]
+): Complex[D] {.untyped.} =
   result = default(Complex[D])
   for j in 0..<N:
     for k in 0..<N: result = result + siteDot(a.data[j][k], b.data[j][k])

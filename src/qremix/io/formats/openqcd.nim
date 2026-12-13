@@ -138,15 +138,15 @@ proc distribute[T](
         let site = x[n -> s[mu]]
         y[n] = site[ahead+1]
 
-proc newLinks[P, N: static[int]](
-  u: openArray[Field[Matrix[Complex[P], N]]]
-): Field[Vector[Matrix[Complex[P], N], 8]] {.untyped.} =
-  u[0].lattice.newField(Vector[Matrix[Complex[P], N], 8])
+proc newLinks[P, N: static[int]; G](
+  u: openArray[Field[Matrix[Complex[P], N, G]]]
+): Field[Vector[Matrix[Complex[P], N, G], 8]] {.untyped.} =
+  u[0].lattice.newField(Vector[Matrix[Complex[P], N, G], 8])
 
-proc newLinks[P, N, K: static[int]](
-  u: openArray[Field[Vector[Matrix[Complex[P], N], K]]]
-): Field[Vector[Matrix[Complex[P], N], 8]] {.untyped.} =
-  u[0].lattice.newField(Vector[Matrix[Complex[P], N], 8])
+proc newLinks[P, N, K: static[int]; G](
+  u: openArray[Field[Vector[Matrix[Complex[P], N, G], K]]]
+): Field[Vector[Matrix[Complex[P], N, G], 8]] {.untyped.} =
+  u[0].lattice.newField(Vector[Matrix[Complex[P], N, G], 8])
 
 proc readOpenQcd*[T](
   file: SharedFile;

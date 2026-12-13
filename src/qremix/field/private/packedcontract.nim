@@ -29,10 +29,10 @@ SOFTWARE.
 
 import qremix/field/tensors/half
 
-func contractPacked*[Site; L, N: static[int]](
+func contractPacked*[Site, Left, Right; L, N: static[int]](
   outp: var Site;
-  a: ptr Site,
-  b: ptr Site
+  a: ptr Left;
+  b: ptr Right
 ) {.untyped.} =
   ## outp = a*b, for N by N matrices of packed complex numbers of L lanes.
   ## The products and sums come in the order of `*`, so that both round alike.

@@ -318,7 +318,9 @@ func leafBytes[P: static[int]](value: Complex[P]): int {.untyped.} =
 func leafBytes[T; N: static[int]](value: Vector[T, N]): int {.untyped.} =
   leafBytes(value.data[0])
 
-func leafBytes[T; N: static[int]](value: Matrix[T, N]): int {.untyped.} =
+func leafBytes[T; N: static[int]; G](
+  value: Matrix[T, N, G]
+): int {.untyped.} =
   leafBytes(value.data[0][0])
 
 func componentBytes*[T](f: Field[T]): int {.untyped.} =

@@ -10,6 +10,19 @@ Pass the global periodic extents to `newLattice(dimensions, mpi = rankGrid, simd
 
 `Real[H]`, `Real[S]` and `Real[D]` store half, single and double precision. For a real scalar field, write `var psi = lattice.newField(Real[D])` and construct site values with `Real[D](value)`. Use `Complex[S](re, im)` for a single-precision complex value. Omitting the imaginary part sets it to zero. The same `Vector[T,N]` and `Matrix[T,N]` value types work in kernels and in field constructors. Omitting `N` uses `nc`, whose default is three. Set `--define nc=5` at build time to change it. Unlabelled matrix multiplication contracts the outermost axis. Scalar addition to a matrix adds the scalar along its diagonal. `lattice.DiracFermion()` and `lattice.HalfFermion()` allocate double-complex fields with four or two spin components and `nc` colors. An explicit `lattice.newField(SpinorSite[S,4])` selects single precision. A gauge field has a matrix for each direction: `lattice.newField(Vector[Matrix[Complex[D]], 4])` in four dimensions, or `Vector[Matrix[Complex[D]], N]` in `N`. Use `applyAt(a, v, 1)` for contraction along the inner axis of nested vectors. `tensorProduct(a, b)` puts the left operand’s indices on the outside.
 
+A matrix can name the group or Lie algebra it is in. `SpecialUnitaryMatrix[D, 3]` is an SU(3) matrix and `SpecialUnitaryAlgebraMatrix[D, 3]` an element of su(3). The same names exist for `Orthogonal`, `SpecialOrthogonal`, `Unitary`, `Symplectic` and `SpecialSymplectic`. Each takes the precision and the size of the matrix, and optionally a representation: `Fundamental` (the default), `Adjoint`, `TwoIndexSymmetric` or `TwoIndexAntisymmetric`. The size is that of the matrix, so `SpecialUnitaryMatrix[D, 8, Adjoint]` is SU(3) in its adjoint representation. Orthogonal matrices hold real numbers, and the others complex ones. These are ordinary matrices, with the same layout and packing, whose type also records their set. A product of two matrices of one group stays in it, and so do sums and real multiples of elements of one algebra. Any other result is an ordinary `Matrix`. An algebra element is the X whose exponential is in the group: antisymmetric, or antihermitian and for SU(N) traceless, as in lattice codes. `SpecialUnitaryVector[D, 3]` and the other vector names are the ordinary vectors that these matrices act on.
+
+```nim
+var links = lattice.newField(Vector[SpecialUnitaryMatrix[D, 3], 4])
+let
+  u = identity(SpecialUnitaryMatrix[D, 3])
+  v = u*u                                       # still SU(3)
+  m = u + v                                     # an ordinary Matrix
+  w = trusted(SpecialUnitaryMatrix[D, 3], m)    # m, taken to be in SU(3)
+```
+
+`general(u)` gives the same matrix as an ordinary one, for procedures written for `Matrix[T, N]`. `trusted` takes a matrix to be in a set without checking it. The site algorithms put a matrix in a set when it is not already in one.
+
 `lattice.newField(T)` uses packed AoSoA storage. `lattice.newField(T, layout = Lexicographic)` stores local scalar sites in lexicographic order. Explicit conversion is available through `convertLayout`. Each field retains its mathematical domain. Two independent lattice constructions have separate identities even if the extents match.
 
 ## Contexts

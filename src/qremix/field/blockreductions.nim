@@ -149,32 +149,32 @@ func remixBlockValue[P, L, N: static[int]](
   result = default(Vector[Real[D], N])
   for i in 0..<N: result.data[i] = remixBlockValue(x.data[i])
 
-func remixBlockValue[P, N: static[int]](
-  x: Matrix[Complex[P], N]
+func remixBlockValue[P, N: static[int]; G](
+  x: Matrix[Complex[P], N, G]
 ): Matrix[Complex[D], N] {.untyped.} =
   result = default(Matrix[Complex[D], N])
   for i in 0..<N:
     for j in 0..<N:
       result.data[i][j] = remixBlockValue(x.data[i][j])
 
-func remixBlockValue[P, L, N: static[int]](
-  x: Matrix[PackedComplex[P, L], N]
+func remixBlockValue[P, L, N: static[int]; G](
+  x: Matrix[PackedComplex[P, L], N, G]
 ): Matrix[Complex[D], N] {.untyped.} =
   result = default(Matrix[Complex[D], N])
   for i in 0..<N:
     for j in 0..<N:
       result.data[i][j] = remixBlockValue(x.data[i][j])
 
-func remixBlockValue[P, N: static[int]](
-  x: Matrix[Real[P], N]
+func remixBlockValue[P, N: static[int]; G](
+  x: Matrix[Real[P], N, G]
 ): Matrix[Real[D], N] {.untyped.} =
   result = default(Matrix[Real[D], N])
   for i in 0..<N:
     for j in 0..<N:
       result.data[i][j] = remixBlockValue(x.data[i][j])
 
-func remixBlockValue[P, L, N: static[int]](
-  x: Matrix[Word[Real[P], L], N]
+func remixBlockValue[P, L, N: static[int]; G](
+  x: Matrix[Word[Real[P], L], N, G]
 ): Matrix[Real[D], N] {.untyped.} =
   result = default(Matrix[Real[D], N])
   for i in 0..<N:

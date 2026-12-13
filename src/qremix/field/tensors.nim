@@ -47,8 +47,8 @@ type
 # number type of precision P, and checkedExtent a positive extent; the types
 # below use them, so this group comes first. packedType gives a site's type with
 # SIMD lanes, scalarType the scalar that a tensor is made of, wideType the same
-# tensor at double precision or with 64-bit integers, and laneType the type of
-# one lane.
+# tensor at double precision or with 64-bit integers, laneType the type of one
+# lane, and generalType the same tensor with every matrix General.
 
 template storageType*(
   p: static[int];
@@ -78,6 +78,11 @@ template laneType*[T](
   owner: typedesc[TensorNames] = TensorNames
 ): typedesc {.plugin: "../compiler/typefn".}
 
+template generalType*[T](
+  t: typedesc[T];
+  owner: typedesc[TensorNames] = TensorNames
+): typedesc {.plugin: "../compiler/typefn".}
+
 type
   Real*[P: static[int]] = object
     ## A real number at precision P, which is H, S or D
@@ -90,8 +95,11 @@ type
   Vector*[T; N: static[int] = nc] = object
     ## N components, by default one for each color
     data*: array[checkedExtent(N), T]
-  Matrix*[T; N: static[int] = nc] = object
-    ## N by N components, row by row
+  General* = object
+    ## The tag of a matrix that need not be in any group or algebra
+  Matrix*[T; N: static[int] = nc; G = General] = object
+    ## N by N components, row by row. G names the set that the matrix is in,
+    ## such as a group of field/groups.nim, or General.
     data*: array[checkedExtent(N), array[checkedExtent(N), T]]
 
 type
@@ -267,15 +275,15 @@ template `[]`*[T; N: static[int]](
 func `[]=`*[T; N: static[int]](a: var Vector[T, N]; i: int; x: T) {.untyped.} =
   a.data[i] = x
 
-template `[]`*[T; N: static[int]](
-  a: Matrix[T, N];
+template `[]`*[T; N: static[int]; G](
+  a: Matrix[T, N, G];
   i: int,
   j: int
 ): untyped {.untyped.} =
   a.data[i][j]
 
-func `[]=`*[T; N: static[int]](
-  a: var Matrix[T, N];
+func `[]=`*[T; N: static[int]; G](
+  a: var Matrix[T, N, G];
   i: int,
   j: int;
   x: T
@@ -315,49 +323,89 @@ func `/`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
     when T is SomeFloat and A is SomeNumber: result.data[i] = v.data[i]/T(a)
     else: result.data[i] = v.data[i]/a
 
-func `+`*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func general*[T; N: static[int]; G](
+  m: Matrix[T, N, G]
+): Matrix[T, N] {.untyped.} =
+  ## m as a matrix in no particular set. The operations of this module take a
+  ## matrix of any set and give a General one, since a sum or a product with
+  ## another matrix leaves a group or an algebra. field/groups.nim gives those
+  ## that stay in one their set.
+  Matrix[T, N](data: m.data)
+
+func `+`*[T; N: static[int]; G, H](
+  a: Matrix[T, N, G];
+  b: Matrix[T, N, H]
+): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = a.data[i][j] + b.data[i][j]
 
-func `-`*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func `-`*[T; N: static[int]; G, H](
+  a: Matrix[T, N, G];
+  b: Matrix[T, N, H]
+): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = a.data[i][j] - b.data[i][j]
 
-func `-`*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func `-`*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = -a.data[i][j]
 
-func `+`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
-  a: Matrix[T, N];
+func `+`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
+  a: Matrix[T, N, G];
   b: A
 ): Matrix[T, N] {.untyped.} =
   ## A scalar represents a multiple of the identity at this matrix level.
-  result = a
+  result.data = a.data
   unrolled(i, N): result.data[i][i] = a.data[i][i] + b
 
-func `+`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
+func `+`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
   b: A;
-  a: Matrix[T, N]
+  a: Matrix[T, N, G]
 ): Matrix[T, N] {.untyped.} =
-  result = a
+  result.data = a.data
   unrolled(i, N): result.data[i][i] = b + a.data[i][i]
 
-func `-`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
-  a: Matrix[T, N];
+func `-`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
+  a: Matrix[T, N, G];
   b: A
 ): Matrix[T, N] {.untyped.} =
-  result = a
+  result.data = a.data
   unrolled(i, N): result.data[i][i] = a.data[i][i] - b
 
-func `-`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
+func `-`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
   b: A;
-  a: Matrix[T, N]
+  a: Matrix[T, N, G]
 ): Matrix[T, N] {.untyped.} =
   result = -a
   unrolled(i, N): result.data[i][i] = b - a.data[i][i]
 
-func `*`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
-  a: Matrix[T, N];
+func `*`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
+  a: Matrix[T, N, G];
   b: A
 ): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
@@ -366,8 +414,13 @@ func `*`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
         result.data[i][j] = a.data[i][j]*T(b)
       else: result.data[i][j] = a.data[i][j]*b
 
-func `/`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
-  a: Matrix[T, N];
+func `/`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
+  a: Matrix[T, N, G];
   b: A
 ): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
@@ -376,9 +429,14 @@ func `/`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
         result.data[i][j] = a.data[i][j]/T(b)
       else: result.data[i][j] = a.data[i][j]/b
 
-func `*`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
+func `*`*[
+  T;
+  A: SomeNumber|Real|Complex|Word|PackedComplex;
+  N: static[int];
+  G
+](
   b: A;
-  a: Matrix[T, N]
+  a: Matrix[T, N, G]
 ): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N):
@@ -408,16 +466,19 @@ func accumulate[P, L: static[int]](
   addProduct(sum.im, a.re, b.im)
   addProduct(sum.im, a.im, b.re)
 
-func `*`*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func `*`*[T; N: static[int]; G, H](
+  a: Matrix[T, N, G];
+  b: Matrix[T, N, H]
+): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N):
       var sum = a.data[i][0]*b.data[0][j]
       unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
       result.data[i][j] = sum
 
-func `*`*[P, L, N: static[int]](
-  a: Matrix[PackedComplex[P, L], N],
-  b: Matrix[PackedComplex[P, L], N]
+func `*`*[P, L, N: static[int]; G, H](
+  a: Matrix[PackedComplex[P, L], N, G];
+  b: Matrix[PackedComplex[P, L], N, H]
 ): Matrix[PackedComplex[P, L], N] {.
   untyped, semantics: "remix.packedMatrixProduct"
 .} =
@@ -427,8 +488,8 @@ func `*`*[P, L, N: static[int]](
       unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
       result.data[i][j] = sum
 
-func `*`*[T, U; N: static[int]](
-  a: Matrix[T, N];
+func `*`*[T, U; N: static[int]; G](
+  a: Matrix[T, N, G];
   v: Vector[U, N]
 ): Vector[U, N] {.untyped.} =
   unrolled(i, N):
@@ -436,8 +497,8 @@ func `*`*[T, U; N: static[int]](
     unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], v.data[k + 1])
     result.data[i] = sum
 
-func applyAlong[T, U; N, K, axis: static[int]](
-  a: Matrix[T, N];
+func applyAlong[T, U; N, K, axis: static[int]; G](
+  a: Matrix[T, N, G];
   v: Vector[U, K];
   index: typedesc[TensorAxis[axis]]
 ): Vector[U, K] {.untyped.} =
@@ -454,9 +515,9 @@ template applyAt*(a, v: typed; axis: static[int]): untyped {.untyped.} =
   ## a applied to one vector axis of v, where 0 is the outermost
   applyAlong(a, v, TensorAxis[axis])
 
-func tensorProduct*[T; N, K: static[int]](
-  a: Matrix[T, N];
-  b: Matrix[T, K]
+func tensorProduct*[T; N, K: static[int]; G, H](
+  a: Matrix[T, N, G];
+  b: Matrix[T, K, H]
 ): Matrix[Matrix[T, K], N] {.untyped.} =
   ## Independent spaces, in left-outer, right-inner order.
   unrolled(i, N):
@@ -464,7 +525,7 @@ func tensorProduct*[T; N, K: static[int]](
       unrolled(k, K):
         unrolled(m, K): result.data[i][j].data[k][m] = a.data[i][j]*b.data[k][m]
 
-func trace*[T; N: static[int]](a: Matrix[T, N]): T {.untyped.} =
+func trace*[T; N: static[int]; G](a: Matrix[T, N, G]): T {.untyped.} =
   result = a.data[0][0]
   unrolled(i, N - 1): result = result + a.data[i + 1][i + 1]
 
@@ -475,8 +536,10 @@ func conj*[P: static[int]](a: Real[P]): Real[P] = a
 func adj*[T: SomeNumber|Real|Complex|Word|PackedComplex](a: T): T {.untyped.} =
   conj(a)
 
-func adj*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
-  ## The conjugate transpose, a†
+func adj*[T; N: static[int]; G](
+  a: Matrix[T, N, G]
+): Matrix[T, N, G] {.untyped.} =
+  ## The conjugate transpose, a†, which is in the set of a
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = adj(a.data[j][i])
 
@@ -517,9 +580,9 @@ func dot*[T; N: static[int]](
   result = dot(a.data[0], b.data[0])
   unrolled(i, N - 1): accumulateDot(result, a.data[i + 1], b.data[i + 1])
 
-func dot*[T; N: static[int]](
-  a: Matrix[T, N],
-  b: Matrix[T, N]
+func dot*[T; N: static[int]; G, H](
+  a: Matrix[T, N, G];
+  b: Matrix[T, N, H]
 ): scalarType(T) {.untyped.} =
   result = default(scalarType(T))
   unrolled(i, N):
@@ -818,7 +881,9 @@ func timesI*[P, L: static[int]](
 func timesI*[T; N: static[int]](a: Vector[T, N]): Vector[T, N] {.untyped.} =
   unrolled(i, N): result.data[i] = timesI(a.data[i])
 
-func timesI*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func timesI*[T; N: static[int]; G](
+  a: Matrix[T, N, G]
+): Matrix[T, N] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = timesI(a.data[i][j])
 
@@ -878,11 +943,11 @@ func rearrange*[T; N: static[int]](
 ): Vector[T, N] {.untyped.} =
   unrolled(i, N): result.data[i] = rearrange(a.data[i], offset, rotated)
 
-func rearrange*[T; N: static[int]](
-  a: Matrix[T, N];
+func rearrange*[T; N: static[int]; G](
+  a: Matrix[T, N, G];
   offset: int;
   rotated: bool
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N, G] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = rearrange(a.data[i][j], offset, rotated)
 
@@ -892,10 +957,10 @@ func laneValue*[T; N: static[int]](
 ): Vector[laneType(T), N] {.untyped.} =
   unrolled(i, N): result.data[i] = laneValue(a.data[i], lane)
 
-func laneValue*[T; N: static[int]](
-  a: Matrix[T, N];
+func laneValue*[T; N: static[int]; G](
+  a: Matrix[T, N, G];
   lane: int
-): Matrix[laneType(T), N] {.untyped.} =
+): Matrix[laneType(T), N, G] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = laneValue(a.data[i][j], lane)
 
@@ -906,10 +971,10 @@ func putLane*[T, U; N: static[int]](
 ) {.untyped.} =
   unrolled(i, N): putLane(a.data[i], lane, v.data[i])
 
-func putLane*[T, U; N: static[int]](
-  a: var Matrix[T, N];
+func putLane*[T, U; N: static[int]; G](
+  a: var Matrix[T, N, G];
   lane: int;
-  v: Matrix[U, N]
+  v: Matrix[U, N, G]
 ) {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): putLane(a.data[i][j], lane, v.data[i][j])
@@ -937,9 +1002,9 @@ func widen*[T; N: static[int]](
 ): Vector[wideType(T), N] {.untyped.} =
   unrolled(i, N): result.data[i] = widen(x.data[i])
 
-func widen*[T; N: static[int]](
-  x: Matrix[T, N]
-): Matrix[wideType(T), N] {.untyped.} =
+func widen*[T; N: static[int]; G](
+  x: Matrix[T, N, G]
+): Matrix[wideType(T), N, G] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = widen(x.data[i][j])
 
@@ -1147,28 +1212,28 @@ template `/=`*[T: Real|Complex|Vector|Matrix|Word|PackedComplex; X](
     let target = addr a
     target[] = target[]/b
 
-func row*[T; N: static[int]](
-  a: Matrix[T, N];
+func row*[T; N: static[int]; G](
+  a: Matrix[T, N, G];
   i: int
 ): Vector[T, N] {.untyped.} =
   ## Return an owned row, including when the matrix came from a lane view.
   Vector[T, N](data: a.data[i])
 
-func column*[T; N: static[int]](
-  a: Matrix[T, N];
+func column*[T; N: static[int]; G](
+  a: Matrix[T, N, G];
   j: int
 ): Vector[T, N] {.untyped.} =
   unrolled(i, N): result.data[i] = a.data[i][j]
 
-func setRow*[T; N: static[int]](
-  a: var Matrix[T, N];
+func setRow*[T; N: static[int]; G](
+  a: var Matrix[T, N, G];
   v: Vector[T, N];
   i: int
 ) {.untyped.} =
   a.data[i] = v.data
 
-func setColumn*[T; N: static[int]](
-  a: var Matrix[T, N];
+func setColumn*[T; N: static[int]; G](
+  a: var Matrix[T, N, G];
   v: Vector[T, N];
   j: int
 ) {.untyped.} =
@@ -1225,10 +1290,10 @@ func convertPrecision*[T, U; N: static[int]](
 ): Vector[T, N] {.untyped.} =
   unrolled(i, N): result.data[i] = convertPrecision(T, x.data[i])
 
-func convertPrecision*[T, U; N: static[int]](
-  target: typedesc[Matrix[T, N]];
-  x: Matrix[U, N]
-): Matrix[T, N] {.untyped.} =
+func convertPrecision*[T, U; N: static[int]; G](
+  target: typedesc[Matrix[T, N, G]];
+  x: Matrix[U, N, G]
+): Matrix[T, N, G] {.untyped.} =
   unrolled(i, N):
     unrolled(j, N): result.data[i][j] = convertPrecision(T, x.data[i][j])
 

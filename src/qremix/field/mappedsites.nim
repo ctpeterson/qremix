@@ -191,7 +191,9 @@ template packedValue[P, L: static[int]](
 template packedValue[T; N: static[int]](x: Vector[T, N]): bool {.untyped.} =
   packedValue(x.data[0])
 
-template packedValue[T; N: static[int]](x: Matrix[T, N]): bool {.untyped.} =
+template packedValue[T; N: static[int]; G](
+  x: Matrix[T, N, G]
+): bool {.untyped.} =
   packedValue(x.data[0][0])
 
 template packedValue[T](x: T): bool {.untyped.} = false
@@ -214,10 +216,10 @@ func `[]`*[T; N, L: static[int]](
   when packedValue(x): laneValue(x, y.lane)
   else: x
 
-func `[]`*[T; N, L: static[int]](
-  x: Matrix[T, N];
+func `[]`*[T; N, L: static[int]; G](
+  x: Matrix[T, N, G];
   y: LaneIndex[L]
-): Matrix[laneType(T), N] {.untyped.} =
+): Matrix[laneType(T), N, G] {.untyped.} =
   when packedValue(x): laneValue(x, y.lane)
   else: x
 
@@ -250,10 +252,10 @@ func `[]=`*[T, U; N, L: static[int]](
   when packedValue(x): putLane(x, y.lane, v)
   else: x = v
 
-func `[]=`*[T, U; N, L: static[int]](
-  x: var Matrix[T, N];
+func `[]=`*[T, U; N, L: static[int]; G](
+  x: var Matrix[T, N, G];
   y: LaneIndex[L];
-  v: Matrix[U, N]
+  v: Matrix[U, N, G]
 ) {.untyped.} =
   when packedValue(x): putLane(x, y.lane, v)
   else: x = v
