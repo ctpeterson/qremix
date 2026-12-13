@@ -41,6 +41,10 @@ SOFTWARE.
 ## derived from the smooth procedures and arithmetic it calls, and a rule that
 ## one of those lacks is a compile error where a functor asks for it.
 ##
+## A parameter of type `typedesc`, such as the group that a projection maps
+## to, is held fixed. The faces take it as it is, a type under its own name,
+## not by a pointer, and a call passes a type argument through unchanged.
+##
 ## `run` hands a call to a functor. The functors, and the helpers that the
 ## generated code calls, are in `qremix/field/smooth.nim`.
 ##
@@ -77,6 +81,7 @@ type
     name: string
     typ: Tree
     fixed: bool
+    isType: bool  ## a typedesc, held fixed and passed as itself
 
   Routine = object
     ## The smooth procedure being compiled, and the rules it sets
@@ -270,7 +275,13 @@ proc readParams(r: var Routine) =
       r.node.kids[4].kids[i].kids[2] =
         if kept.len == 0: leaf(".", pragmas.info)
         else: Tree(tag: "pragmas", info: pragmas.info, kids: kept)
-    r.params.add Param(name: p.kids[0].text, typ: p.kids[3], fixed: fixed)
+    let
+      t = p.kids[3]
+      isType = (t.isLeaf and t.text == "typedesc") or
+               (not t.isLeaf and t.kids.len > 0 and t.kids[0].isLeaf and
+                t.kids[0].text == "typedesc")
+    r.params.add Param(name: p.kids[0].text, typ: t, fixed: fixed or isType,
+                       isType: isType)
 
 proc scanRules(r: var Routine; t: Tree; safe: bool) =
   ## Which rules the body sets. They are set once, on every path.
@@ -435,7 +446,8 @@ proc header(r: Routine; pass, slot: string; lazy: bool): Tree =
   if generic:
     ret = "remixTanRet"
     vars.add ret
-    for i in 0..<r.params.len: vars.add "remixTanType" & $i
+    for i in 0..<r.params.len:
+      if not r.params[i].isType: vars.add "remixTanType" & $i
   if vars.len > 0:
     code.add "["
     for i in 0..<vars.len:
@@ -446,10 +458,14 @@ proc header(r: Routine; pass, slot: string; lazy: bool): Tree =
            "; remixPoint: var remixRet; " &
            (if pass == "TangentPass": "tangent: var " & ret
             else: "cotangent: var Back[" & ret & "]")
-  for i in 0..<r.params.len: code.add "; remixIn" & $i & ": ptr remixType" & $i
+  for i in 0..<r.params.len:
+    if r.params[i].isType:
+      code.add "; " & r.params[i].name & ": remixType" & $i
+    else: code.add "; remixIn" & $i & ": ptr remixType" & $i
   for i in 0..<r.params.len:
     code.add "; " & slot & $i & ": unchecked ptr " &
-             (if generic: "remixTanType" & $i
+             (if r.params[i].isType: "int"
+              elif generic: "remixTanType" & $i
               else: "typeof(remixTangentOf(default(remixType" & $i & ")))")
   code.add ")"
   if lazy: code.add " {.untyped.}"
@@ -473,6 +489,7 @@ proc prologue(r: Routine; o: var seq[Tree]) =
   var code = ""
   for i in 0..<r.params.len:
     let (p, n) = (r.params[i].name, $i)
+    if r.params[i].isType: continue
     code.add "const remixField" & n & " = remixIsFieldValue(remixIn" & n &
              "[])\n" &
              "when remixField" & n & ":\n" &
@@ -807,26 +824,40 @@ proc step(d: var Derivation; e: Tree; o: var seq[Tree]): Atom =
       a = atoms[k]
       m = n & "x" & $k
     if a.id < 0:
+      # A type goes to the callee as it is, anything else by a pointer to a
+      # copy that the step keeps. Only a type is an argument that
+      # remixNilSlotOf takes: `x is typedesc` is false for a type x, whose
+      # own type is compared.
       holes.add Hole(name: "remixArg" & m, tree: a.tree)
+      hoist.add "  when compiles(remixNilSlotOf(remixArg" & m & ")):\n" &
+                "    template remixPtr" & m & ": untyped = remixArg" & m &
+                "\n" &
+                "    let remixSlot" & m & " = remixNilSlotOf(int)\n" &
+                "  else:\n"
       if d.reverse:
-        hoist.add "  let remixLit" & m & " = RemixBox[typeof(remixArg" & m &
+        hoist.add "    let remixLit" & m & " = RemixBox[typeof(remixArg" & m &
                   ")](value: remixArg" & m & ")\n" &
-                  "  remixKeep.add remixLit" & m & "\n"
-        pointers.add "addr remixLit" & m & ".value"
-        slots.add "remixNilSlot(remixLit" & m & ".value)"
-      else:
-        hoist.add "  var remixLit" & m & " = remixArg" & m & "\n" &
-                  "  when differentiable(remixLit" & m & "):\n" &
-                  "    var remixZero" & m & " = zeroOf(remixLit" & m & ")\n" &
-                  "    let remixSlot" & m & " = remixSlotOf(addr remixZero" &
-                  m & ")\n" &
-                  "  else:\n" &
+                  "    remixKeep.add remixLit" & m & "\n" &
+                  "    template remixPtr" & m & ": untyped = addr remixLit" &
+                  m & ".value\n" &
                   "    let remixSlot" & m & " = remixNilSlot(remixLit" & m &
+                  ".value)\n"
+      else:
+        hoist.add "    var remixLit" & m & " = remixArg" & m & "\n" &
+                  "    template remixPtr" & m & ": untyped = addr remixLit" &
+                  m & "\n" &
+                  "    when differentiable(remixLit" & m & "):\n" &
+                  "      var remixZero" & m & " = zeroOf(remixLit" & m & ")\n" &
+                  "      let remixSlot" & m & " = remixSlotOf(addr remixZero" &
+                  m & ")\n" &
+                  "    else:\n" &
+                  "      let remixSlot" & m & " = remixNilSlot(remixLit" & m &
                   ")\n"
-        pointers.add "addr remixLit" & m
-        slots.add "remixSlot" & m
+      pointers.add "remixPtr" & m
+      slots.add "remixSlot" & m
     elif d.isParam(a.id):
-      pointers.add "remixIn" & $a.id
+      pointers.add(if d.r.params[a.id].isType: d.r.params[a.id].name
+                   else: "remixIn" & $a.id)
       slots.add(if d.reverse: "remixSlot" & $a.id else: "remixTS" & $a.id)
     else:
       let
@@ -1050,7 +1081,10 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
     code.add "const remixAct" & n & " = " &
              (if r.params[i].fixed: "false"
               else: "differentiable(" & p & ")") & "\n"
-    if reverse:
+    if r.params[i].isType:
+      if reverse: code.add "let remixSlot" & n & " = remixCot" & n & "\n"
+      else: code.add "let remixTS" & n & " = remixTan" & n & "\n"
+    elif reverse:
       code.add "when remixAct" & n & ":\n" &
                "  let remixSlot" & n & " = remixCot" & n & "\n" &
                "else:\n" &
@@ -1139,7 +1173,8 @@ proc smoothed(node: Tree): Tree =
 proc ran(functor, call: Tree; reverse: bool): Tree =
   ## `functor.run f(a, b)`: f's face for the functor, with the arguments
   ## found by where they are. An argument without an address, such as a
-  ## constant or the value of a call, is held by the functor.
+  ## constant or the value of a call, is held by the functor, and a type is
+  ## passed as it is.
   if (call.tag != "call" and call.tag != "cmd") or
       call.kids[0].tag == "dot":
     fail("run takes a call, as in reverse.run action(u, beta)", call.info)
@@ -1156,15 +1191,26 @@ proc ran(functor, call: Tree; reverse: bool): Tree =
       n = $(i - 1)
       slot = if reverse: "remixCotangentSlot" else: "remixTangentSlot"
     holes.add Hole(name: "remixArgument" & n, tree: a)
-    code.add "  when compiles(addr remixArgument" & n & "):\n" &
-             "    let remixArg" & n & " = addr remixArgument" & n & "\n" &
+    code.add "  when compiles(remixNilSlotOf(remixArgument" & n & ")):\n" &
+             "    template remixArg" & n & ": untyped = remixArgument" & n &
+             "\n" &
+             "    template remixValue" & n & ": untyped = remixArgument" & n &
+             "\n" &
+             "    let remixRunSlot" & n & " = remixNilSlotOf(int)\n" &
              "  else:\n" &
-             "    let remixArg" & n & " = remixHold(remixFunctor, " &
-             "remixArgument" & n & ")\n"
+             "    when compiles(addr remixArgument" & n & "):\n" &
+             "      let remixArg" & n & " = addr remixArgument" & n & "\n" &
+             "    else:\n" &
+             "      let remixArg" & n & " = remixHold(remixFunctor, " &
+             "remixArgument" & n & ")\n" &
+             "    template remixValue" & n & ": untyped = remixArg" & n &
+             "[]\n" &
+             "    let remixRunSlot" & n & " = " & slot & "(remixFunctor, " &
+             "remixArg" & n & ")\n"
     if i > 1: plain.add ", "
-    plain.add "remixArg" & n & "[]"
+    plain.add "remixValue" & n
     pointers.add ", remixArg" & n
-    slots.add ", " & slot & "(remixFunctor, remixArg" & n & ")"
+    slots.add ", remixRunSlot" & n
   code.add "  var remixPoint = default(typeof(remixCallee(" & plain & ")))\n"
   if reverse:
     code.add "  var remixBack = remixNoBack(remixPoint)\n" &
