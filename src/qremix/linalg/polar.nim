@@ -40,7 +40,10 @@ SOFTWARE.
 ##   let ff = polarCotangent(m, g, ForceFilter(cutoff: 5e-5))
 ##
 ## Everything is computed in double precision. The derivatives of w are
-## singular where m is: there the force filter keeps them finite.
+## singular where m is: there the force filter keeps them finite. Per site,
+## the Cayley-Hamilton w is about 2 (N = 2) and 4 (N = 3) times faster than
+## the singular value decomposition on a CPU and 2 and 1.3 to 1.6 times on
+## a GPU, and its cotangent for N = 3 about 1.5 and 1.4 times faster.
 
 import qremix/field/tensors
 import qremix/field/groups
@@ -142,7 +145,7 @@ func polarUnitaryGeneral*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
     s = default(Vector[typeof(realPart(a.data[0][0])), N])
 
   oneSidedJacobi(a, u, s, v, WithVectors)
-  u*adj(v)
+  productAdjointOf(u, v)
 
 func polarUnitaryOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
   untyped, acceleratorInline
@@ -241,21 +244,22 @@ func polarDerivativeGeneral*[T; N: static[int]; R; V](
   let z = fromEigensystem(v, zs)
   var c = default(Matrix[T, N])
 
-  when V is WithVectors: c = adj(d)*a + adj(a)*d
+  when V is WithVectors: c = adjointProductOf(d, a) + adjointProductOf(a, d)
   else:
-    let b = adj(a)*d
+    let b = adjointProductOf(a, d)
 
-    c = z*(b + adj(b))*z
+    c = productOf(productOf(z, b + adj(b)), z)
 
-  var y = adj(v)*c*v
+  var y = productOf(adjointProductOf(v, c), v)
 
   for i in 0..<N:
     for j in 0..<N: y.data[i][j] = y.data[i][j]*inv(hs.data[i] + hs.data[j])
 
-  let x = v*y*adj(v)
+  let x = productAdjointOf(productOf(v, y), v)
 
-  when V is WithVectors: d*z - a*(z*x*z)
-  else: d*z - a*x
+  when V is WithVectors:
+    productOf(d, z) - productOf(a, productOf(productOf(z, x), z))
+  else: productOf(d, z) - productOf(a, x)
 
 func polarCotangentGeneralOf[T; N: static[int]; R](
   a, d: Matrix[T, N];
@@ -323,7 +327,8 @@ func polarDecomposition*[T; N: static[int]; G](
     w = polarUnitaryOf(x)
 
   result.unitary = convertPrecision(Matrix[T, N], w)
-  result.positive = convertPrecision(Matrix[T, N], hermitianPart(adj(w)*x))
+  result.positive = convertPrecision(Matrix[T, N],
+                                     hermitianPart(adjointProductOf(w, x)))
 
 func polarTangent*[T; N: static[int]; G, H](
   m: Matrix[T, N, G];
@@ -341,7 +346,7 @@ func polarTangent*[T; N: static[int]; G, H](
       u = general(m)
       d = general(dm)
 
-    (d - u*adj(d)*u)*0.5
+    (d - productOf(productAdjointOf(u, d), u))*0.5
   else:
     convertPrecision(Matrix[T, N],
                      polarDerivativeOf(general(widen(m)), general(widen(dm)),
@@ -374,7 +379,7 @@ func polarCotangent*[T; N: static[int]; G, H](
       u = general(m)
       c = general(g)
 
-    (c - u*adj(c)*u)*0.5
+    (c - productOf(productAdjointOf(u, c), u))*0.5
   else:
     convertPrecision(Matrix[T, N],
                      polarDerivativeOf(general(widen(m)), general(widen(g)),

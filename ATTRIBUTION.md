@@ -38,6 +38,7 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | The indexing of SU(2) subgroups, and extracting and inserting them | `qcd/utils/SUn.impl.h` | `linalg/subgroups.nim` |
 | Gaussian Lie algebra elements, the momenta of hybrid Monte Carlo, and their normalization | `qcd/utils/GaugeGroup.h` | `linalg/random.nim` |
 | Hermitian eigenvalues in closed form, Jacobi eigensystems and singular values, Hermitian square roots, and the polar decomposition with its derivatives and the HISQ force filter, from Grid-HISQ's fork of Grid | `qcd/utils/MatrixMath.h` in Grid-HISQ | `linalg/eigensystems.nim`, `linalg/hermitian.nim`, `linalg/polar.nim` |
+| Projection onto a gauge group, SU(n) by removing the phase of the determinant, and the group tags that select it | `qcd/utils/GaugeGroup.h`, `qcd/utils/SUn.impl.h`, `qcd/utils/Sp2n.impl.h` | `linalg/groupprojections.nim` |
 
 Library paths are relative to `Grid` in Grid's repository and to `src/qremix` in this one. Test paths start at each repository’s root.
 

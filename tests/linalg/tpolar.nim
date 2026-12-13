@@ -186,28 +186,41 @@ func errorOf[E; N: static[int]](
     fd = difference(polar, a, dm)
   matrixSize(widen(y) - fd)/(matrixSize(dm)*condition(N, site))
 
-# The cotangent g against the tangent in double precision: Re tr(g† t) =
-# Re tr(c† dm), relative to |g| |dm| κ/|m|
+# The cotangent for g against the tangent, both computed by the code under
+# test: Re tr(g† t) = Re tr(c† dm), relative to |g| |dm| κ/|m|. They are
+# computed together, since a tangent computed apart, with other rounding,
+# differs by more than that where m is ill conditioned.
 
 func apply[T; N: static[int]](
   f: typedesc[CotangentCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
-  polarCotangent(x, direction(Matrix[T, N], 0, 4))
+): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
+  let
+    c = polarCotangent(x, direction(Matrix[T, N], 0, 4))
+    t = polarTangent(x, maxAbs(x)*direction(Matrix[T, N], 0, 3))
+  result = default(Vector[T, 2*N*N])
+  for i in 0..<N:
+    for j in 0..<N:
+      result[N*i + j] = c[i, j]
+      result[N*N + N*i + j] = t[i, j]
 
-func errorOf[E; N: static[int]](
+func errorOf[E; N, K: static[int]](
   f: typedesc[CotangentCheck];
   site: int;
   x: Matrix[E, N];
-  y: Matrix[E, N]
+  y: Vector[E, K]
 ): float64 {.untyped.} =
   if not usable(E, N, site, 3): return 0.0
   let
     a = widen(x)
     dm = maxAbs(a)*direction(Matrix[Complex[D], N], 0, 3)
     g = widen(direction(Matrix[E, N], 0, 4))
-    t = polarTangent(a, dm)
-  abs(pairing(g, t) - pairing(y, dm))*max(largest(N, site), 1e-300)/
+  var c, t = default(Matrix[Complex[D], N])
+  for i in 0..<N:
+    for j in 0..<N:
+      c[i, j] = widened(y[N*i + j])
+      t[i, j] = widened(y[N*N + N*i + j])
+  abs(pairing(g, t) - pairing(c, dm))*max(largest(N, site), 1e-300)/
     (matrixSize(g)*matrixSize(dm)*condition(N, site))
 
 # The filtered cotangent against mpmath, relative to the size |g|/σ of its
@@ -410,7 +423,8 @@ proc checkPolar[E; N: static[int]](
            64.0*n*eps)
   report("polarTangent", checkSites(l, x, TangentCheck, M),
          64.0*n*eps + 1e-8)
-  report("polarCotangent", checkSites(l, x, CotangentCheck, M), 64.0*n*eps)
+  report("polarCotangent",
+         checkSites(l, x, CotangentCheck, Vector[E, 2*N*N]), 64.0*n*eps)
   report("polarCotangent, filtered", checkSites(l, x, FilteredCheck, M),
          64.0*n*eps)
   report("filtered tangent and cotangent adjoint",
