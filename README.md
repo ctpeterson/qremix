@@ -1,4 +1,4 @@
-<p align="center"><img src="qremix.png" alt="QrEmiX" width="520"></p>
+<p align="center"><img src="qremix.png" alt="QrEmiX" width="558"></p>
 
 **[Documentation](docs/README.md)** · [Quickstart](docs/first-program.md) · [API reference](docs/reference.md)
 
