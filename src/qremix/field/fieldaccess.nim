@@ -525,16 +525,17 @@ proc readPart[T, M, C; L: static[int]](
       n.lane
     )
 
-proc partAt[T, M, C; L: static[int]](
-  v: KernelView[T, M];
+proc partAt[V, T, P; L: static[int]](
+  v: V;
   n: PackedIndex[L];
   i: int;
-  part: typedesc[C]
-): ptr packedType(C, L) {.untyped, inline.} =
-  type P = packedType(C, L)
+  site: typedesc[T];
+  part: typedesc[P];
+  writing: static[bool]
+): ptr P {.untyped, inline.} =
   let offset = n.outer*sizeof(packedType(T, L)) + i*sizeof(P)
 
-  checkBytes(address(v), offset, P, -1, false)
+  checkBytes(address(v), offset, P, -1, writing)
   cast[ptr P](offsetPointer(baseAt(v, n), offset))
 
 template readPart[T, M, C; L: static[int]](
@@ -543,7 +544,7 @@ template readPart[T, M, C; L: static[int]](
   i: int;
   part: typedesc[C]
 ): untyped {.untyped.} =
-  partAt(v, n, i, C)[]
+  partAt(v, n, i, T, packedType(C, L), false)[]
 
 template sitePart[T, M, I; N: static[int]](
   v: KernelView[Vector[T, N], M];
@@ -584,13 +585,11 @@ proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]; G, GX, GY](
 
   # A fused assignment may borrow both reads from the output lease.
   # Read the complete product before overwriting either aliased input.
-  when fillsRegisters(L):
+  if c == cast[ptr Site](a) or c == cast[ptr Site](b):
     let product = a[]*b[]
     c[] = product
   else:
-    if c == cast[ptr Site](a) or c == cast[ptr Site](b):
-      let product = a[]*b[]
-      c[] = product
+    when fillsRegisters(L): multiplyInto(c[], a[], b[])
     else: contractPacked[Site, Left, Right, L, N](c[], a, b)
 
 # For example, a dense-site field may itself contain an already packed tensor.

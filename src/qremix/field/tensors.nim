@@ -590,6 +590,23 @@ func `*`*[P, L, N: static[int]; G, H](
       unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
       result.data[i][j] = sum
 
+func multiplyInto*[P, L, N: static[int]; F, G, H](
+  c: var Matrix[PackedComplex[P, L], N, F];
+  a: Matrix[PackedComplex[P, L], N, G];
+  b: Matrix[PackedComplex[P, L], N, H]
+) {.untyped, acceleratorInline.} =
+  ## c = a*b, rounded as `*` rounds it, for c that is neither a nor b, and
+  ## whose set the caller has checked
+  # Each element goes to c as soon as it is summed. A product that is held
+  # whole until it is stored can need more registers than there are: the
+  # eighteen words of a 3 × 3 complex product against the sixteen vector
+  # registers of AVX2, which clang then spills.
+  unrolled(i, N):
+    unrolled(j, N):
+      var sum = a.data[i][0]*b.data[0][j]
+      unrolled(k, N - 1): accumulate(sum, a.data[i][k + 1], b.data[k + 1][j])
+      c.data[i][j] = sum
+
 func `*`*[T, U; N: static[int]; G](
   a: Matrix[T, N, G];
   v: Vector[U, N]

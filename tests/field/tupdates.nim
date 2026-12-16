@@ -102,6 +102,79 @@ proc testFields(packed: bool) =
       for i in 0..<3:
         for j in 0..<3: assert c[n][i, j] == square[i, j]
 
+proc testElements() =
+  # A momentum update reads its own result. Use different values in every
+  # element and lane, including in the mask that chooses the next update.
+  type Links = Vector[Matrix[Complex[D], 2], 3]
+  let
+    l = newLattice([16, 8])
+    x = l.coordinate(0)
+  var
+    p = l.newField(Links)
+    f = p.newLike()
+
+  within Accelerator:
+    var
+      a = p.view(WriteDiscard)
+      b = f.view(WriteDiscard)
+
+    parallel for n in l.sites(Dense):
+      let k = float64(l.globalLinear(n, UnsetParity))
+      var
+        u = default(Links)
+        v = default(Links)
+      for d in 0..<3:
+        for i in 0..<2:
+          for j in 0..<2:
+            let t = float64(4*d + 2*i + j)
+            u.data[d][i, j] = Complex[D](k, t)
+            v.data[d][i, j] = Complex[D](t, k)
+      a[n] = u
+      b[n] = v
+
+  within Accelerator:
+    p = 0.5*f + p*2.0
+    p = if x mod 2 == 0: -conj(p) else: p - f/2.0
+  within Host:
+    let
+      a = p.view(Read)
+      c = x.view(Read)
+    for n in l.sites(Dense):
+      let k = float64(l.globalLinear(n, UnsetParity))
+      for d in 0..<3:
+        for i in 0..<2:
+          for j in 0..<2:
+            let
+              t = float64(4*d + 2*i + j)
+              expected =
+                if c[n] mod 2 == 0: Complex[D](-2.0*k - 0.5*t, 2.0*t + 0.5*k)
+                else: Complex[D](2.0*k, 2.0*t)
+            assert a[n][d][i, j] == expected
+
+  # A constant tensor is a whole branch of a choice. A number added to a
+  # matrix changes only its diagonal, including when it is on the left.
+  var
+    m = default(M)
+    q = l.newField(M)
+  for i in 0..<3:
+    for j in 0..<3: m[i, j] = Complex[D](i + 1, j + 1)
+  q.fill(m)
+  within Accelerator:
+    q = if x < 8: q*2.0 else: m
+    q = if x mod 2 == 0: q + 3.0 else: 3.0 - q
+  within Host:
+    let
+      a = q.view(Read)
+      c = x.view(Read)
+    for n in l.sites(Dense):
+      let factor = if c[n] < 8: 2.0 else: 1.0
+      for i in 0..<3:
+        for j in 0..<3:
+          let
+            v = factor*m[i, j]
+            r = if c[n] mod 2 == 0: v else: -v
+          assert a[n][i, j] == (if i == j: r + 3.0 else: r)
+
 proc updated(x: var Field[Real[D]]; y: Field[Real[D]]): int =
   let first = newIdentity()
 
@@ -265,6 +338,7 @@ remix.init()
 testNames()
 testFields(true)
 testFields(false)
+testElements()
 testFusion()
 testSequence()
 testKernels()

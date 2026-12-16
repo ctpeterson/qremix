@@ -218,3 +218,31 @@ template remixPointLoop*(
 
 template remixPutSite*(writer, index, x: untyped) {.untyped.} =
   writer[index] = x
+
+template remixFieldPair*(a, b: untyped): bool {.untyped.} =
+  isLatticeField(default(typeof(a))) and isLatticeField(default(typeof(b)))
+
+template getElement[T, M](
+  x: FieldView[T, M]; n, i: untyped
+): untyped {.untyped.} =
+  when T is scalarType(T): x[n]
+  else: partAt(x, n, i, T, packedType(scalarType(T), RemixLanes), false)[]
+
+template remixElement*(x, n, i: untyped): untyped {.untyped.} =
+  when isFieldView(x): getElement(x, n, i)
+  else: x
+
+template remixElementLoop*[T](
+  writer: FieldView[T, Write];
+  index, component, split, element, whole: untyped
+) {.untyped.} =
+  ## Packed tensors store each scalar as one packed word or complex pair.
+  ## Every operand reads this element before the store, even if the result
+  ## and an input share the same storage.
+  when typeof(index) is PackedIndex[RemixLanes] and T isnot scalarType(T) and
+      split and typeof(whole) is packedType(T, RemixLanes):
+    for component in 0..<sizeof(T) div sizeof(scalarType(T)):
+      partAt(
+        writer, index, component, T, packedType(scalarType(T), RemixLanes), true
+      )[] = element
+  else: writer[index] = whole

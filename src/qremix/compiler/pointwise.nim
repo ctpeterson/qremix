@@ -179,7 +179,13 @@ proc leaf(o: var NifBuilder; e: Expression; i: int) =
 
 proc wholeName(i: int): string = "remixWhole" & $i
 
-proc value(e: Expression; o: var NifBuilder; i: int; whole: string) =
+proc value(
+  e: Expression;
+  o: var NifBuilder;
+  i: int;
+  whole: string;
+  elements = false
+) =
   ## A node at a site. A number leaf is real unless `whole`, the name of a
   ## constant or true, says that it meets whole numbers.
   let
@@ -187,26 +193,27 @@ proc value(e: Expression; o: var NifBuilder; i: int; whole: string) =
     inner = if t.operator in Arithmetic: wholeName(i) else: "true"
   if t.operator.len == 0:
     o.libraryCall e, "remixSiteNumber"
-    o.libraryCall e, "remixSiteValue"
+    o.libraryCall e, (if elements: "remixElement" else: "remixSiteValue")
     o.addIdent "remixInput" & $t.leaf
     o.addIdent "remixSite"
+    if elements: o.addIdent "remixComponent"
     o.closeTree()
     o.addIdent whole
   elif t.operator == "choose":
     o.openTree("call")
     o.addIdent "remixChoose"
-    value(e, o, t.left, inner)
-    value(e, o, t.right, inner)
-    value(e, o, t.third, inner)
+    value(e, o, t.left, inner, elements)
+    value(e, o, t.right, inner, elements)
+    value(e, o, t.third, inner, elements)
   elif t.right < 0:
     o.openTree("call")
     o.addIdent(if t.operator == "negate": "-" else: t.operator)
-    value(e, o, t.left, inner)
+    value(e, o, t.left, inner, elements)
   else:
     o.openTree("infix")
     o.addIdent t.operator
-    value(e, o, t.left, inner)
-    value(e, o, t.right, inner)
+    value(e, o, t.left, inner, elements)
+    value(e, o, t.right, inner, elements)
   o.closeTree()
 
 proc hasLeaf(e: Expression; t: Tree): bool =
@@ -274,6 +281,41 @@ proc packedCondition(
   if i + 1 < e.leaves.len:
     packedCondition(e, o, i + 1, staticCheck)
     o.closeTree()
+
+proc emitStore(e: Expression; o: var NifBuilder; root: int) =
+  # A tensor product mixes elements, as do adjoints and traces. Only split
+  # multiplications by a scalar. Addition of a number to a matrix (a change
+  # to its diagonal alone) already takes the dense path in packedCondition.
+  var split = true
+  for t in e.nodes:
+    if t.operator in ["adj", "trace"]: split = false
+  if split:
+    o.libraryCall e, "remixElementLoop"
+    o.addIdent "remixWriter"
+    o.addIdent "remixSite"
+    o.addIdent "remixComponent"
+    var checks = 0
+    for t in e.nodes:
+      if t.operator in ["*", "/", "choose"]:
+        o.openTree("infix")
+        o.addIdent "and"
+        if t.operator != "choose": o.call "not"
+        o.libraryCall e, "remixFieldPair"
+        let first = if t.operator == "choose": t.third else: t.left
+        o.addSubtree e.nodes[first].expression
+        o.addSubtree e.nodes[t.right].expression
+        o.closeTree()
+        if t.operator != "choose": o.closeTree()
+        inc checks
+    o.addIdent "true"
+    for i in 0..<checks: o.closeTree()
+    value(e, o, root, "true", true)
+  else:
+    o.libraryCall e, "remixPutSite"
+    o.addIdent "remixWriter"
+    o.addIdent "remixSite"
+  value(e, o, root, "true")
+  o.closeTree()
 
 proc emit(
   o: var NifBuilder;
@@ -366,11 +408,7 @@ proc emit(
   o.addIdent "remixLattice"
   o.addIdent "remixSite"
   o.openTree("stmts")
-  o.libraryCall e, "remixPutSite"
-  o.addIdent "remixWriter"
-  o.addIdent "remixSite"
-  value(e, o, root, "true")
-  o.closeTree()
+  e.emitStore(o, root)
   o.closeTree()
   o.closeTree()
   o.closeTree()

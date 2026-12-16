@@ -105,6 +105,25 @@ proc run() =
     parallel for n in l.sites(Packed): z[n] = x[n]*x[n]
   verify(c, (m*k)*(m*k))
 
+  # Whole-field products take the same route from their fused loops, with
+  # the result apart from its factors, one of them or both.
+  within Accelerator:
+    var
+      x = a.view(WriteDiscard)
+      y = b.view(WriteDiscard)
+
+    parallel for n in l.sites(Packed):
+      x[n] = m
+      y[n] = k
+  within Accelerator: c = a*b
+  verify(c, m*k)
+  within Accelerator: a = a*b
+  verify(a, m*k)
+  within Accelerator: b = c*b
+  verify(b, (m*k)*k)
+  within Accelerator: c = c*c
+  verify(c, (m*k)*(m*k))
+
   # This site value is already packed mathematics inside a lexicographic
   # field. The dense-site index must retain its ordinary storage mapping.
   type MathematicalWord = Matrix[PackedComplex[S, 2], 2]

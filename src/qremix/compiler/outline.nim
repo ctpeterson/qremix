@@ -47,7 +47,7 @@ import std/hashes
 type Lowering = object
   ## What the pass knows of the module. `arrows`, `indices`, `iterators` and
   ## `contributions` hold the instances of the library's `->`, of its `[]`,
-  ## `[]=`, `value` and `loaded`, of `siteIndices` and of `contribute`.
+  ## `[]=`, `partAt`, `value`, `loaded`, of `siteIndices` and of `contribute`.
   ## `moves`, `siteIterators` and `unpacks` hold those of remixOnLattice,
   ## which `n -> lattice` is, and of the iterators `sites` and `unpack`.
   ## `variables` are variables and parameters, `views` those whose type is in
@@ -130,6 +130,7 @@ proc collect(f: var Lowering; n: NifCursor) =
         let head = firstChild(r.typevars)
         if head.kind == Symbol and
             (f.owned(head.symId, "[]") or f.owned(head.symId, "[]=") or
+             f.owned(head.symId, "partAt") or
              f.owned(head.symId, "value") or f.owned(head.symId, "loaded")):
           f.indices.incl r.name.symId
         if head.kind == Symbol and f.owned(head.symId, "->"):
@@ -184,6 +185,16 @@ proc unwrapped(n: NifCursor): NifCursor =
       last = c
       skip c
     result = last
+
+proc sole(n: NifCursor): NifCursor =
+  ## The value that a template left, if the expression has nothing else
+  result = n
+  while result.kind == TagLit and result.tagText == "expr":
+    let value = firstChild(result)
+    var after = value
+    skip after
+    if after.hasMore: return
+    result = value
 
 proc isCall(n: NifCursor): bool = n.exprKind in {CallX, HcallX, InfixX, CmdX}
 
@@ -622,6 +633,8 @@ proc emitPackedProduct(
 ): bool =
   # Recognize exactly dst[n] = x[n]*y[n] after overload resolution. Captures
   # and view/token preflight have already run through the normal outline.
+  # The factors of a fused expression are x[n] inside what the templates
+  # that read operands at a site left.
   var target = firstChild(store)
   if target.symId.symBasename != "[]=": return false
   skip target
@@ -637,10 +650,10 @@ proc emitPackedProduct(
   if arg.kind != Symbol or arg.symId notin f.packedProducts: return false
   skip arg
 
-  let lhs = f.indexedView(arg, loop)
+  let lhs = f.indexedView(sole(arg), loop)
   skip arg
   let
-    rhs = f.indexedView(arg, loop)
+    rhs = f.indexedView(sole(arg), loop)
     dstIndex = caps.find(target.symId)
     lhsIndex = caps.find(lhs)
     rhsIndex = caps.find(rhs)
@@ -888,6 +901,8 @@ proc emitBody(
           o.addSymUse "loaded.0." & f.library, n.info
           o.addSymUse "loaded.1." & f.library, n.info
           o.closeTree()
+        elif fn.symId.symBasename == "partAt":
+          o.addSymUse "partAt.0." & f.library, n.info
         else: o.addIdent fn.symId.symBasename
         skip fn
         if fn.hasMore and fn.kind == Symbol and fn.symId in f.views:
