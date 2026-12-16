@@ -60,9 +60,9 @@ var
 Assigning a field with `=` never copies it. Copies are written out:
 
 ```nim
-fork trial := u   # a new field with the values of u, to change
-stash old := u    # the same, which can only be read
-trial := old      # the values of old, into the field trial already has
+var trial {.copy.} = u   # a new field with the values of u, to change
+let old {.copy.} = u     # the same, which can only be read
+trial := old             # the values of old, into the field trial already has
 ```
 
 ## `within`: where code runs
@@ -267,7 +267,7 @@ reverse.seed 1.0
 within Accelerator: momentum -= 0.1*reverse.cotangent(phi)
 ```
 
-The functor owns the cotangent it added up. `stash gradient := reverse.cotangent(phi)` keeps a copy.
+The functor owns the cotangent it added up. `let gradient {.copy.} = reverse.cotangent(phi)` keeps a copy.
 
 [More on smooth procedures](docs/qremix.md#smooth-procedures)
 

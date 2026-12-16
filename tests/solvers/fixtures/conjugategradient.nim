@@ -97,8 +97,8 @@ proc solve*[Op, T](
   ## with apply(op, dst, src). The iterations stop when |r|² <= tolerance²|b|²
   ## or after maxIterations. The residual reported is the true one,
   ## |b - op x|/|b|, and converged means it is at most 2·tolerance.
-  fork r := b
-  fork p := b
+  var r {.copy.} = b
+  var p {.copy.} = b
   var
     ap = b.newLike()
     size = 0.0

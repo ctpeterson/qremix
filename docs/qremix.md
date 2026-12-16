@@ -158,15 +158,15 @@ parallel for n in four.sites(Packed):
 `reduce(coarse) for` sums what the sites of each block return, into a new field on `coarse` at double precision:
 
 ```nim
-let c = reduce(coarse) for n in five.sites(Packed):
+var c = reduce(coarse) for n in five.sites(Packed):
   return psi[n]
-stash norms := reduce(coarse) for n in four.sites(Packed):
+let norms = reduce(coarse) for n in four.sites(Packed):
   return norm2(psi[n])
 c := reduce(coarse) for n in five.sites(Packed):  # writes to c
   return dot(chi[n], psi[n])
 ```
 
-Sites return one value: a real or complex number, or a vector or a matrix of these. `fork` and `stash` declare the new field without copying it. `:=` writes the sums into a field on `coarse` at its own precision, without a new one. The field can have views right after the loop. Blocks are summed in parts, at most 16 of them, and then the parts are added. The parts and their order depend only on the lattices, so the sums do not depend on the number of threads or ranks.
+Sites return one value: a real or complex number, or a vector or a matrix of these. A sum by block already produces a new field. Bind it directly with `let` or `var`. `:=` writes the sums into a field on `coarse` at its own precision, without a new one. The field can have views right after the loop. Blocks are summed in parts, at most 16 of them, and then the parts are added. The parts and their order depend only on the lattices, so the sums do not depend on the number of threads or ranks.
 
 `blockSum(f, coarse)`, `blockInnerProduct(a, b, coarse)` and `blockNorm2(f, coarse)` are such loops. A basis is one field of `Vector[T, N]`, whose sites hold N vectors of the type T of another field. `f.blockProject(basis, coarse)` gives the components of f along it in each block, and `c.blockPromote(basis)` makes a field like f from them, as multigrid does.
 
@@ -176,15 +176,15 @@ Inside a context, expressions such as `y = a*x + y` lower to the same site-loop 
 
 ### Copies
 
-Assigning a field with `=` never copies it: a field cannot be copied by accident. Copies are written out.
+Use `{.copy.}` to give a new field its own storage. Use `:=` to copy into an existing field. Plain `=` never copies a field.
 
 ```nim
-fork trial := u   # declares the var trial, a new field with the values of u
-stash old := u    # declares the let old in the same way, so it can only be read
-trial := old      # copies the values of old into trial, which keeps its storage
+var trial {.copy.} = u  # an independent field that can change
+let old {.copy.} = u    # an independent field that can only be read
+trial := old            # restore the values in the storage of trial
 ```
 
-A fork or a stash has the lattice, the layout and the parity of its source, and storage of its own. `:=` takes a field of the same type on its right, inside a context or outside one; an expression is assigned with `=`. A field that has no storage yet gets its own from `:=`. `fork trial = u` is a compile error that asks for `:=`; `patches/word-assignments.patch` lets the parser give it to `fork` as an assignment, which Nim reads as a command with a named argument.
+A field declared with `{.copy.}` has the lattice, the layout and the parity of its source, and storage of its own. `:=` takes a field of the same type on its right, inside a context or outside one. Assign an expression with `=`. A field that has no storage yet gets its own from `:=`.
 
 ### Choosing values site by site
 
@@ -390,7 +390,7 @@ reverse.seed 1.0 # the cotangent of the result
 within Accelerator: p -= dt*reverse.cotangent(u)
 ```
 
-`reverse.run` records the call and returns its value, and `seed` carries a cotangent back through what it recorded. Running it again forgets the last call. `reverse.cotangent(u)` is the field that the functor added the cotangent of `u` up in, and lasts as long as the functor does: `stash force := reverse.cotangent(u)` keeps a copy.
+`reverse.run` records the call and returns its value, and `seed` carries a cotangent back through what it recorded. Running it again forgets the last call. `reverse.cotangent(u)` is the field that the functor added the cotangent of `u` up in, and lasts as long as the functor does: `let force {.copy.} = reverse.cotangent(u)` keeps a copy.
 
 Another type can be differentiated once it has `differentiable`, `zeroOf`, `duplicate` and `accumulate`, as fields and `float64` have. Rules for an operation that is not a smooth procedure are overloads that take `TangentPass()` or `CotangentPass()` first, like the ones for the arithmetic of `float64` in [smooth.nim](../src/qremix/field/smooth.nim).
 

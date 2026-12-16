@@ -242,9 +242,9 @@ proc checkBlockSums() =
     let a = f.view(Read)
     sums = reduce(coarse) for n in five.sites(Packed):
       return a[n]
-    stash lexical := reduce(coarse) for n in five.sites(Dense):
+    let lexical = reduce(coarse) for n in five.sites(Dense):
       return a[n]
-    fork twice := reduce(coarse) for n in five.sites(Packed):
+    var twice = reduce(coarse) for n in five.sites(Packed):
       return 2.0*a[n]
     narrow := reduce(coarse) for n in five.sites(Packed):
       return a[n]
@@ -265,7 +265,7 @@ proc checkBlockSums() =
       let want = expected[coarse.globalLinear(x, UnsetParity)]
       require(s[x].value == want, "a sum by block")
       require(e[x].value == want, "a sum by block of a dense loop")
-      require(w[x].value == 2.0*want, "a fork of a sum by block")
+      require(w[x].value == 2.0*want, "a new sum by block")
       require(float64(z[x].value) == want, "a sum by block into a field")
 
   let further = expectedSums(five, coarserDims, 4)

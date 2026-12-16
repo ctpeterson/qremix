@@ -24,30 +24,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## The compiler of `fork` and `stash`, which declare a new field with the
-## values of another:
-##
-##   fork trial := u  # var trial, a new field with the values of u
-##   stash old := u   # let old, the same
-##
-## `fork x := y` parses as the command `fork` applied to `x := y`. The value
-## must be a field: `remixFieldCopy` takes nothing else. A sum by block,
-## `reduce(coarse) for ...`, is a new field already, which `fork` and `stash`
-## take as it is, and `x := reduce(coarse) for ...` writes the sums to x, as
-## `remixCopyInto` makes it.
+## Copy a whole field with `:=`, or write a reduction directly into it.
 
 import plugins
-
-proc isCopy(op: NifCursor): bool =
-  ## Whether op is `:=`: an identifier, or in a generic routine the symbols
-  ## it was bound to
-  case op.kind
-  of Ident: result = op.identText == ":="
-  of Symbol: result = op.symId.symBasename == ":="
-  of TagLit:
-    result = false
-    for choice in children(op): result = result or isCopy(choice)
-  else: result = false
 
 proc isReduce(n: NifCursor): bool =
   case n.kind
@@ -110,55 +89,4 @@ proc copyInto(input: NifCursor) =
   o.closeTree()
   saveTree o
 
-proc main() =
-  let input = loadPluginInput()
-  if pluginName(input) == "remixCopyInto":
-    copyInto(input)
-    return
-  let
-    which = pluginName(input)
-    usage = which & " declares a new field with the values of another, " &
-            "as in `" & which & " name := field`"
-  var
-    arg = callArgs(input)
-    name = arg
-    value = arg
-    valid = arg.kind == TagLit and arg.tagText == "infix"
-  if valid:
-    var op = firstChild(arg)
-    valid = isCopy(op)
-    name = op
-    skip name
-    value = name
-    skip value
-    valid = valid and name.kind == Ident
-
-  if arg.kind == TagLit and arg.tagText == "asgn":
-    # `fork name = field`, which the parser gives as an assignment
-    saveTree errorTree(which & " copies with `:=`, as in `" & which &
-                       " name := field`: `=` never copies a field", arg)
-    return
-  if not valid:
-    saveTree errorTree(usage, arg)
-    return
-  var o = createTree()
-  o.openTree("stmts", arg.info)
-  o.openTree(if which == "stash": "let" else: "var", arg.info)
-  o.takeTree name
-  o.addEmptyNode(arg.info) # not exported
-  o.addEmptyNode(arg.info) # no pragmas
-  o.addEmptyNode(arg.info) # the type of the value
-  var
-    how = NifCursor()
-    loop = NifCursor()
-  if blockSum(value, how, loop): o.takeTree value
-  else:
-    o.openTree("call", arg.info)
-    o.addIdent "remixFieldCopy"
-    o.takeTree value
-    o.closeTree()
-  o.closeTree()
-  o.closeTree()
-  saveTree o
-
-main()
+copyInto(loadPluginInput())

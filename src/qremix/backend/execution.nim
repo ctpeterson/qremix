@@ -101,7 +101,7 @@ type
 type
   StorageOwner = object
     buffer: Buffer
-  Field*[T] = object
+  Field*[T] {.plugin: "../compiler/copydecls".} = object
     ## Owns storage for scalar sites of type T in the selected layout.
     owner: StorageOwner
     grid: Lattice[RemixLanes]

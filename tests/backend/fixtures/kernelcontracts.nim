@@ -141,8 +141,8 @@ elif defined(badStencilArity):
   within Host:
     let s = st.view(Read)
     discard s.jump[0, 1]
-elif defined(badStash):
-  stash kept := f
+elif defined(badCopyWrite):
+  let kept {.copy.} = f
 
   within Host:
     let w = kept.view(WriteDiscard)
@@ -152,10 +152,10 @@ elif defined(badCopy):
   var g = grid.newField(Real[D])
 
   within Host: g := 2.0*f
-elif defined(badFork):
-  fork g = f
+elif defined(badCopyValue):
+  let g {.copy.} = 1
 elif defined(badDeclaration):
-  stash g
+  var g {.copy.}: Field[Real[D]]
 elif defined(badMappedWrite):
   let five = grid.extend(2)
 

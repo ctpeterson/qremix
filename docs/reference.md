@@ -9,7 +9,7 @@
 | Start or inspect a job | `remix.init()`, `remix.finalize()`, `remix.worldSize`, `remix.worldRank`, `print` | [MPI and devices](qremix.md#mpi-and-devices) |
 | Read program options | `Parameters`, `parseArguments`, `getParam`, `letParam`, `letXml` | [Parameter examples](../tests/base/tparams.nim) |
 | Allocate fields | `newLattice(extents, mpi = rankGrid, simd = laneGrid)`, `lattice.newField(T)`, `field.newLike()` | [Geometry and site types](qremix.md#geometry-and-tensors) |
-| Compute or copy | Use `=` for field expressions, `y := x` to copy values, and `fork` or `stash` for independent storage. | [Field expressions and copies](qremix.md#field-expressions) |
+| Compute or copy | Use `=` for field expressions, `y := x` to copy values, and `{.copy.}` on a `var` or `let` for independent storage. | [Field expressions and copies](qremix.md#field-expressions) |
 | Access sites | `within Host` or `within Accelerator`, with `field.view(Read)`, `Write`, or `WriteDiscard` | [View contracts](qremix.md#views) |
 | Run a kernel or reduction | `parallel for`, `reduce for`, `norm2`, `innerProduct`, `sliceSum` | [Loop modes and results](qremix.md#loops-over-sites) |
 | Write a procedure that kernels call | `{.acceleratorInline.}` | [Loops over sites](qremix.md#loops-over-sites) |

@@ -103,7 +103,7 @@ proc main() =
         if derived: reverse.run energy(phi, coupling)
         else: reverse.run action(phi, coupling)
     reverse.seed 1.0
-    stash gradient := reverse.cotangent(phi)
+    let gradient {.copy.} = reverse.cotangent(phi)
     within Accelerator: paired = inner(gradient, t)
     for i in 0..<4:
       let shifted = moved(phi, t, steps[i])

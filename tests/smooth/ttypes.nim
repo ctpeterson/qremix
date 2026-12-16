@@ -130,7 +130,7 @@ proc direct(phi, t, c: Scalar; eps: float64) =
     once = cubed(phi, Thrice)
     kept = reverse.run cubed(phi, Thrice)
   reverse.seed c
-  stash gradient := reverse.cotangent(phi)
+  let gradient {.copy.} = reverse.cotangent(phi)
   within Accelerator:
     point = inner(value, c)
     plain = inner(once, c)
@@ -170,7 +170,7 @@ proc derived(phi, t, c: Scalar; eps: float64) =
         elif which == 1: reverse.run passed(phi, c, Thrice)
         else: reverse.run named(phi, c, Thrice)
     reverse.seed 1.0
-    stash gradient := reverse.cotangent(phi)
+    let gradient {.copy.} = reverse.cotangent(phi)
     within Accelerator: paired = inner(gradient, t)
     for i in 0..<4:
       let shifted = moved(phi, t, steps[i])
