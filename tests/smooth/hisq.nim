@@ -596,8 +596,8 @@ proc solve(p: Gauge; phi: Fermion; mass: float64; h: Stencil[Near]): Fermion =
   result = l.newField(Color)
   within Accelerator:
     result = 0.0*phi
-    r.copyField(phi)
-    q.copyField(phi)
+    r := phi
+    q := phi
     rho = norm2(r)
 
   # iterate until the residual is 1e-12 of the source in norm

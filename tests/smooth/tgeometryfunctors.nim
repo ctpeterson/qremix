@@ -57,12 +57,13 @@ proc action(
   eachLink(g, u, general, 2)
   within Accelerator: g += b
   let product = proc (du: Field[Ambient]): Field[Ambient] {.closure.} =
-    duplicate(du)
+    result = du.newLike()
+    result := du
   (move(g), newDifferential(product, product))
 
 proc copyGroup(g: Field[Group]): Field[Group] {.smooth.} =
-  result = duplicate(g)
-  tangent = duplicate(g.tangent)
+  result := g
+  tangent := g.tangent
   cotangent = proc (sigma: Field[Matrix[Complex[D], 2]]) =
     within Accelerator: g.cotangent += sigma
 
@@ -145,12 +146,19 @@ proc check(l: Lattice[RemixLanes]) =
     d = newFunctor(CovariantDerivative)
     gu = gauge.apply(g, u)
     gv = gauge.apply(g, v)
+  var diff = v.newLike()
+  within Accelerator:
+    diff = gv - v
+    require(norm2(diff) > 0.0, "gauge transformation did nothing")
+    require(abs(norm2(gv) - norm2(v)) < 1.0e-10, "gauge norm")
   for mu in 0..<2:
     let
       a = d.apply(gu, gv, mu, 0.5)
+      unit = d.apply(gu, gv, mu)
       c = gauge.apply(g, d.apply(u, v, mu, 0.5))
-    var diff = a.newLike()
     within Accelerator:
+      diff = a - 2.0*unit
+      require(norm2(unit) > 0.0 and norm2(diff) < 1.0e-21, "spacing")
       diff = a - c
       require(norm2(diff) < 1.0e-21, "covariant derivative")
 

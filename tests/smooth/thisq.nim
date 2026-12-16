@@ -149,7 +149,7 @@ proc main() =
       var
         test = newFunctor(AdjointCheck)
         forward = newFunctor(Tangent)
-      test.tangent(input) = duplicate(t)
+      test.tangent(input) := t
       test.seed(sigma)
       let report = test.apply(call)
       check(name, report.lhs, report.rhs, 1.0e-10)
@@ -173,7 +173,7 @@ proc main() =
     var
       forward = newFunctor(Tangent)
       values = [0.0, 0.0, 0.0, 0.0]
-    forward.tangent(u) = duplicate(xu)
+    forward.tangent(u) := xu
     let (action, slope) = forward.apply luscherWeisz(u, beta, s.rectangles)
     for i in 0..<4:
       values[i] = luscherWeisz(turned(x, u, steps[i]), beta, s.rectangles)

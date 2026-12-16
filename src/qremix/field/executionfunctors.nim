@@ -88,7 +88,7 @@ template mapBatch(inputs, call: untyped): untyped {.untyped.} =
 template alongBatch(call: untyped): untyped {.untyped.} =
   block:
     var forward = newFunctor(Tangent)
-    forward.tangent(remixBatchPoint) = duplicate(remixBatchItem)
+    remixCopyInto(forward.tangent(remixBatchPoint), remixBatchItem)
     forward.apply(call)
 
 template mapDirections(point, inputs, call: untyped): untyped {.untyped.} =

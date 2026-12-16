@@ -93,7 +93,7 @@ proc main() =
       reverse = newFunctor(Cotangent)
       values = [0.0, 0.0, 0.0, 0.0]
       paired = 0.0
-    forward.tangent(phi) = duplicate(t)
+    forward.tangent(phi) := t
     let
       (point, slope) =
         if derived: forward.apply energy(phi, coupling)

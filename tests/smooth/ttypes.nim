@@ -124,7 +124,7 @@ proc direct(phi, t, c: Scalar; eps: float64) =
     reverse = newFunctor(Cotangent)
     values = [0.0, 0.0, 0.0, 0.0]
     point, plain, recorded, along, paired = 0.0
-  forward.tangent(phi) = duplicate(t)
+  forward.tangent(phi) := t
   let
     (value, slope) = forward.apply cubed(phi, Thrice)
     once = cubed(phi, Thrice)
@@ -155,7 +155,7 @@ proc derived(phi, t, c: Scalar; eps: float64) =
       reverse = newFunctor(Cotangent)
       values = [0.0, 0.0, 0.0, 0.0]
       paired = 0.0
-    forward.tangent(phi) = duplicate(t)
+    forward.tangent(phi) := t
     let
       (point, slope) =
         if which == 0: forward.apply bare(phi, c)

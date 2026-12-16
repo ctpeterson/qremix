@@ -213,6 +213,10 @@ template remixForcePair*(
 ): untyped {.untyped.} =
   (move(g), h.apply(f.tangent(u)))
 
+template remixSeries(f, call: untyped): untyped {.
+  plugin: "../compiler/smoothing"
+.}
+
 template remixHigher*(f, call: untyped): untyped {.
   plugin: "../compiler/smoothing"
 .}
@@ -220,10 +224,10 @@ template remixHigher*(f, call: untyped): untyped {.
 template apply*[N: static[int]](
   f: var JetFunctor[N]; call: untyped
 ): untyped {.untyped.} =
-  remixHigher(f, call)
+  remixSeries(f, call)
 
 template apply*(f: var MixedFunctor; call: untyped): untyped {.untyped.} =
-  remixHigher(f, call)
+  remixSeries(f, call)
 
 template apply*(f: var CurvatureFunctor; call: untyped): untyped {.untyped.} =
   remixHigher(f, call)

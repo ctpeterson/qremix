@@ -193,7 +193,11 @@ proc updateOp(t: Tree): string =
 proc isDecl(t: Tree): bool =
   t.tag == "let" or t.tag == "var" or t.tag == "const"
 
-proc isAssign(t: Tree): bool = t.tag == "asgn" or updateOp(t).len > 0
+proc isCopy(t: Tree): bool =
+  t.tag == "infix" and t.kids.len == 3 and t.kids[0].text == ":="
+
+proc isAssign(t: Tree): bool =
+  t.tag == "asgn" or t.isCopy or updateOp(t).len > 0
 
 proc targetOf(t: Tree): Tree =
   if t.tag == "asgn": t.kids[0] else: t.kids[1]
@@ -286,9 +290,9 @@ proc readParams(r: var Routine) =
 proc scanRules(r: var Routine; t: Tree; safe: bool) =
   ## Which rules the body sets. They are set once, on every path.
   if t.isLeaf or t.isRoutine: return
-  if t.tag == "asgn":
-    let x = t.kids[0].text
-    if x == "tangent" or x == "cotangent":
+  if t.tag == "asgn" or t.isCopy:
+    let x = t.targetOf.text
+    if x == "tangent" or (x == "cotangent" and not t.isCopy):
       if not safe:
         fail(r.label & ": set " & x &
              " where it is set on every path, outside branches and loops",
@@ -1121,7 +1125,7 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
   # The steps, then the point and its rule
   for st in d.statements(body).kids: o.add st
   if reverse:
-    code = "remixPoint = duplicate(remixResult)\n" &
+    code = "remixCopyInto(remixPoint, remixResult)\n" &
            "let remixFinal = remixCotBox" & rn & "\n" &
            "cotangent = proc (sigma: remixTanRet) {.closure.} =\n" &
            "  if remixFinal != nil:\n" &
@@ -1311,10 +1315,10 @@ proc main() =
     tree = linearized(load(args))
   elif which == "remixLift" or which == "remixBuildLift":
     tree = lifted(which, args)
-  elif which == "remixHigher":
+  elif which == "remixHigher" or which == "remixSeries":
     let functor = load(args)
     skip args
-    tree = higherCall(functor, load(args))
+    tree = higherCall(functor, load(args), which == "remixSeries")
   else:
     let functor = load(args)
     skip args

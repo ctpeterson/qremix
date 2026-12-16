@@ -166,11 +166,10 @@ proc run() =
   var reverse = newFunctor(Cotangent)
   let value = reverse.apply roundTrip(p)
   reverse.seed 1.0
-  let gradient = duplicate(reverse.cotangent(p))
   let
     exact = squares(p)
     first = abs(value - exact)/exact
-  let gradientError = sqrt(distance2(gradient, p, 2.0)/(4.0*exact))
+  let gradientError = sqrt(distance2(reverse.cotangent(p), p, 2.0)/(4.0*exact))
   expect(first <= 1e-14, "round trip value: " & $first)
   expect(gradientError <= 1e-13, "round trip gradient: " & $gradientError)
   print "round trip: |log(e^p)|² ", value, " and |p|² ", exact,
@@ -183,9 +182,7 @@ proc run() =
   discard back.apply traced(p)
   back.seed 1.0
   let
-    grad = duplicate(back.cotangent(p))
-    adjoint = pairing(grad, dp)
-  let
+    adjoint = pairing(back.cotangent(p), dp)
     plus = shifted(p, dp, h)
     minus = shifted(p, dp, -h)
     central = (traced(plus) - traced(minus))/(2.0*h)

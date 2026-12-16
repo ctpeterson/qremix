@@ -95,6 +95,16 @@ proc scalars() =
 
 type Scalar = Field[Real[D]]
 
+proc copied(x: Scalar): Scalar {.smooth.} =
+  result := x
+
+proc energy(x: Scalar): float64 {.smooth.} =
+  within Accelerator:
+    result = inner(x, x)
+    tangent = 2.0*inner(x, x.tangent)
+  cotangent = proc (sigma: float64) =
+    within Accelerator: x.cotangent += (2.0*sigma)*x
+
 proc square(x: Scalar): Scalar {.smooth.} =
   result = x.newLike()
   within Accelerator:
@@ -123,6 +133,38 @@ proc fields() =
     r = newFunctor(Checkpoint)
   x.fill(makeReal[D](3))
   dx.fill(makeReal[D](2))
+  block:
+    var
+      forward = newFunctor(Tangent)
+      reverse = newFunctor(Cotangent)
+      other = l.newField(Real[D], layout = Lexicographic)
+    forward.tangent(x) := dx
+    other.fill(makeReal[D](4))
+    forward.tangent(x) := other
+    assert forward.tangent(x).fieldLayout == x.fieldLayout
+    assert not sameStorage(forward.tangent(x), other)
+    other.fill(makeReal[D](7))
+    let (primal, along) = forward.apply copied(x)
+    discard reverse.apply copied(x)
+    reverse.seed(dx)
+    check(primal, 3)
+    check(along, 4)
+    check(reverse.cotangent(x), 2)
+  block:
+    # Different domain and range catch a forward action used as its adjoint.
+    let
+      (e, row) = newFunctor(Linearization).apply energy(x)
+      (v, col) = newFunctor(Adjoint, Linearization).apply energy(x)
+      (w, gram) = newFunctor(GaussNewton).apply energy(x)
+    assert e == 288.0 and v == e and w == e
+    assert row.apply(dx) == 384.0
+    check(newFunctor(Adjoint).apply(row).apply(5.0), 30)
+    check(col.apply(-1.0), -6)
+    check(gram.apply(dx), 2304)
+    let recorded = r.apply energy(x)
+    r.seed(2.0)
+    assert recorded == e
+    check(r.cotangent(x), 12)
   let
     (value, j) = newFunctor(Linearization).apply square(x)
     (v, a) = newFunctor(Adjoint, Linearization).apply square(x)

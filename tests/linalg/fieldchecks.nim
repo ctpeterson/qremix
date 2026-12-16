@@ -250,7 +250,7 @@ template checkAlong*(
   ## moved by ±h along dx
   block:
     var forward = newFunctor(Tangent)
-    forward.tangent(x) = duplicate(dx)
+    forward.tangent(x) := dx
     let (value, along) = forward.apply j(x, c)
     var reverse = newFunctor(Cotangent)
     discard reverse.apply j(x, c)
@@ -270,7 +270,7 @@ template checkAlongWith*(
   ## checkAlong for j(x, other, c), other fixed
   block:
     var forward = newFunctor(Tangent)
-    forward.tangent(x) = duplicate(dx)
+    forward.tangent(x) := dx
     let (value, along) = forward.apply j(x, other, c)
     var reverse = newFunctor(Cotangent)
     discard reverse.apply j(x, other, c)

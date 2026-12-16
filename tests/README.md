@@ -14,13 +14,27 @@ The [neighbour test](comms/tneighbours.nim) also counts projected bytes for over
 
 The [reduction loop test](field/treduceloops.nim) covers `total.reduce for`, extrema, tuple results, writes, stencils and checkerboards.
 
-The [named functor tests](smooth/tfunctors.nim) exercise checkpoint replay, adjoint verification, aliasing and solver products. The [functor guide](../docs/functors.md) links the lifting, higher-derivative, geometry, precision and communication tests.
-
 The [smooth procedure test](smooth/thisq.nim) differentiates a pseudofermion on HISQ links, without the Naik term, and the Lüscher–Weisz gauge action. Their [smooth procedures](smooth/hisq.nim) set tangents and cotangents, or have them derived. Forward and reverse functors must agree with each other, and with finite differences along U → exp(εX) U. The implementation includes a [compiler plugin](../src/qremix/compiler/smoothing.nim) and a [runtime](../src/qremix/field/smooth.nim).
 
 `nimble test` checks file headers and Nimony formatting. It also verifies QEX notices and the design credits for Grid, QUDA and PETSc. Run `python3 tests/check-source.py` to check these on their own.
 
 `nimble transport` runs explicit shared-memory, MPI and mixed-route exchange checks. `nimble grid` builds independent C++ Grid programs and compares their per-component results with the Nimony implementation.
+
+## Functor coverage
+
+The [functor reference](../docs/functors.md#selecting-a-transformation) describes the supported inputs and the rules each functor needs. These programs run in the core suite. The communication program also runs in the second MPI suite.
+
+| Test | Functors and compositions | Numerical checks |
+| --- | --- | --- |
+| [First derivatives](smooth/tsmooth.nim) and [type parameters](smooth/ttypes.nim) | `Tangent`, `Cotangent` | Compare forward slopes, seeded pullbacks and finite differences for explicit and derived rules. Check the effect of different fixed type arguments. |
+| [Calls and operators](smooth/tfunctors.nim) | `Identity`, `Gradient`, `Linearization`, `Adjoint`, `Adjoint` of `Linearization`, `GaussNewton` | Compare values and products with analytic derivatives. A field-to-scalar map distinguishes J from J†. Change the input after construction, then apply the saved field operator through the solver interface. |
+| [Replay and pairing](smooth/tfunctors.nim) | `Checkpoint`, `Checkpoint` of `Cotangent`, `AdjointCheck` | Count replayed calls, reuse the checkpoint across output types, check repeated input variables and argument evaluation, and reject an incorrect reverse rule and NaN pairing. |
+| [Lifted procedures](smooth/tlifting.nim) | All seven supported lifts | Pass a lifted derivative as a procedure argument, repeat calls with new directions, and compare scalar values, field results and seeded pullbacks. |
+| [Higher derivatives](smooth/thigherfunctors.nim) | `Jet`, `Hessian`, `Tangent` of `Gradient`, `Tangent` of `Tangent` | Compare fourth-order scalar series with polynomial and reciprocal coefficients. Check the explicit second-order field jet, mixed directions and Hessian products site by site. |
+| [Execution](smooth/texecutionfunctors.nim) | `Batch`, `Batch` of `Tangent`, `Precision`, `Precision` of `Linearization` | Verify empty and ordered batches, rounding, tensor conversion, checkerboard layout and forward and adjoint products at converted precision. |
+| [Geometry](smooth/tgeometryfunctors.nim) | `LieTangent`, `LieCotangent`, `LieGradient`, `Tangent` of `LieGradient`, `GaugeTransform`, `CovariantDerivative` | Check SU(2) derivatives and projected force changes against centered differences, algebra seeds for group results, norm preservation, spacing and gauge covariance. |
+| [Analysis](comms/tanalysisfunctors.nim) | `Cost`, `Communication` | Compare FLOPs and view traffic with explicit counts. Exercise unknown and custom models. Match projected and full halo bytes to transport counters and verify incoming messages, partitions and reductions. |
+| [HISQ](smooth/thisq.nim) | `AdjointCheck`, `Tangent`, `Gradient` | Check real pairings for both fat-link stages, unitarization and smearing. Compare the gauge action and Hamiltonian derivatives with independent finite differences. |
 
 ## Files
 

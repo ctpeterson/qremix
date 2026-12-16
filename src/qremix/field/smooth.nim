@@ -47,7 +47,7 @@ SOFTWARE.
 ## Functors differentiate calls:
 ##
 ##   var forward = newFunctor(Tangent)
-##   forward.tangent(u) = direction(u)  # moved in, not copied
+##   forward.tangent(u) := du
 ##   let (value, along) = forward.apply action(u, beta)
 ##
 ##   var reverse = newFunctor(Cotangent)
@@ -190,7 +190,12 @@ proc duplicate*(x: float64): float64 = x
 proc duplicate*[T](x: Field[T]): Field[T] {.untyped.} =
   ## A new field with the values of x
   result = newLike(x)
-  result.copyField(x)
+  result := x
+
+template remixCopyInto*[T](dst: var T; src: T) {.untyped.} =
+  ## Reuse field storage. Other differentiable types supply duplicate.
+  when T is Field: dst := src
+  else: dst = duplicate(src)
 
 proc accumulate*(target: var float64; x: float64) = target += x
 
@@ -374,8 +379,8 @@ proc remixCopy*[T, U](
   x: ptr T;
   dx: unchecked ptr U
 ) {.untyped.} =
-  point = duplicate(x[])
-  tangent = duplicate(dx[])
+  remixCopyInto(point, x[])
+  remixCopyInto(tangent, dx[])
 
 proc remixCopy*[T, U](
   m: CotangentPass;
@@ -384,7 +389,7 @@ proc remixCopy*[T, U](
   x: ptr T;
   cx: unchecked ptr U
 ) {.untyped.} =
-  point = duplicate(x[])
+  remixCopyInto(point, x[])
   back = proc (sigma: U) {.closure.} =
     if cx != nil: accumulate(cx[], sigma)
 

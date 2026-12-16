@@ -58,7 +58,7 @@ proc apply*[A, B](j: Differential[A, B]; y: var B; x: A) {.untyped.} =
   ## The three-argument operation that FieldOperator expects.
   when B is Field:
     let value = j.push(x)
-    copyField(y, value)
+    y := value
   else: y = j.push(x)
 
 proc adj*[A, B](j: Differential[A, B]): Differential[B, A] {.untyped.} =

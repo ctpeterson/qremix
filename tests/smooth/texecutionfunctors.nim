@@ -42,7 +42,7 @@ proc doubled(x: Field[Real[S]]): Field[Real[S]] {.smooth.} =
   result = x.newLike()
   within Accelerator:
     result = x + x
-  tangent = duplicate(x.tangent)
+  tangent := x.tangent
   within Accelerator: tangent += x.tangent
   cotangent = proc (sigma: Field[Real[S]]) =
     within Accelerator: x.cotangent += 2.0*sigma
@@ -91,9 +91,9 @@ proc checkFields() =
     (value, j) = lower.apply doubled(x)
     dy = j.apply(d)
     dx = adj(j).apply(dy)
-  var directions: seq[Field[Real[S]]] = @[]
-  directions.add duplicate(d)
-  directions.add duplicate(dy)
+  var directions = newSeq[Field[Real[S]]](2)
+  directions[0] := d
+  directions[1] := dy
   let
     batch = newFunctor(Batch)
     forward = compose(batch, newFunctor(Tangent))

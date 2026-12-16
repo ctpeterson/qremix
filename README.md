@@ -265,7 +265,7 @@ A smooth procedure that sets neither rule derives both from the smooth procedure
 
 ```nim
 var forward = newFunctor(Tangent)
-forward.tangent(phi) = duplicate(direction)
+forward.tangent(phi) := direction
 let (value, slope) = forward.apply action(phi, 0.1)
 
 var gradient = newFunctor(Gradient)
@@ -273,9 +273,11 @@ let energy = gradient.apply action(phi, 0.1)
 within Accelerator: momentum -= 0.1*gradient.wrt(phi)
 ```
 
-`Gradient` supplies the unit seed for a real scalar objective. For an arbitrary output seed, use `newFunctor(Cotangent)` and call `seed` after `apply`. The functor owns the accumulated cotangent. Use `duplicate(gradient.wrt(phi))` to keep a copy.
+`Gradient` supplies the unit seed for a real scalar objective. For an arbitrary output seed, use `newFunctor(Cotangent)` and call `seed` after `apply`. The functor owns the accumulated cotangent. Use `let force {.copy.} = gradient.wrt(phi)` to keep an independent field.
 
-[Named functors](docs/functors.md) also provide reusable lifted procedures, matrix-free operators, higher derivatives and measurements. The [smooth procedure guide](docs/qremix.md#smooth-procedures) describes how to write derivative rules.
+The [functor reference](docs/functors.md#selecting-a-transformation) lists the inputs, results and rules for each transformation. For example, [`Jet`](docs/higherfunctors.md) computes Taylor coefficients automatically for supported `float64` arithmetic. Field jets require an overload for the requested order.
+
+The [smooth procedure guide](docs/qremix.md#smooth-procedures) describes how to write derivative rules.
 
 ## Random numbers
 

@@ -52,6 +52,9 @@ proc scalars() =
 
   jet.tangent(x) = 3.0
   jet.tangent(y) = 12.0
+  let series = jet.apply cube(x)
+  assert series[0] == 8.0 and series[1] == 36.0 and series[2] == 54.0
+  assert series[3] == 27.0 and series[4] == 0.0
   let r = jet.apply action(x, y)
   assert r[0] == 18.0 and r[1] == 51.0
   assert r[2] == 54.0 and r[3] == 27.0 and r[4] == 0.0
@@ -87,6 +90,23 @@ proc slope(x: Scalar): Scalar {.smooth.} =
   cotangent = proc (sigma: Scalar) =
     within Accelerator: x.cotangent += 2.0*x*sigma
 
+proc squareSeries(x, dx: Scalar): array[3, Scalar] =
+  result = [x.newLike(), x.newLike(), x.newLike()]
+  within Accelerator:
+    result[0] = x*x
+    result[1] = 2.0*x*dx
+    result[2] = dx*dx
+
+template slope(jet: var JetFunctor[2]; x: Scalar): untyped {.untyped.} =
+  squareSeries(x, jet.tangent(x))
+
+proc cross(dx, dy: Scalar): Scalar =
+  result = dx.newLike()
+  within Accelerator: result = 2.0*dx*dy
+
+template slope(m: var MixedFunctor; x: Scalar): untyped {.untyped.} =
+  cross(m.tangent(x), m.secondTangent(x))
+
 proc potential(x: Scalar): float64 {.smooth.} =
   let grad = slope(x)
   within Accelerator:
@@ -106,11 +126,18 @@ proc fields() =
   var
     x = l.newField(Real[D])
     dx = x.newLike()
+    jet = newFunctor(Jet, order = 2)
+    mixed = newFunctor(Tangent, Tangent)
     curvature = compose(newFunctor(Tangent), newFunctor(Gradient))
   x.fill(makeReal[D](3))
   dx.fill(makeReal[D](2))
-  curvature.tangent(x) = duplicate(dx)
+  jet.tangent(x) := dx
+  mixed.tangent(x) := dx
+  mixed.secondTangent(x) := x
+  curvature.tangent(x) := dx
   let
+    series = jet.apply slope(x)
+    variation = mixed.apply slope(x)
     (g, hv) = curvature.apply potential(x)
     hess = newFunctor(Hessian)
     (grad, h) = hess.apply potential(x)
@@ -122,9 +149,16 @@ proc fields() =
       b = hv.view(Read)
       c = grad.view(Read)
       d = image.view(Read)
+      constant = series[0].view(Read)
+      linear = series[1].view(Read)
+      quadratic = series[2].view(Read)
+      both = variation.view(Read)
     for n in l.sites(Dense):
       assert a[n] == makeReal[D](9) and c[n] == a[n]
       assert b[n] == makeReal[D](12) and d[n] == b[n]
+      assert constant[n] == a[n] and linear[n] == b[n]
+      assert quadratic[n] == makeReal[D](4)
+      assert both[n] == makeReal[D](12)
 
 remix.init()
 scalars()

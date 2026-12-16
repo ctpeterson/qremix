@@ -455,7 +455,7 @@ proc action(u: Gauge; beta {.fixed.}: float64): float64 {.smooth.} =
     within Accelerator: u.cotangent += sigma*gradient
 ```
 
-- `tangent` is the derivative of the result along the tangents of the arguments, which it reads as `x.tangent`.
+- `tangent` is the derivative of the result along the tangents of the arguments, which it reads as `x.tangent`. Use `tangent := x.tangent` to copy a field and `=` to assign a computed expression.
 - `cotangent` is a procedure. It receives `sigma`, the cotangent of the result, and adds what each argument contributes to `x.cotangent`. It runs once the forward pass is over, so it can use what the procedure computed.
 - A tangent or cotangent has the type of its value, with every matrix an ordinary `Matrix`: those of a field of `SpecialUnitaryMatrix[D, 3]` are fields of `Matrix[Complex[D], 3]`, since a tangent of SU(3) is not in SU(3). The two are paired by `inner(a, b)`, which is Re⟨a, b⟩: Re tr(a† b) over every site for a field of matrices.
 - Fields and `float64` parameters are differentiated, unless they are marked `{.fixed.}`. Other parameters, such as stencils, never are.
@@ -466,7 +466,7 @@ A [named functor](functors.md) transforms a call with `apply` or builds a reusab
 
 ```nim
 var forward = newFunctor(Tangent)
-forward.tangent(u) = duplicate(t) # Other arguments have zero tangent.
+forward.tangent(u) := t # Other arguments have zero tangent.
 let (value, along) = forward.apply hisq(u, staples)
 
 var reverse = newFunctor(Cotangent)
@@ -475,7 +475,7 @@ reverse.seed 1.0 # the cotangent of the result
 within Accelerator: p -= dt*reverse.cotangent(u)
 ```
 
-`reverse.apply` returns the value and records the call. `seed` propagates its output cotangent back to the arguments. A new call replaces that recording. Use `duplicate(reverse.cotangent(u))` to keep a field beyond the current recording.
+`reverse.apply` returns the value and records the call. `seed` propagates its output cotangent back to the arguments. A new call replaces that recording. Use `let force {.copy.} = reverse.cotangent(u)` to keep a field beyond the current recording.
 
 For a real scalar action, `newFunctor(Gradient)` supplies the unit seed and provides the result through `gradient.wrt(u)`. See [named functors](functors.md) for matrix-free operators, higher derivatives, Lie algebra conventions and measurements.
 

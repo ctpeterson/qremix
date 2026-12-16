@@ -58,13 +58,13 @@ proc linearized(call: Tree): Tree =
     "  type RemixRange = typeof(remixTangentOf(remixValue))\n" &
     "  let remixPush = proc (du: RemixDomain): RemixRange {.closure.} =\n" &
     "    var forward = newFunctor(Tangent)\n" &
-    "    forward.tangent(remixBase.value) = duplicate(du)\n" &
+    "    remixCopyInto(forward.tangent(remixBase.value), du)\n" &
     "    var (point, along) = forward.apply " & fn & "\n" &
     "    result = move(along)\n" &
     "  let remixPull = proc (dy: RemixRange): RemixDomain {.closure.} =\n" &
     "    var reverse = newFunctor(Cotangent)\n" &
     "    discard reverse.apply " & fn & "\n" &
     "    reverse.seed(dy)\n" &
-    "    result = duplicate(reverse.cotangent(remixBase.value))\n" &
+    "    remixCopyInto(result, reverse.cotangent(remixBase.value))\n" &
     "  (move(remixValue), newDifferential(remixPush, remixPull)))"
   result = expression(code, call.info, holes)

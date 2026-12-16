@@ -61,7 +61,7 @@ proc addTaylorFace(r: Routine; outp: var Tree) =
   guarded.kids[0].kids[1] = Tree(tag: "stmts", info: r.info, kids: @[face])
   outp.kids.add guarded
 
-proc higherCall(functor, call: Tree): Tree =
+proc higherCall(functor, call: Tree; series: bool): Tree =
   if (call.tag != "call" and call.tag != "cmd") or call.kids.len < 2:
     fail("higher-order apply takes a call with an input", call.info)
     return leaf(".", call.info)
@@ -80,17 +80,20 @@ proc higherCall(functor, call: Tree): Tree =
       lifted.add ", "
     args.add arg
     lifted.add "remixJetInput(remixFunctor, " & arg & ", " & $i & ")"
-  let code = "(block:\n" &
+  var code = "(block:\n" &
     "  when typeof(remixArgument1) is float64:\n" &
-    "    remixJetResult(remixFunctor, remixCallee(" & lifted & "))\n" &
-    "  elif remixFunctor is HessianFunctor:\n" &
-    "    remixCallee(HessianPass(), " & args & ")\n" &
-    "  elif remixFunctor is MixedFunctor or remixFunctor is JetFunctor:\n" &
-    "    remixCallee(remixFunctor, " & args & ")\n" &
-    "  else:\n" &
-    "    let remixBase = addr remixArgument1\n" &
-    "    var (remixGradient, remixHessian) = remixCallee(HessianPass(), " &
-    "remixBase[]" & extra & ")\n" &
-    "    remixForcePair(remixFunctor, remixBase[], " &
-    "remixGradient, remixHessian))"
+    "    remixJetResult(remixFunctor, remixCallee(" & lifted & "))\n"
+  if series:
+    # Jet and mixed directions have their own overloads for field inputs.
+    code.add "  else:\n" &
+      "    remixCallee(remixFunctor, " & args & "))"
+  else:
+    code.add "  elif remixFunctor is HessianFunctor:\n" &
+      "    remixCallee(HessianPass(), " & args & ")\n" &
+      "  else:\n" &
+      "    let remixBase = addr remixArgument1\n" &
+      "    var (remixGradient, remixHessian) = remixCallee(HessianPass(), " &
+      "remixBase[]" & extra & ")\n" &
+      "    remixForcePair(remixFunctor, remixBase[], " &
+      "remixGradient, remixHessian))"
   result = expression(code, call.info, holes)
