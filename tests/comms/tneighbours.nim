@@ -43,10 +43,11 @@ proc checkShift(
   let
     width = l.geometry.globalDims[0]
     height = l.geometry.globalDims[1]
+    diagonal = l.newStencil(tag)
+    corner = diagonal.add([-3, 1])
+    # Keep the direction-dependent projection until stencils support it.
     offsets = [[-3, 1], [1 - width, 0]]
     plan = l.newNeighbourPlan(offsets, tag)
-    diagonalPoint = plan.point(0)
-    diagonalParity = diagonalPoint.destinationParity
     axialPoint = plan.point(1)
     axialParity = axialPoint.destinationParity
     expectedTag = if tag == UnsetParity: tag else: tag xor 1
@@ -55,7 +56,7 @@ proc checkShift(
   if tag != UnsetParity: f.setParity(tag)
   for epoch in 0..<2:
     var
-      sample = newLike(f, diagonalParity)
+      sample = newLike(f, tag)
       reduced = l.fieldWithLayout(Real[D], layout)
 
     if tag != UnsetParity: reduced.setParity(axialParity)
@@ -70,26 +71,30 @@ proc checkShift(
         value[1] = -value[0] - Real[D](1)
         v[n] = value
 
-    # The map is reusable after changing the source. Field lifetimes include
-    # completed transfers inside the context that consumes a prepared value.
+    # Reuse the stencil after changing the source. This displacement
+    # preserves parity on the checkerboard.
     within Accelerator:
-      let shifted = plan.prepare(f, diagonalPoint)
+      let v = f.view(Read)
       var outp = sample.view(WriteDiscard)
 
-      parallel for n in l.sites(Dense): outp[n] = shifted[n]
+      sequester Halo(diagonal):
+        f.exchange()
+        let s = diagonal.view(Read)
+
+        parallel for n in l.sites(Dense): outp[n] = v[n -> s[corner]]
     within Host:
       let view = sample.view(Read)
 
       for n in l.sites(Dense):
         let
-          x = l.globalCoords(n, diagonalParity)
+          x = l.globalCoords(n, tag)
           a = (x[0] + width - 3) mod width
           b = (x[1] + 1) mod height
           expected = Real[D](a + width*b + 100000*epoch)
 
         require(
           view[n][0] == expected and view[n][1] == -expected - Real[D](1),
-          "prepared neighbour mismatch"
+          "diagonal stencil mismatch"
         )
 
     within Accelerator:
@@ -131,8 +136,8 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
   let
     width = l.geometry.globalDims[0]
     rank = worldRank()
-    plan = l.newNeighbourPlan([[1, 0]])
-    point = plan.point(0)
+    stencil = l.newStencil:
+      east: [1, 0]
 
   for epoch in 0..<3:
     let
@@ -144,19 +149,22 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
 
     template copyShift(location: static[Location]) {.untyped.} =
       within location:
-        let halo = plan.prepare(src, point)
-        var outp = dest.view(WriteDiscard)
+        var init = src.view(WriteDiscard)
 
-        parallel for n in l.sites(Dense): outp[n] = halo[n]
+        parallel for n in l.sites(Dense):
+          init[n] = Real[D](l.globalLinear(n, UnsetParity) + 10000*epoch)
 
-    within Host:
-      var v = src.view(WriteDiscard)
+      sequester Halo(stencil):
+        src.exchange()
+        within location:
+          let
+            v = src.view(Read)
+            s = stencil.view(Read)
+          var outp = dest.view(WriteDiscard)
 
-      for n in l.sites(Dense):
-        v[n] = Real[D](l.globalLinear(n, UnsetParity) + 10000*epoch)
+          parallel for n in l.sites(Dense): outp[n] = v[n -> s.east]
 
-    # The same plan binds on different ranks to different storage layouts
-    # and memory locations. Subsequent calls reverse the choices.
+    # Rebind the stencil to different layouts and locations on each rank.
     if packed: copyShift(Host)
     else: copyShift(Accelerator)
     within Host:
@@ -204,12 +212,24 @@ if expectedRoute == "mixed":
       v[n] = Real[D](grid.globalLinear(n, UnsetParity))
 
   let
-    mixedPlan = grid.newNeighbourPlan([[-1, 1]])
+    stencil = grid.newStencil:
+      corner: [-1, 1]
     priorShared = transportBytes(SharedMemory)
     priorMpi = transportBytes(GlobalMpi)
 
+  var sample = source.newLike()
+  sequester Halo(stencil):
+    source.exchange()
+    within Host:
+      let
+        v = source.view(Read)
+        s = stencil.view(Read)
+      var w = sample.view(WriteDiscard)
+
+      parallel for n in grid.sites(Dense): w[n] = v[n -> s.corner]
+
   within Host:
-    let v = mixedPlan.prepare(source, mixedPlan.point(0))
+    let v = sample.view(Read)
 
     for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)

@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Exercise validation at construction, field assignment and prepared read.
+## Exercise validation at construction, field assignment and stencil reads.
 
 import qremix
 
@@ -108,11 +108,11 @@ proc run(which: string) =
       let r = u.view(Read)
       c := reduce(coarse) for n in full.sites(Packed):
         return r[n]
-  of "mismatch", "parity", "source", "point", "held":
-    let
-      another = newLattice([16, 8])
-      plan = full.newNeighbourPlan([[1, 0]])
-      k = plan.point(0)
+  of "displacement":
+    let stencil = full.newStencil()
+    discard stencil.add([1])
+  of "mismatch", "parity", "source", "held":
+    let another = newLattice([16, 8])
     var
       src = full.newField(Real[D])
       wrong = another.newField(Real[D])
@@ -128,19 +128,25 @@ proc run(which: string) =
       pickCheckerboard(Even, evenField, src)
       pickCheckerboard(Odd, oddField, src)
       within Host: evenField = oddField
-    elif which == "source":
-      wrong.fill(Real[D](1.0))
-      within Accelerator: discard plan.prepare(wrong, k)
-    elif which == "point":
-      let other = full.newNeighbourPlan([[0, 1]])
-
-      within Accelerator: discard other.prepare(src, k)
     else:
-      within Host:
-        let next = plan.prepare(src, k)
+      let stencil = full.newStencil:
+        east: [1, 0]
 
-        discard src.view(Write)
-        for n in full.sites(Dense): discard next[n]
+      sequester Halo(stencil):
+        if which == "source":
+          wrong.fill(Real[D](1.0))
+          wrong.exchange()
+        else:
+          src.exchange()
+          var dst = src.newLike()
+          within Host:
+            let
+              v = src.view(Read)
+              s = stencil.view(Read)
+            var d = dst.view(WriteDiscard)
+
+            parallel for n in full.sites(Dense): d[n] = v[n -> s.east]
+            discard src.view(Write)
   else: panic("unknown test")
 
 remix.init()

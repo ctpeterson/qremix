@@ -24,8 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## A point plan describes out(x) = source(x + displacement). Geometry and
-## routing tables are reusable. Every acquisition exchanges current field data.
+## Periodic shifts with Cshift and the deprecated NeighbourPlan API.
+## Use newStencil and sequester Halo for neighbour reads in a kernel.
 ##
 ## Cshift comes from Grid (https://github.com/paboyle/Grid). Plans follow its
 ## stencils, and projection before an exchange follows their compressors. See
@@ -46,13 +46,13 @@ type
     destinationParity: int
 
 type
-  NeighbourPlan* = ref object
+  NeighbourPlan* {.deprecated: "use Stencil".} = ref object
     ## Reusable routes to the neighbours at each of several displacements
     domain: Lattice[RemixLanes]
     sourceParity: int
     routes: seq[Route]
 
-  NeighbourPoint* = object
+  NeighbourPoint* {.deprecated: "use a stencil entry".} = object
     ## One displacement of a plan
     owner: NeighbourPlan
     index: int
@@ -120,7 +120,7 @@ proc newNeighbourPlan*[V](
   l: Lattice[RemixLanes];
   displacements: openArray[V];
   sourceParity: int = UnsetParity
-): NeighbourPlan {.untyped.} =
+): NeighbourPlan {.untyped, deprecated: "use newStencil".} =
   ## Build a reusable route for each displacement on this lattice. A
   ## checkerboard plan also binds the parity of its source fields.
   agree(
@@ -139,16 +139,19 @@ proc newNeighbourPlan*[V](
   result = NeighbourPlan(domain: l, sourceParity: sourceParity, routes: @[])
   for v in displacements: result.routes.add(routeTo(l, v, sourceParity))
 
-func points*(p: NeighbourPlan): int = p.routes.len
+func points*(p: NeighbourPlan): int {.deprecated: "use a stencil".} =
+  p.routes.len
 
-proc point*(p: NeighbourPlan; index: int): NeighbourPoint =
+proc point*(p: NeighbourPlan; index: int): NeighbourPoint {.
+  deprecated: "use a stencil entry".} =
   ## The plan's displacement of this ordinal, for prepare
   require(index >= 0 and index < p.routes.len, "point outside displacement set")
   NeighbourPoint(owner: p, index: index)
 
 func ordinal(p: NeighbourPoint): int = p.index
 
-proc destinationParity*(p: NeighbourPoint): int =
+proc destinationParity*(p: NeighbourPoint): int {.
+  deprecated: "use a checkerboard stencil".} =
   ## The parity of a field shifted by this point
   require(p.owner != nil, "uninitialized neighbour point")
   p.owner.routes[p.index].destinationParity
@@ -184,7 +187,8 @@ proc shifted[T](
   require(f.parity == plan.sourceParity, "neighbour source parity mismatch")
   shiftedBy(f, plan.routes[p.index], target)
 
-template prepare*(plan, source, point: untyped): untyped {.untyped.} =
+template prepare*(plan, source, point: untyped): untyped {.
+  untyped, deprecated: "use sequester Halo and field.exchange()".} =
   ## The source read lease and the completed neighbour data have the enclosing
   ## context's lifetime. The returned view is captured like any Read view.
   block:
@@ -199,7 +203,7 @@ template prepare*(
   point: untyped,
   wireType: untyped,
   project: untyped
-): untyped {.untyped.} =
+): untyped {.untyped, deprecated: "exchange an explicitly projected field".} =
   ## Apply a point-dependent, device-callable projection before packing the
   ## halo. Both local and remote neighbours have the projected site type.
   block:

@@ -345,7 +345,9 @@ An independent loop can run while the transfers progress. For a shifted loop tha
 
 Each asynchronous exchange holds its source for reading until its `Async` scope exits. Local reads and exchanges for different stencils can share that field. To write the source or refresh the same binding, finish its scope first. Several fields can be in flight together. All ranks must start the same collective exchanges and close their scopes in matching order. The enclosing `Halo` keeps the snapshots available after `Async` exits.
 
-`Cshift(f, mu, d)` materializes a completed field with `result(x) = f(x + d*unit(mu))`. The existing `newNeighbourPlan` and `prepare` API remains available, including `plan.prepare(x, point, WireType, project)` for projection before communication.
+`Cshift(f, mu, d)` materializes a completed field with `result(x) = f(x + d*unit(mu))`. A stencil read inside a kernel avoids allocating and writing that whole shifted field.
+
+**Deprecated.** `NeighbourPlan`, `NeighbourPoint`, `newNeighbourPlan` and the associated point and `prepare` operations remain available for existing programs. For neighbour reads, use [`newStencil` and `sequester Halo`](#parity-and-neighbours). Stencils exchange the full value of each requested site. The direction-dependent projection overload of `prepare` has no direct stencil equivalent yet.
 
 ## Smooth procedures
 
@@ -538,7 +540,7 @@ For accelerators, `src/qremix/compiler/deviceclosure.nim` walks Nimony's lowered
 
 The plugin in `src/qremix/compiler/smoothing.nim` compiles each smooth procedure into overloads of its name: the plain procedure, and the tangent and cotangent faces that take `TangentPass()` or `CotangentPass()` first. It derives the rules a procedure does not set from the faces of what it calls. Nimony passes a procedure with the pragma to the template `smooth`, which runs the plugin. Set `REMIX_SMOOTH_DUMP` to a file name to have the plugin append what it generates there.
 
-The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The projected-spinor case applies Grid's spin projectors after shifting a full field, then compares those outputs with QrEmiX’s reduced payloads projected before exchange.
+The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The [projected-spinor case](../tests/grid/projected.nim) still exercises the deprecated `prepare` overload. It compares Grid's projection after shifting a full field with QrEmiX's projection of the whole local field before exchange.
 
 ## Performance measurements
 

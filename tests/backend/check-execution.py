@@ -64,8 +64,8 @@ domains = {
     'blockTarget':'a block sum goes to a field on the lattice of the reduce',
     'mismatch':'field assignment requires the same lattice',
     'parity':'field assignment requires the same parity',
-    'source':'neighbour source domain mismatch',
-    'point':'point belongs to another plan',
+    'source':'stencil exchange lattice or parity mismatch',
+    'displacement':'stencil displacement rank differs from lattice',
     'held':'conflicting field views',
 }
 cases = {

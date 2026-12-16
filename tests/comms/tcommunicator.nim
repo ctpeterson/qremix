@@ -28,7 +28,6 @@ SOFTWARE.
 ## application owns MPI_Finalize and remains free to use MPI after QrEmiX exits.
 
 import qremix/comms/comms
-import qremix/comms/neighbours
 import qremix/comms/node
 import qremix/backend/execution
 
@@ -66,8 +65,8 @@ require(
 
 let
   l = newLattice([8*worldSize()])
-  plan = l.newNeighbourPlan([[1]])
-  token = plan.point(0)
+  stencil = l.newStencil:
+    forward: [1]
   rank = worldRank()
 
 if paramCount() > 0 and paramStr(1) == "external-finalize":
@@ -87,5 +86,5 @@ else:
     "QrEmiX finalized application-owned MPI"
   )
   require(finish() == 0, "application MPI finalization")
-  require(token.destinationParity == UnsetParity, "plan metadata after close")
+  require(stencil.points == 1, "stencil metadata after close")
   print "checked externally owned MPI session"
