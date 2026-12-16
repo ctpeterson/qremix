@@ -88,13 +88,13 @@ func vectorEntry*(
   site, which, i: int;
   complex: bool
 ): Complex[D] {.acceleratorInline.} =
-  Complex[D](
+  makeComplex[D](
     uniform(site, which, 2*i), if complex: uniform(site, which, 2*i + 1) else: 0
   )
 
 func reciprocal*(z: Complex[D]): Complex[D] {.acceleratorInline.} =
   let size = norm2(z).toDouble
-  Complex[D](z.re/size, -z.im/size)
+  makeComplex[D](z.re/size, -z.im/size)
 
 func diagonalAt*(
   site, kind, n, k: int;
@@ -108,18 +108,18 @@ func diagonalAt*(
       size = if kind == UnitPhases: 1.0 else: 1.0 + 0.5*uniform(site, 101, k)
       t = uniform(site, 102, k)
     if complex:
-      Complex[D](size*(1 - t*t)/(1 + t*t), size*2*t/(1 + t*t))
-    else: Complex[D](if t < 0: -size else: size, 0)
+      makeComplex[D](size*(1 - t*t)/(1 + t*t), size*2*t/(1 + t*t))
+    else: makeComplex[D](if t < 0: -size else: size, 0)
   of Spectrum, NarrowSpectrum:
     let
       place = if degenerateAt(site): float64(k div 2) else: float64(k)
       shift = 0.4*uniform(site, 103, k div 2) - 0.5*float64(n)
-    Complex[D](scaleAt(site, kind)*(place + shift), 0)
+    makeComplex[D](scaleAt(site, kind)*(place + shift), 0)
   else:
     let place = if degenerateAt(site): float64(k div 2) else: float64(k)
-    if k == n - 1: Complex[D](0, 0)
+    if k == n - 1: makeComplex[D](0, 0)
     else:
-      Complex[D](
+      makeComplex[D](
         scaleAt(site, kind)*
           (float64(n) - place + 0.4*uniform(site, 104, k div 2)),
         0
@@ -134,7 +134,7 @@ func reflected*(
   result = Reflected(
     site: site, first: first, second: second, kind: kind, n: n,
     complex: complex, inverted: inverted, uu: 0, ww: 0,
-    alpha: Complex[D](0, 0)
+    alpha: makeComplex[D](0, 0)
   )
   let
     u = if inverted: second else: first
@@ -163,7 +163,7 @@ func entry*(r: Reflected; i, j: int): Complex[D] {.acceleratorInline.} =
     d = if r.inverted: reciprocal(di) else: di
     e = if r.inverted: reciprocal(dj) else: dj
     t = conj(uj)*e - (2/r.ww)*r.alpha*conj(wj)
-    reflection = (if i == j: Complex[D](1, 0) else: Complex[D](0, 0)) -
+    reflection = (if i == j: makeComplex[D](1, 0) else: makeComplex[D](0, 0)) -
       (2/r.ww)*wi*conj(wj)
   d*reflection - (2/r.uu)*ui*t
 
@@ -172,14 +172,14 @@ func determinantAt*(
   complex: bool
 ): Complex[D] {.acceleratorInline.} =
   ## d₀ d₁ ... d₍ₙ₋₁₎
-  result = Complex[D](1, 0)
+  result = makeComplex[D](1, 0)
   for k in 0..<n: result = result*diagonalAt(site, kind, n, k, complex)
 
 func asElement*[P: static[int]](
   t: typedesc[Real[P]];
   z: Complex[D]
 ): Real[P] {.acceleratorInline.} =
-  convertPrecision(Real[P], Real[D](z.re))
+  convertPrecision(Real[P], makeReal[D](z.re))
 
 func asElement*[P: static[int]](
   t: typedesc[Complex[P]];
@@ -188,7 +188,7 @@ func asElement*[P: static[int]](
   convertPrecision(Complex[P], z)
 
 func widened*[P: static[int]](x: Real[P]): Complex[D] {.acceleratorInline.} =
-  Complex[D](convertPrecision(Real[D], x).value, 0)
+  makeComplex[D](convertPrecision(Real[D], x).value, 0)
 
 func widened*[P: static[int]](x: Complex[P]): Complex[D] {.acceleratorInline.} =
   convertPrecision(Complex[D], x)
@@ -207,7 +207,7 @@ func epsilon*[P: static[int]](t: typedesc[Complex[P]]): float64 =
   epsilon(Real[P])
 
 proc fill*[E; N: static[int]; G](
-  a: var Field[Matrix[E, N, G]];
+  a: var Field[TaggedMatrix[E, N, G]];
   first, second, kind: int;
   singular: bool
 ) {.untyped.} =
@@ -227,7 +227,8 @@ proc fill*[E; N: static[int]; G](
         zero = singular and singularAt(site)
       for i in 0..<N:
         for j in 0..<N:
-          if zero and j == N - 1: x[n][i, j] = asElement(E, Complex[D](0, 0))
+          if zero and j == N - 1:
+            x[n][i, j] = asElement(E, makeComplex[D](0, 0))
           else: x[n][i, j] = asElement(E, entry(r, i, j))
 
 proc fill*[E; N: static[int]](
@@ -264,7 +265,7 @@ proc singularSites*(l: Lattice[RemixLanes]): int =
     if singularAt(site): inc result
 
 proc fill*[E; N, K: static[int]; G](
-  a: var Field[Vector[Matrix[E, N, G], K]];
+  a: var Field[Vector[TaggedMatrix[E, N, G], K]];
   first, second, kind: int;
   singular: bool
 ) {.untyped.} =
@@ -286,10 +287,10 @@ proc fill*[E; N, K: static[int]; G](
             site, first + 2*k, second + 2*k, kind, N, complex, false
           )
           zero = singular and singularAt(site) and k == 1
-        var m = default(Matrix[E, N, G])
+        var m = default(TaggedMatrix[E, N, G])
         for i in 0..<N:
           for j in 0..<N:
-            if zero and j == N - 1: m[i, j] = asElement(E, Complex[D](0, 0))
+            if zero and j == N - 1: m[i, j] = asElement(E, makeComplex[D](0, 0))
             else: m[i, j] = asElement(E, entry(r, i, j))
         x[n][k] = m
 

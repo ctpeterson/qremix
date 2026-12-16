@@ -40,14 +40,14 @@ proc checkPrecisions[P: static[int]]() {.untyped.} =
   checkAlgebra(SpecialOrthogonalMatrix[P, 3], "SO(3) " & p)
   checkAlgebra(OrthogonalMatrix[P, 4], "O(4) " & p)
   checkAlgebra(SymplecticMatrix[P, 4], "Sp(4) " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 8, Adjoint], "SU(3) adjoint " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 6, TwoIndexSymmetric],
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 8, Adjoint], "SU(3) adjoint " & p)
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 6, TwoIndexSymmetric],
                "SU(3) symmetric " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 6, TwoIndexAntisymmetric],
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 6, TwoIndexAntisymmetric],
                "SU(4) antisymmetric " & p)
-  checkAlgebra(SpecialOrthogonalMatrix[P, 5, TwoIndexSymmetric],
+  checkAlgebra(SpecialOrthogonalMatrixIn[P, 5, TwoIndexSymmetric],
                "SO(3) symmetric " & p)
-  checkAlgebra(SymplecticMatrix[P, 5, TwoIndexAntisymmetric],
+  checkAlgebra(SymplecticMatrixIn[P, 5, TwoIndexAntisymmetric],
                "Sp(4) antisymmetric " & p)
 
 remix.init()

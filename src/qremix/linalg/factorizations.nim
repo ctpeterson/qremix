@@ -199,7 +199,7 @@ func factorLu[T; N: static[int]](a: Matrix[T, N]): LuDecomposition[T, N] {.
   result.sign = sign
 
 func luDecomposition*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): LuDecomposition[T, N] {.untyped, acceleratorInline.} =
   ## LU decomposition with partial pivoting, P a = L U, by Gaussian
   ## elimination (Golub and Van Loan, "Matrix Computations", 4th ed. (2013),
@@ -230,7 +230,7 @@ func solve*[T; N: static[int]](
 
 func solve*[T; N: static[int]; G](
   f: LuDecomposition[T, N];
-  b: Matrix[T, N, G]
+  b: TaggedMatrix[T, N, G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## x with a x = b for a matrix b
   result = f.permutation*b
@@ -258,7 +258,7 @@ func factorCholesky*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
       for k in 0..<j: s = s - result.data[i][k]*conj(result.data[j][k])
       result.data[i][j] = s*reciprocal
 
-func cholesky*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
+func cholesky*[T; N: static[int]; G](a: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The lower triangular L with a = L L† and a real, non-negative diagonal,
@@ -270,7 +270,7 @@ func cholesky*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
   convertPrecision(Matrix[T, N], factorCholesky(general(widen(a))))
 
 template maxAbs*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The largest |re| or |im| of the numbers of a
   block:
@@ -284,7 +284,7 @@ template maxAbs*[T; N: static[int]; G](
     s
 
 template scaleOf*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## maxAbs(a), or 1 where a is zero: a scale to divide a by
   block:
@@ -344,7 +344,7 @@ func factorQr*[T; N: static[int]](
     for i in 0..<N: q.data[i][k] = q.data[i][k]*phase
 
 func qrDecomposition*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): QrDecomposition[T, N] {.untyped, acceleratorInline.} =
   ## a = q r by Householder reflections (Golub and Van Loan, "Matrix
   ## Computations", 4th ed. (2013), section 5.2), in double precision, with
@@ -357,7 +357,9 @@ func qrDecomposition*[T; N: static[int]; G](
   result.q = convertPrecision(Matrix[T, N], q)
   result.r = convertPrecision(Matrix[T, N], r)
 
-func gramSchmidt*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
+func gramSchmidt*[T; N: static[int]; G](
+  a: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The columns of a made orthonormal in their order: column k is the unit
@@ -412,22 +414,22 @@ func choleskyFlops*(n: int; complex: bool): int =
                            realTimesFlops(complex))
 
 template luDecompositionFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of luDecomposition for one site of type m
   luFlops(N, isComplexType(T))
 
 template choleskyFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   choleskyFlops(N, isComplexType(T))
 
 template qrDecompositionFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   householderQrFlops(N, isComplexType(T))
 
 template gramSchmidtFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   householderQrFlops(N, isComplexType(T))

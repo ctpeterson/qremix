@@ -60,13 +60,13 @@ func entry*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: float64
 ): Real[P] {.untyped, acceleratorInline.} =
-  convertPrecision(Real[P], Real[D](re))
+  convertPrecision(Real[P], makeReal[D](re))
 
 func entry*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: float64
 ): Complex[P] {.untyped, acceleratorInline.} =
-  convertPrecision(Complex[P], Complex[D](re, im))
+  convertPrecision(Complex[P], makeComplex[D](re, im))
 
 func entry*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
@@ -84,7 +84,7 @@ func entry*[P, L: static[int]](
   for i in 0..<L: putLane(result, i, entry(Complex[P], re, im))
 
 func widened*[P: static[int]](x: Real[P]): Complex[D] {.untyped.} =
-  Complex[D](convertPrecision(Real[D], x).value, 0)
+  makeComplex[D](convertPrecision(Real[D], x).value, 0)
 
 func widened*[P: static[int]](x: Complex[P]): Complex[D] {.untyped.} =
   convertPrecision(Complex[D], x)
@@ -129,10 +129,10 @@ func referenceEntry*[K: static[int]](
 ): Complex[D] =
   ## Entry i, j of an n by n reference matrix
   let k = 2*(n*i + j)
-  Complex[D](flat[k], flat[k + 1])
+  makeComplex[D](flat[k], flat[k + 1])
 
 func distance*[E; N: static[int]; G; K: static[int]](
-  a: Matrix[E, N, G];
+  a: TaggedMatrix[E, N, G];
   flat: array[K, float64]
 ): float64 {.untyped.} =
   ## |a - r| for the reference r, in the Frobenius norm
@@ -143,19 +143,19 @@ func distance*[E; N: static[int]; G; K: static[int]](
   result = sqrt(result)
 
 func realDistance*[E; N: static[int]; G; K: static[int]](
-  a: Matrix[E, N, G];
+  a: TaggedMatrix[E, N, G];
   flat: array[K, float64]
 ): float64 {.untyped.} =
   ## |a - r| for a reference r of real numbers only
   result = 0.0
   for i in 0..<N:
     for j in 0..<N:
-      let d = widened(a[i, j]) - Complex[D](flat[N*i + j], 0.0)
+      let d = widened(a[i, j]) - makeComplex[D](flat[N*i + j], 0.0)
       result += norm2(d).toDouble
   result = sqrt(result)
 
 func widenedMatrix*[E; N: static[int]; G](
-  a: Matrix[E, N, G]
+  a: TaggedMatrix[E, N, G]
 ): Matrix[Complex[D], N] {.untyped.} =
   ## a as a General matrix of Complex[D], for real a too
   result = default(Matrix[Complex[D], N])
@@ -168,7 +168,7 @@ func size*[K: static[int]](flat: array[K, float64]): float64 =
   for x in flat: total += x*x
   sqrt(total)
 
-func matrixSize*[E; N: static[int]; G](a: Matrix[E, N, G]): float64 {.
+func matrixSize*[E; N: static[int]; G](a: TaggedMatrix[E, N, G]): float64 {.
   untyped
 .} =
   ## The Frobenius norm, in double precision
@@ -178,8 +178,8 @@ func matrixSize*[E; N: static[int]; G](a: Matrix[E, N, G]): float64 {.
   result = sqrt(result)
 
 func pairing*[E; F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): float64 {.untyped.} =
   ## Re tr(a† b), in double precision
   result = 0.0
@@ -190,14 +190,14 @@ func pairing*[E; F; N: static[int]; G, H](
         y = widened(b[i, j])
       result += x.re*y.re + x.im*y.im
 
-func unitarityError*[E; N: static[int]; G](u: Matrix[E, N, G]): float64 {.
+func unitarityError*[E; N: static[int]; G](u: TaggedMatrix[E, N, G]): float64 {.
   untyped
 .} =
   ## |u† u - 1|, in double precision
   result = 0.0
   for i in 0..<N:
     for j in 0..<N:
-      var s = Complex[D](if i == j: -1.0 else: 0.0, 0.0)
+      var s = makeComplex[D](if i == j: -1.0 else: 0.0, 0.0)
 
       for k in 0..<N: s = s + conj(widened(u[k, i]))*widened(u[k, j])
       result += norm2(s).toDouble
@@ -275,7 +275,7 @@ template scaled*(n, site, m: untyped): untyped {.untyped.} =
 
 func wrapped*(x: Complex[D]): Complex[D] =
   ## x with its imaginary part in [-π, π]: the difference of two logarithms
-  Complex[D](x.re, x.im - 2*PI*round(x.im/(2*PI)))
+  makeComplex[D](x.re, x.im - 2*PI*round(x.im/(2*PI)))
 
 type CaseKind* = enum
   ## The matrices of a field of cases: general ones, Hermitian ones, and
@@ -362,8 +362,8 @@ proc checkSites*[M, R, F](
       b = packed.view(Read)
       c = dense.view(Read)
 
-    worstPacked = reduce(max) for n in l.sites(Dense):
+    worstPacked.reduce(max) for n in l.sites(Dense):
       return errorOf(F, l.globalLinear(n, UnsetParity), a[n], b[n])
-    worstDense = reduce(max) for n in l.sites(Dense):
+    worstDense.reduce(max) for n in l.sites(Dense):
       return errorOf(F, l.globalLinear(n, UnsetParity), a[n], c[n])
   max(worstPacked, worstDense)

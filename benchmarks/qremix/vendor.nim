@@ -55,14 +55,14 @@ const Budget = 1 shl 28 ## Bytes of a field of matrices, at most
 
 func reciprocal(z: Complex[D]): Complex[D] =
   let size = norm2(z).toDouble
-  Complex[D](z.re/size, -z.im/size)
+  makeComplex[D](z.re/size, -z.im/size)
 
 func inverted[N: static[int]](a: Matrix[Complex[D], N]): Matrix[Complex[D], N] =
   ## Gauss-Jordan elimination with partial pivoting
   var
     m = a
     r = default(Matrix[Complex[D], N])
-  for i in 0..<N: r[i, i] = Complex[D](1, 0)
+  for i in 0..<N: r[i, i] = makeComplex[D](1, 0)
   for k in 0..<N:
     var
       p = k
@@ -102,7 +102,7 @@ func eliminated[N: static[int]](
   var
     m = a
     x = b
-  determinant = Complex[D](1, 0)
+  determinant = makeComplex[D](1, 0)
   for k in 0..<N:
     var
       p = k
@@ -152,7 +152,7 @@ func jacobi[N: static[int]](a: Matrix[Complex[D], N]): Vector[Real[D], N] =
           let g = sqrt(norm2(m[p, q]).toDouble)
           if g > 0:
             let
-              e = Complex[D](m[p, q].re/g, m[p, q].im/g)
+              e = makeComplex[D](m[p, q].re/g, m[p, q].im/g)
               tau = (m[q, q].re - m[p, p].re)/(2*g)
               t = (if tau >= 0: 1.0 else: -1.0)/(abs(tau) + sqrt(1 + tau*tau))
               c = 1/sqrt(1 + t*t)
@@ -170,7 +170,7 @@ func jacobi[N: static[int]](a: Matrix[Complex[D], N]): Vector[Real[D], N] =
               m[p, k] = c*x - s*e*y
               m[q, k] = s*x + c*e*y
   result = default(Vector[Real[D], N])
-  for i in 0..<N: result[i] = Real[D](m[i, i].re)
+  for i in 0..<N: result[i] = makeReal[D](m[i, i].re)
   for i in 0..<N - 1:
     for j in i + 1..<N:
       if result[j].toDouble < result[i].toDouble:
@@ -210,7 +210,7 @@ proc largest[T](l: Lattice[RemixLanes]; e: Field[T]): float64 {.untyped.} =
   result = 0
   within Accelerator:
     let v = e.view(Read)
-    result = reduce(max) for n in l.sites(Dense): return v[n]
+    result.reduce(max) for n in l.sites(Dense): return v[n]
 
 proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
   type C = Complex[D]
@@ -279,7 +279,7 @@ proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
         r = x.view(WriteDiscard)
         s = d.view(WriteDiscard)
       parallel for n in l.sites(Dense):
-        var determinant = Complex[D](0, 0)
+        var determinant = makeComplex[D](0, 0)
         r[n] = eliminated(p[n], q[n], determinant)
         s[n] = determinant
   bench("solve vendor N=" & $N): discard vendorSolve(y, a, v)
@@ -312,7 +312,7 @@ proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
       var worst = 0.0
       for i in 0..<N:
         worst = max(worst, abs(p[n][i].toDouble - q[n][i].toDouble))
-      g[n] = Real[D](worst*worst)
+      g[n] = makeReal[D](worst*worst)
   note("flops eigenvalues", N, sites*vendorFlops(Eigensystems, N, true))
   note("difference eigenvalues", N, sqrt(largest(l, gap)))
 
@@ -327,7 +327,7 @@ proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
             values = jacobi(adj(m)*m)
           var s = default(Vector[Real[D], N])
           for i in 0..<N:
-            s[i] = Real[D](sqrt(max(values[N - 1 - i].toDouble, 0.0)))
+            s[i] = makeReal[D](sqrt(max(values[N - 1 - i].toDouble, 0.0)))
           r[n] = s
     bench("singular values vendor N=" & $N):
       discard vendorSingularValues(z, a)
@@ -340,7 +340,7 @@ proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
         var worst = 0.0
         for i in 0..<N:
           worst = max(worst, abs(p[n][i].toDouble - q[n][i].toDouble))
-        g[n] = Real[D](worst*worst)
+        g[n] = makeReal[D](worst*worst)
     note(
       "flops singular values", N,
       sites*vendorFlops(SingularValueDecompositions, N, true)

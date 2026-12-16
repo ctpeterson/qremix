@@ -44,34 +44,34 @@ proc checkPrecisions[P: static[int]]() {.untyped.} =
     Sp4 = SymplecticMatrix[P, 4]
     Sp6 = SymplecticMatrix[P, 6]
   checkRepresentation(Su3, Su3, "SU(3) fundamental" & p)
-  checkRepresentation(Su2, SpecialUnitaryMatrix[P, 3, Adjoint],
+  checkRepresentation(Su2, SpecialUnitaryMatrixIn[P, 3, Adjoint],
                       "SU(2) adjoint" & p)
-  checkRepresentation(Su3, SpecialUnitaryMatrix[P, 8, Adjoint],
+  checkRepresentation(Su3, SpecialUnitaryMatrixIn[P, 8, Adjoint],
                       "SU(3) adjoint" & p)
-  checkRepresentation(Su4, SpecialUnitaryMatrix[P, 15, Adjoint],
+  checkRepresentation(Su4, SpecialUnitaryMatrixIn[P, 15, Adjoint],
                       "SU(4) adjoint" & p)
-  checkRepresentation(Su3, SpecialUnitaryMatrix[P, 6, TwoIndexSymmetric],
+  checkRepresentation(Su3, SpecialUnitaryMatrixIn[P, 6, TwoIndexSymmetric],
                       "SU(3) symmetric" & p)
-  checkRepresentation(Su4, SpecialUnitaryMatrix[P, 6, TwoIndexAntisymmetric],
+  checkRepresentation(Su4, SpecialUnitaryMatrixIn[P, 6, TwoIndexAntisymmetric],
                       "SU(4) antisymmetric" & p)
-  checkRepresentation(U3, UnitaryMatrix[P, 9, Adjoint], "U(3) adjoint" & p)
-  checkRepresentation(U3, UnitaryMatrix[P, 6, TwoIndexSymmetric],
+  checkRepresentation(U3, UnitaryMatrixIn[P, 9, Adjoint], "U(3) adjoint" & p)
+  checkRepresentation(U3, UnitaryMatrixIn[P, 6, TwoIndexSymmetric],
                       "U(3) symmetric" & p)
-  checkRepresentation(So3, SpecialOrthogonalMatrix[P, 3, Adjoint],
+  checkRepresentation(So3, SpecialOrthogonalMatrixIn[P, 3, Adjoint],
                       "SO(3) adjoint" & p)
-  checkRepresentation(So3, SpecialOrthogonalMatrix[P, 5, TwoIndexSymmetric],
+  checkRepresentation(So3, SpecialOrthogonalMatrixIn[P, 5, TwoIndexSymmetric],
                       "SO(3) symmetric" & p)
-  checkRepresentation(O4, OrthogonalMatrix[P, 6, TwoIndexAntisymmetric],
+  checkRepresentation(O4, OrthogonalMatrixIn[P, 6, TwoIndexAntisymmetric],
                       "O(4) antisymmetric" & p)
-  checkRepresentation(O4, OrthogonalMatrix[P, 9, TwoIndexSymmetric],
+  checkRepresentation(O4, OrthogonalMatrixIn[P, 9, TwoIndexSymmetric],
                       "O(4) symmetric" & p)
-  checkRepresentation(Sp4, SymplecticMatrix[P, 10, Adjoint],
+  checkRepresentation(Sp4, SymplecticMatrixIn[P, 10, Adjoint],
                       "Sp(4) adjoint" & p)
-  checkRepresentation(Sp4, SymplecticMatrix[P, 5, TwoIndexAntisymmetric],
+  checkRepresentation(Sp4, SymplecticMatrixIn[P, 5, TwoIndexAntisymmetric],
                       "Sp(4) antisymmetric" & p)
-  checkRepresentation(Sp6, SymplecticMatrix[P, 14, TwoIndexAntisymmetric],
+  checkRepresentation(Sp6, SymplecticMatrixIn[P, 14, TwoIndexAntisymmetric],
                       "Sp(6) antisymmetric" & p)
-  checkRepresentation(Sp4, SymplecticMatrix[P, 10, TwoIndexSymmetric],
+  checkRepresentation(Sp4, SymplecticMatrixIn[P, 10, TwoIndexSymmetric],
                       "Sp(4) symmetric" & p)
   checkAdjoint(Su2, "SU(2)" & p)
   checkAdjoint(Su3, "SU(3)" & p)

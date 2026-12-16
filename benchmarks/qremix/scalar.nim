@@ -66,7 +66,7 @@ proc action(phi: Field[Real[D]]; s: Stencil[Near]): float64 =
         x = phi.view(Read)
         h = s.view(Read)
 
-      return reduce for n in l.sites(Packed): return density(x, h, n)
+      result.reduce for n in l.sites(Packed): return density(x, h, n)
 
 proc energy(phi, p: Field[Real[D]]; s: Stencil[Near]): float64 =
   let l = phi.lattice
@@ -78,7 +78,7 @@ proc energy(phi, p: Field[Real[D]]; s: Stencil[Near]): float64 =
         m = p.view(Read)
         h = s.view(Read)
 
-      return reduce for n in l.sites(Packed):
+      result.reduce for n in l.sites(Packed):
         return 0.5*m[n]*m[n] + density(x, h, n)
 
 proc force(f: var Field[Real[D]]; phi: Field[Real[D]]; s: Stencil[Near]) =
@@ -151,8 +151,8 @@ proc main() =
       let
         at = l.globalCoords(n, UnsetParity)
         k = at[0] + 3*at[1] + 5*at[2] + 7*at[3]
-      x[n] = Real[D](0.1*float64(k mod 11) - 0.5)
-      y[n] = Real[D](0.1*float64(k*k mod 13) - 0.6)
+      x[n] = makeReal[D](0.1*float64(k mod 11) - 0.5)
+      y[n] = makeReal[D](0.1*float64(k*k mod 13) - 0.6)
 
   bench("scalar action"): number = action(start, s)
   report("scalar action", number)

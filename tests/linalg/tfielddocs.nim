@@ -49,7 +49,7 @@ proc traces[T](u: Field[T]): float64 {.untyped.} =
   let l = u.lattice
   within Accelerator:
     let a = u.view(Read)
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       let one = identity(typeof(general(a[n][0])))
       return redot(one, general(a[n][0])) + redot(one, general(a[n][1])) +
         redot(one, general(a[n][2])) + redot(one, general(a[n][3]))
@@ -75,7 +75,7 @@ proc fieldsExample(l: Lattice[RemixLanes]) =
 
 # sitewise.nim
 proc asGeneral*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, G], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, general, K)       # result[n][k] = general(x[n][k])
@@ -164,11 +164,11 @@ proc algebrasExample(l: Lattice[RemixLanes]) =
     f = lieAlgebraProjection(g, SpecialUnitaryMatrix[D, 3]) # g of general
     c = coordinates(p)          # Vector[Vector[Real[D], 8], 4] on each site
     a = adjointAction(u)        # Vector[Matrix[Real[D], 8], 4]
-    v = representation(u, SpecialUnitaryMatrix[D, 8, Adjoint])
+    v = representation(u, SpecialUnitaryMatrixIn[D, 8, Adjoint])
   expectType(f, Field[Algebras], "fieldalgebras.nim f")
   expectType(c, Field[Vector[Vector[Real[D], 8], 4]], "fieldalgebras.nim c")
   expectType(a, Field[Vector[Matrix[Real[D], 8], 4]], "fieldalgebras.nim a")
-  expectType(v, Field[Vector[SpecialUnitaryMatrix[D, 8, Adjoint], 4]],
+  expectType(v, Field[Vector[SpecialUnitaryMatrixIn[D, 8, Adjoint], 4]],
              "fieldalgebras.nim v")
   let
     cs = coordinatesOf(p, Dimension[8], Real[D])

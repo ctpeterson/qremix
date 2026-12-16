@@ -24,9 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Sums by block: `reduce(coarse) for n in fine.sites(Packed)` gives a field
-## on the coarser lattice whose sites have the sums of what the sites of their
-## blocks return, and `c := reduce(coarse) for ...` writes them to c. A first
+## Sums by block. `c.reduce(coarse) for n in fine.sites(Packed)` writes the
+## sums of what the sites of each block return into c on coarse. A first
 ## loop sums parts of blocks on a lattice between the two, with at most
 ## MaxParts parts in a block, and a second adds the parts of each block. The
 ## parts and their order depend on the lattices alone, so sums do not depend
@@ -46,11 +45,11 @@ type
 let recentParts = PartsCache(known: @[])
 
 template remixCoarseOf(how: typed): untyped {.untyped.} =
-  ## The lattice of `reduce(how) for`
+  ## The lattice of `c.reduce(how) for`
   when how is Lattice[RemixLanes]: how
   else:
     {.error: "a reduction is a sum, min or max, or by the blocks of a " &
-             "coarser lattice, `reduce(coarse) for`".}
+             "coarser lattice, `c.reduce(coarse) for`".}
 
 template remixBlockSample(x: untyped): untyped {.untyped.} =
   ## What a block sum has for what a site returns
@@ -150,7 +149,7 @@ func remixBlockValue[P, L, N: static[int]](
   for i in 0..<N: result.data[i] = remixBlockValue(x.data[i])
 
 func remixBlockValue[P, N: static[int]; G](
-  x: Matrix[Complex[P], N, G]
+  x: TaggedMatrix[Complex[P], N, G]
 ): Matrix[Complex[D], N] {.untyped.} =
   result = default(Matrix[Complex[D], N])
   for i in 0..<N:
@@ -158,7 +157,7 @@ func remixBlockValue[P, N: static[int]; G](
       result.data[i][j] = remixBlockValue(x.data[i][j])
 
 func remixBlockValue[P, L, N: static[int]; G](
-  x: Matrix[PackedComplex[P, L], N, G]
+  x: TaggedMatrix[PackedComplex[P, L], N, G]
 ): Matrix[Complex[D], N] {.untyped.} =
   result = default(Matrix[Complex[D], N])
   for i in 0..<N:
@@ -166,7 +165,7 @@ func remixBlockValue[P, L, N: static[int]; G](
       result.data[i][j] = remixBlockValue(x.data[i][j])
 
 func remixBlockValue[P, N: static[int]; G](
-  x: Matrix[Real[P], N, G]
+  x: TaggedMatrix[Real[P], N, G]
 ): Matrix[Real[D], N] {.untyped.} =
   result = default(Matrix[Real[D], N])
   for i in 0..<N:
@@ -174,7 +173,7 @@ func remixBlockValue[P, N: static[int]; G](
       result.data[i][j] = remixBlockValue(x.data[i][j])
 
 func remixBlockValue[P, L, N: static[int]; G](
-  x: Matrix[Word[Real[P], L], N, G]
+  x: TaggedMatrix[Word[Real[P], L], N, G]
 ): Matrix[Real[D], N] {.untyped.} =
   result = default(Matrix[Real[D], N])
   for i in 0..<N:
@@ -197,7 +196,7 @@ func remixBlockPart[P, T](
   ## What a site returns, in the type of the sum
   when T is P: x
   elif T is SomeFloat:
-    when P is Real: real[D](float64(x))
+    when P is Real[D]: real[D](float64(x))
     else:
       result = default(P)
       for lane in 0..<len(result.data):

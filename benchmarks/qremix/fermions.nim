@@ -34,7 +34,7 @@ const
   Tolerance* = 1.0e-8 ## Of the solvers, relative to the source
 
 type
-  Color* = Vector[Complex[D]]
+  Color* = Vector[Complex[D], nc]
   Hops* = Vector[Su3, 8] ## The links to the neighbours, forward and backward
 
 func sign(x: Coordinates; mu: int): float64 {.acceleratorInline.} =

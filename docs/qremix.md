@@ -8,9 +8,9 @@ Much of the design described here comes from the Grid library. [Attribution](../
 
 Pass the global periodic extents to `newLattice(dimensions, mpi = rankGrid, simd = laneGrid)`. Either grid can be omitted. The process grid has one factor per dimension and its product must match the communicator size. MPI Cartesian rank numbering varies fastest in the last dimension. Local coordinates, outer sites and SIMD lanes vary fastest in dimension zero. The default logical SIMD width is four across all precisions. Set it for the build with `--define RemixLanes=8`, for example. The SIMD factors must divide the local extents and multiply to that width. The descriptor supports one through eight dimensions.
 
-`Real[H]`, `Real[S]` and `Real[D]` store half, single and double precision. For a real scalar field, write `var psi = lattice.newField(Real[D])` and construct site values with `Real[D](value)`. Use `Complex[S](re, im)` for a single-precision complex value. Omitting the imaginary part sets it to zero. The same `Vector[T,N]` and `Matrix[T,N]` value types work in kernels and in field constructors. Omitting `N` uses `nc`, whose default is three. Set `--define nc=5` at build time to change it. Unlabelled matrix multiplication contracts the outermost axis. Scalar addition to a matrix adds the scalar along its diagonal. `lattice.DiracFermion()` and `lattice.HalfFermion()` allocate double-complex fields with four or two spin components and `nc` colors. An explicit `lattice.newField(SpinorSite[S,4])` selects single precision. A gauge field has a matrix for each direction: `lattice.newField(Vector[Matrix[Complex[D]], 4])` in four dimensions, or `Vector[Matrix[Complex[D]], N]` in `N`. Use `applyAt(a, v, 1)` for contraction along the inner axis of nested vectors. `tensorProduct(a, b)` puts the left operand’s indices on the outside.
+`Real[H]`, `Real[S]` and `Real[D]` store half, single and double precision. For a real scalar field, write `var psi = lattice.newField(Real[D])` and construct site values with `makeReal[D](value)`. Use `makeComplex[S](re, im)` for a single-precision complex value. Omitting the imaginary part sets it to zero. The same `Vector[T,N]` and `Matrix[T,N]` value types work in kernels and in field constructors. Use `nc` for the number of colors, which defaults to three. `Matrix[T, N]` is an alias for `TaggedMatrix[T, N, General]`. Set `--define nc=5` at build time to change it. Unlabelled matrix multiplication contracts the outermost axis. Scalar addition to a matrix adds the scalar along its diagonal. `lattice.DiracFermion()` and `lattice.HalfFermion()` allocate double-complex fields with four or two spin components and `nc` colors. An explicit `lattice.newField(SpinorSite[S,4])` selects single precision. A gauge field has a matrix for each direction: `lattice.newField(Vector[Matrix[Complex[D], nc], 4])` in four dimensions, or `Vector[Matrix[Complex[D], nc], N]` in `N`. Use `applyAt(a, v, 1)` for contraction along the inner axis of nested vectors. `tensorProduct(a, b)` puts the left operand’s indices on the outside.
 
-A matrix can name the group or Lie algebra it is in. `SpecialUnitaryMatrix[D, 3]` is an SU(3) matrix and `SpecialUnitaryAlgebraMatrix[D, 3]` an element of su(3). The same names exist for `Orthogonal`, `SpecialOrthogonal`, `Unitary`, `Symplectic` and `SpecialSymplectic`. Each takes the precision and the size of the matrix, and optionally a representation: `Fundamental` (the default), `Adjoint`, `TwoIndexSymmetric` or `TwoIndexAntisymmetric`. The size is that of the matrix, so `SpecialUnitaryMatrix[D, 8, Adjoint]` is SU(3) in its adjoint representation. Orthogonal matrices hold real numbers, and the others complex ones. These are ordinary matrices, with the same layout and packing, whose type also records their set. A product of two matrices of one group stays in it, and so do sums and real multiples of elements of one algebra. Any other result is an ordinary `Matrix`. An algebra element is the X whose exponential is in the group: antisymmetric, or antihermitian and for SU(N) traceless, as in lattice codes. `SpecialUnitaryVector[D, 3]` and the other vector names are the ordinary vectors that these matrices act on.
+A matrix can name the group or Lie algebra it is in. `SpecialUnitaryMatrix[D, 3]` is an SU(3) matrix and `SpecialUnitaryAlgebraMatrix[D, 3]` an element of su(3). The same names exist for `Orthogonal`, `SpecialOrthogonal`, `Unitary`, `Symplectic` and `SpecialSymplectic`. Each takes the precision and the matrix size. For representations other than `Fundamental`, append `In` to the name and pass `Adjoint`, `TwoIndexSymmetric` or `TwoIndexAntisymmetric` as the third argument. The size is that of the matrix, so `SpecialUnitaryMatrixIn[D, 8, Adjoint]` is SU(3) in its adjoint representation. Orthogonal matrices hold real numbers, and the others complex ones. These are ordinary matrices, with the same layout and packing, whose type also records their set. A product of two matrices of one group stays in it, and so do sums and real multiples of elements of one algebra. Any other result is an ordinary `Matrix`. An algebra element is the X whose exponential is in the group: antisymmetric, or antihermitian and for SU(N) traceless, as in lattice codes. `SpecialUnitaryVector[D, 3]` and the other vector names are the ordinary vectors that these matrices act on.
 
 ```nim
 var links = lattice.newField(Vector[SpecialUnitaryMatrix[D, 3], 4])
@@ -69,7 +69,7 @@ Access checks of sites and components take time. Programs that work can be built
 
 ## Loops over sites
 
-`parallel for` runs a loop over the sites of a lattice on all threads of the rank, or as a kernel of its device. `reduce for` does that and returns a value.
+`parallel for` runs a loop over the sites of a lattice on all threads of the rank, or as a kernel of its device. `total.reduce for` runs the loop and writes the sum to `total`.
 
 | Sites | What the body gets |
 | --- | --- |
@@ -94,7 +94,8 @@ In a kernel for a GPU, each call of such a procedure is replaced by its body, so
 ```nim
 within Accelerator:
   let p = psi.view(Read)
-  let energy = reduce for n in lattice.sites(Packed):
+  var energy: float64
+  energy.reduce for n in lattice.sites(Packed):
     return 0.5*norm2(p[n])
 ```
 
@@ -106,14 +107,14 @@ The result is the sum of what all sites return, over threads, devices and ranks.
 | Integers, `bool` | `int`. For `bool`, how many are true. |
 | `Complex` | `Complex[D]` |
 | `Vector`, `Matrix` | The same, in double precision |
-| Tuples of these | A tuple, as in `let (a, b) = reduce for ...` |
+| Tuples of these | A tuple of the corresponding result types |
 
 In `Packed` loops on a CPU, sites return the words that arithmetic on views gives.
 
-- `reduce(max) for` and `reduce(min) for` find the largest and smallest of real numbers or integers.
+- `largest.reduce(max) for` and `least.reduce(min) for` find the largest and smallest of real numbers or integers.
 - `return` can be anywhere in the body, except in an inner loop if it is the last one. Sites that end without it do not count. Every `return` must give the same type.
 - Sites can write to views before they return, which is cheaper than two loops.
-- The loop is a value like any other: `let x = 0.5*reduce for ...`, `total += reduce for ...` or `return reduce for ...`.
+- Declare a mutable destination before the loop. To return the sum from a procedure, write `result.reduce for n in lattice.sites(Packed):` and return each contribution inside the loop.
 - Loops that read neighbours [overlap](#overlapping-halo-exchange-with-computation) their halo exchange.
 
 The result does not depend on the number of threads, as sites are always added up in the same order. It can differ in the last digits between builds with different lanes, backends or ranks.
@@ -155,18 +156,21 @@ parallel for n in four.sites(Packed):
 
 ### Sums by block
 
-`reduce(coarse) for` sums what the sites of each block return, into a new field on `coarse` at double precision:
+Use a field on `coarse` as the destination. Each site of that field receives the sum over its block. For complex scalar inputs, the following loops compute sums, squared norms and inner products.
 
 ```nim
-let c = reduce(coarse) for n in five.sites(Packed):
+var
+  c = coarse.newField(Complex[D])
+  norms = coarse.newField(Real[D])
+c.reduce(coarse) for n in five.sites(Packed):
   return psi[n]
-stash norms := reduce(coarse) for n in four.sites(Packed):
+norms.reduce(coarse) for n in four.sites(Packed):
   return norm2(psi[n])
-c := reduce(coarse) for n in five.sites(Packed):  # writes to c
+c.reduce(coarse) for n in five.sites(Packed):
   return dot(chi[n], psi[n])
 ```
 
-Sites return one value: a real or complex number, or a vector or a matrix of these. `fork` and `stash` declare the new field without copying it. `:=` writes the sums into a field on `coarse` at its own precision, without a new one. The field can have views right after the loop. Blocks are summed in parts, at most 16 of them, and then the parts are added. The parts and their order depend only on the lattices, so the sums do not depend on the number of threads or ranks.
+Sites return one value: a real or complex number, or a vector or a matrix of these. The destination field receives the sums at its own precision. The field can have views right after the loop. Blocks are summed in parts, at most 16 of them, and then the parts are added. The parts and their order depend only on the lattices, so the sums do not depend on the number of threads or ranks.
 
 `blockSum(f, coarse)`, `blockInnerProduct(a, b, coarse)` and `blockNorm2(f, coarse)` are such loops. A basis is one field of `Vector[T, N]`, whose sites hold N vectors of the type T of another field. `f.blockProject(basis, coarse)` gives the components of f along it in each block, and `c.blockPromote(basis)` makes a field like f from them, as multigrid does.
 
@@ -176,15 +180,15 @@ Inside a context, expressions such as `y = a*x + y` lower to the same site-loop 
 
 ### Copies
 
-Assigning a field with `=` never copies it: a field cannot be copied by accident. Copies are written out.
+Use `{.copy.}` to give a new field its own storage. Use `:=` to copy into an existing field. Plain `=` never copies a field.
 
 ```nim
-fork trial := u   # declares the var trial, a new field with the values of u
-stash old := u    # declares the let old in the same way, so it can only be read
-trial := old      # copies the values of old into trial, which keeps its storage
+var trial {.copy.} = u  # an independent field that can change
+let old {.copy.} = u    # an independent field that can only be read
+trial := old            # restore the values in the storage of trial
 ```
 
-A fork or a stash has the lattice, the layout and the parity of its source, and storage of its own. `:=` takes a field of the same type on its right, inside a context or outside one; an expression is assigned with `=`. A field that has no storage yet gets its own from `:=`. `fork trial = u` is a compile error that asks for `:=`; `patches/word-assignments.patch` lets the parser give it to `fork` as an assignment, which Nim reads as a command with a named argument.
+A field declared with `{.copy.}` has the lattice, the layout and the parity of its source, and storage of its own. `:=` takes a field of the same type on its right, inside a context or outside one. Assign an expression with `=`. A field that has no storage yet gets its own from `:=`.
 
 ### Choosing values site by site
 
@@ -200,13 +204,13 @@ within Accelerator:
 
   parallel for n in lattice.sites(Packed):
     b[n] = case lattice.coordinate(n, 0, UnsetParity)
-      of 0, 15: Real[D](1)
-      of 1..3: Real[D](2)
-      elif a[n] > 0.0: Real[D](3)
-      else: Real[D](4)
+      of 0, 15: makeReal[D](1)
+      of 1..3: makeReal[D](2)
+      elif a[n] > 0.0: makeReal[D](3)
+      else: makeReal[D](4)
     if a[n] < -10.0:
       e[n] = 2.0*a[n]
-      f[n] = Real[D](-1)
+      f[n] = makeReal[D](-1)
     elif a[n] > 10.0:
       e[n] += 1
 ```
@@ -214,11 +218,11 @@ within Accelerator:
 Every branch is computed at every site, and each site takes the values of the branch that holds there. Where the conditions are bools and the selector is one value, as in `Dense` loops, in `Packed` loops on a GPU and outside loops, the `if` or `case` is ordinary and runs one branch.
 
 - With fields or masks, branches assign, update with `+=` and the like, declare `let`s, and hold more such `if`s and `case`s. Their statements run in order, as in any branch: each reads what those before it have assigned, and a later assignment replaces an earlier one. A branch that assigns a part of a target, such as `v[n][0]`, cannot then read the whole of it. A target keeps its value at sites where no branch assigns it, so it needs one before, and an `if` or a `case` with a value needs an `else`. The compiler diagnoses the rest.
-- The branches of an `if` or a `case` with a value give one type, as in Nim: `else: Real[D](0)`, not `else: 0.0`. This holds on every target, since the same code runs as it is written where conditions are bools, as on a GPU.
+- The branches of an `if` or a `case` with a value give one type, as in Nim: `else: makeReal[D](0)`, not `else: 0.0`. This holds on every target, since the same code runs as it is written where conditions are bools, as on a GPU.
 - In a `case`, `of` takes values of the selector, ranges such as `1..3` or `4..<6`, and `of true` or `of false` for a mask, which need no `else` together. `elif` adds a condition. Nimony's own `case` has neither `elif` nor `..<`, but a `case` in a context has both, with bools as with masks.
 - Since every branch runs, an integer division by zero in one that does not hold still traps, and an expensive branch costs at every site.
 - QrEmiX reads `if` and `case` in contexts and the kernels in them, not in the procedures that kernels call.
-- A site of a `reduce for` can return a mask, which counts its true lanes, or `if a[n] < 0.0: 1 else: 0`.
+- A site in a reduction can return a mask, which counts its true lanes, or `if a[n] < 0.0: 1 else: 0`.
 
 A procedure that branches takes one site. A `Packed` loop calls it at each site of its word with [`n.unpack()`](#lattices-of-a-family), which on a GPU gives the site `n` itself, and keeps its words for the rest:
 
@@ -390,7 +394,7 @@ reverse.seed 1.0 # the cotangent of the result
 within Accelerator: p -= dt*reverse.cotangent(u)
 ```
 
-`reverse.run` records the call and returns its value, and `seed` carries a cotangent back through what it recorded. Running it again forgets the last call. `reverse.cotangent(u)` is the field that the functor added the cotangent of `u` up in, and lasts as long as the functor does: `stash force := reverse.cotangent(u)` keeps a copy.
+`reverse.run` records the call and returns its value, and `seed` carries a cotangent back through what it recorded. Running it again forgets the last call. `reverse.cotangent(u)` is the field that the functor added the cotangent of `u` up in, and lasts as long as the functor does: `let force {.copy.} = reverse.cotangent(u)` keeps a copy.
 
 Another type can be differentiated once it has `differentiable`, `zeroOf`, `duplicate` and `accumulate`, as fields and `float64` have. Rules for an operation that is not a smooth procedure are overloads that take `TangentPass()` or `CotangentPass()` first, like the ones for the arithmetic of `float64` in [smooth.nim](../src/qremix/field/smooth.nim).
 
@@ -460,7 +464,7 @@ sequester IO[Read]("lattice.lime"): u.read()
 | `NumPy` | Any fields, as arrays `a[x, y, z, t, i, j]` |
 | `Binary` | The values of any fields and nothing else. Name this format to read it. |
 
-A field's sites can hold reals and complex numbers of every precision, integers, vectors, matrices, and objects such as the states of random number generators. Saving the field from `newRNGField` saves the generators. Reading converts between precisions, and `precision = S` or `D` selects the one to write. A gauge field is either one field of `Vector[Matrix[Complex[D]], 4]` or an array of matrix fields, and one can be read from a file of the other.
+A field's sites can hold reals and complex numbers of every precision, integers, vectors, matrices, and objects such as the states of random number generators. Saving the field from `newRNGField` saves the generators. Reading converts between precisions, and `precision = S` or `D` selects the one to write. A gauge field is either one field of `Vector[Matrix[Complex[D], nc], 4]` or an array of matrix fields, and one can be read from a file of the other.
 
 A file is the same for every number of ranks and every storage layout. Reading verifies its checksum if it has one. A new file takes the place of an old one only when it is complete. All ranks must open, read and write it together, and all raise the same error: `IOError` if the file cannot be read or written, `ValueError` if its contents are wrong.
 

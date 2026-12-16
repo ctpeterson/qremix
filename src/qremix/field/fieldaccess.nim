@@ -198,8 +198,8 @@ converter value*[T, A; N: static[int]](
   loadCell(v)
 
 converter value*[T, A; N: static[int]; G](
-  v: SiteCell[Matrix[T, N, G], A]
-): Matrix[T, N, G] {.untyped, sideEffect, acceleratorInline.} =
+  v: SiteCell[TaggedMatrix[T, N, G], A]
+): TaggedMatrix[T, N, G] {.untyped, sideEffect, acceleratorInline.} =
   loadCell(v)
 
 func value*[T](v: T): T {.acceleratorInline.} =
@@ -248,10 +248,10 @@ proc `[]`*[T, A; N: static[int]](
   loadCell(element(v, componentIndex(i, N - 1), T))
 
 proc `[]`*[T, A; N, K: static[int]; G](
-  v: SiteCell[Vector[Matrix[T, K, G], N], A];
+  v: SiteCell[Vector[TaggedMatrix[T, K, G], N], A];
   i: int
-): SiteCell[Matrix[T, K, G], A] {.untyped, acceleratorInline.} =
-  element(v, componentIndex(i, N - 1), Matrix[T, K, G])
+): SiteCell[TaggedMatrix[T, K, G], A] {.untyped, acceleratorInline.} =
+  element(v, componentIndex(i, N - 1), TaggedMatrix[T, K, G])
 
 proc `[]`*[T, A; N, K: static[int]](
   v: SiteCell[Vector[Vector[T, K], N], A];
@@ -260,25 +260,25 @@ proc `[]`*[T, A; N, K: static[int]](
   element(v, componentIndex(i, N - 1), Vector[T, K])
 
 proc `[]`*[T, A; N: static[int]; G](
-  v: SiteCell[Matrix[T, N, G], A];
+  v: SiteCell[TaggedMatrix[T, N, G], A];
   i: int,
   j: int
 ): T {.untyped, acceleratorInline.} =
   loadCell(element(v, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T))
 
 proc `[]`*[T, A; N, K: static[int]; G, H](
-  v: SiteCell[Matrix[Matrix[T, K, H], N, G], A];
+  v: SiteCell[TaggedMatrix[TaggedMatrix[T, K, H], N, G], A];
   i: int,
   j: int
-): SiteCell[Matrix[T, K, H], A] {.untyped, acceleratorInline.} =
+): SiteCell[TaggedMatrix[T, K, H], A] {.untyped, acceleratorInline.} =
   element(
     v,
     componentIndex(i, N - 1)*N + componentIndex(j, N - 1),
-    Matrix[T, K, H]
+    TaggedMatrix[T, K, H]
   )
 
 proc `[]`*[T, A; N, K: static[int]; G](
-  v: SiteCell[Matrix[Vector[T, K], N, G], A];
+  v: SiteCell[TaggedMatrix[Vector[T, K], N, G], A];
   i: int,
   j: int
 ): SiteCell[Vector[T, K], A] {.untyped.} =
@@ -312,7 +312,7 @@ proc `[]=`*[T, A, X; N: static[int]](
   writeCell(element(v, componentIndex(i, N - 1), T), x)
 
 proc `[]=`*[T, A, X; N: static[int]; G](
-  v: SiteCell[Matrix[T, N, G], A];
+  v: SiteCell[TaggedMatrix[T, N, G], A];
   i: int,
   j: int;
   x: X
@@ -374,13 +374,13 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
   )
 
 proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
-  v: FieldView[Matrix[T, N, G], M];
+  v: FieldView[TaggedMatrix[T, N, G], M];
   n: LaneIndex[L]
-): SiteCell[Matrix[T, N, G], HostAddress] {.untyped.} =
+): SiteCell[TaggedMatrix[T, N, G], HostAddress] {.untyped.} =
   discard baseAt(v, n)
-  SiteCell[Matrix[T, N, G], HostAddress](
+  SiteCell[TaggedMatrix[T, N, G], HostAddress](
     address: address(v),
-    offset: laneOffset(n, v.order, Matrix[T, N, G]),
+    offset: laneOffset(n, v.order, TaggedMatrix[T, N, G]),
     lane: if v.order == Lexicographic: -1 else: n.lane
   )
 
@@ -397,10 +397,10 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
   )
 
 proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
-  v: FieldView[Matrix[T, N, G], M];
+  v: FieldView[TaggedMatrix[T, N, G], M];
   n: PackedIndex[L]
-): SiteCell[Matrix[packedType(T, L), N, G], HostAddress] {.untyped.} =
-  type P = Matrix[packedType(T, L), N, G]
+): SiteCell[TaggedMatrix[packedType(T, L), N, G], HostAddress] {.untyped.} =
+  type P = TaggedMatrix[packedType(T, L), N, G]
   discard baseAt(v, n)
   SiteCell[P, HostAddress](
     address: address(v),
@@ -461,13 +461,15 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
   )
 
 proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
-  v: KernelView[Matrix[T, N, G], M];
+  v: KernelView[TaggedMatrix[T, N, G], M];
   n: LaneIndex[L]
-): SiteCell[Matrix[T, N, G], KernelAddress] {.untyped, acceleratorInline.} =
+): SiteCell[TaggedMatrix[T, N, G], KernelAddress] {.
+  untyped, acceleratorInline
+.} =
   discard baseAt(v, n)
-  SiteCell[Matrix[T, N, G], KernelAddress](
+  SiteCell[TaggedMatrix[T, N, G], KernelAddress](
     address: address(v),
-    offset: laneOffset(n, v.order, Matrix[T, N, G]),
+    offset: laneOffset(n, v.order, TaggedMatrix[T, N, G]),
     lane: if v.order == Lexicographic: -1 else: n.lane
   )
 
@@ -484,10 +486,10 @@ proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]](
   )
 
 proc `[]`*[T; M: Write|WriteDiscard; L, N: static[int]; G](
-  v: KernelView[Matrix[T, N, G], M];
+  v: KernelView[TaggedMatrix[T, N, G], M];
   n: PackedIndex[L]
-): SiteCell[Matrix[packedType(T, L), N, G], KernelAddress] {.untyped.} =
-  type P = Matrix[packedType(T, L), N, G]
+): SiteCell[TaggedMatrix[packedType(T, L), N, G], KernelAddress] {.untyped.} =
+  type P = TaggedMatrix[packedType(T, L), N, G]
   discard baseAt(v, n)
   SiteCell[P, KernelAddress](
     address: address(v),
@@ -554,7 +556,7 @@ template sitePart[T, M, I; N: static[int]](
   readPart(v, n, componentIndex(i, N - 1), T)
 
 template sitePart[T, M, I; N: static[int]; G](
-  v: KernelView[Matrix[T, N, G], M];
+  v: KernelView[TaggedMatrix[T, N, G], M];
   n: I;
   i: int,
   j: int
@@ -562,17 +564,17 @@ template sitePart[T, M, I; N: static[int]; G](
   readPart(v, n, componentIndex(i, N - 1)*N + componentIndex(j, N - 1), T)
 
 proc putProduct[M: Write|WriteDiscard; P, L, N: static[int]; G, GX, GY](
-  z: KernelView[Matrix[Complex[P], N, G], M];
+  z: KernelView[TaggedMatrix[Complex[P], N, G], M];
   n: PackedIndex[L];
-  x: KernelView[Matrix[Complex[P], N, GX], Read],
-  y: KernelView[Matrix[Complex[P], N, GY], Read]
+  x: KernelView[TaggedMatrix[Complex[P], N, GX], Read],
+  y: KernelView[TaggedMatrix[Complex[P], N, GY], Read]
 ) {.untyped.} =
   # The sets of the matrices only decide what the product's type is, which
   # its assignment checks: the layout is the same.
   type
-    Site = Matrix[PackedComplex[P, L], N, G]
-    Left = Matrix[PackedComplex[P, L], N, GX]
-    Right = Matrix[PackedComplex[P, L], N, GY]
+    Site = TaggedMatrix[PackedComplex[P, L], N, G]
+    Left = TaggedMatrix[PackedComplex[P, L], N, GX]
+    Right = TaggedMatrix[PackedComplex[P, L], N, GY]
   let
     offset = sizeof(Site)*n.outer
     a = cast[ptr Left](offsetPointer(baseAt(x, n), offset))

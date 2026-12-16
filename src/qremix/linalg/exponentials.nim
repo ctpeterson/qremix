@@ -277,7 +277,7 @@ func generalExpTangent[T; N: static[int]](
     let (r, dr) = expm1Scaled(x, dx)
     dr
 
-func exp*[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N] {.
+func exp*[T; N: static[int]; G](x: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## e^x of any matrix, a general matrix: by scaling and squaring a truncated
@@ -292,8 +292,8 @@ func exp*[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N] {.
 # the group element as a general matrix, which the entry points tag.
 
 func traceOfProduct[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): T {.untyped, acceleratorInline.} =
   ## tr(a b), without the rest of the product
   result = a[0, 0]*b[0, 0]
@@ -302,7 +302,7 @@ func traceOfProduct[T; N: static[int]; G, H](
       if i + j > 0: result = result + a[i, j]*b[j, i]
 
 func su2Exp[T; G](
-  x: Matrix[T, 2, G]
+  x: TaggedMatrix[T, 2, G]
 ): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## e^x = cos θ + (sin θ/θ) x, since x² = -θ² for traceless antihermitian
   ## 2×2 x, with θ² = |x|²/2 (Higham, Functions of Matrices (2008), §1.2)
@@ -310,8 +310,8 @@ func su2Exp[T; G](
   entryOf(T, cos(theta)) + sinc(theta)*general(x)
 
 func su2Tangent[T; G, H](
-  x: Matrix[T, 2, G];
-  e: Matrix[T, 2, H]
+  x: TaggedMatrix[T, 2, G];
+  e: TaggedMatrix[T, 2, H]
 ): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## The tangent of su2Exp along any e = τ + e₀, e₀ traceless. A traceless
   ## y has y² = q, q = tr y²/2, and e^y = C(q) + S(q) y with C = cosh √q and
@@ -478,7 +478,7 @@ func su3ClosedTangent[R, C, B](
   ]
 
 func su3Exp[T; G](
-  x: Matrix[T, 3, G]
+  x: TaggedMatrix[T, 3, G]
 ): Matrix[T, 3] {.untyped, acceleratorInline.} =
   ## e^x = a₀ + a₁ x + a₂ x² for traceless antihermitian 3×3 x, with
   ## x³ = t x + d, t = tr x²/2 = -c₁ and d = det x = -i c₀: the closed
@@ -499,8 +499,8 @@ func su3Exp[T; G](
   a[0] + a[1]*y + a[2]*y2
 
 func su3Tangent[T; G, H](
-  x: Matrix[T, 3, G];
-  e: Matrix[T, 3, H]
+  x: TaggedMatrix[T, 3, G];
+  e: TaggedMatrix[T, 3, H]
 ): Matrix[T, 3] {.untyped, acceleratorInline.} =
   ## The tangent of su3Exp along any e = τ + e₀, e₀ traceless:
   ## τ e^x + Σⱼ daⱼ xʲ + a₁ e₀ + a₂ (e₀ x + x e₀), with the tangents daⱼ of
@@ -529,7 +529,7 @@ func su3Tangent[T; G, H](
     tau*(a[0] + a[1]*y + a[2]*y2)
 
 func rodrigues[T; G](
-  x: Matrix[T, 3, G]
+  x: TaggedMatrix[T, 3, G]
 ): Matrix[T, 3] {.untyped, acceleratorInline.} =
   ## e^x = 1 + (sin θ/θ) x + (1 - cos θ)/θ² x² for 3×3 x with x³ = -θ² x,
   ## θ² = |x|²/2: Rodrigues' formula (O. Rodrigues, J. Math. Pures Appl. 5
@@ -542,7 +542,7 @@ func rodrigues[T; G](
   1.0 + sinc(theta)*y + (0.5*s*s)*(y*y)
 
 func so2Exp[T; G](
-  x: Matrix[T, 2, G]
+  x: TaggedMatrix[T, 2, G]
 ): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## The rotation by the angle a of x = [[0, -a], [a, 0]]
   let
@@ -555,7 +555,7 @@ func so2Exp[T; G](
   result[1, 1] = c
 
 func so4Exp[T; G](
-  x: Matrix[T, 4, G]
+  x: TaggedMatrix[T, 4, G]
 ): Matrix[T, 4] {.untyped, acceleratorInline.} =
   ## so(4) is su(2) ⊕ su(2): x = x₊ + x₋, its self-dual and anti-self-dual
   ## parts, which commute and have x±² = -θ±², θ±² = |x±|²/4. So
@@ -602,7 +602,7 @@ func sincDifference[R](m1, m2: R): R {.untyped, acceleratorInline.} =
   total
 
 func sp4Exp[T; G](
-  x: Matrix[T, 4, G]
+  x: TaggedMatrix[T, 4, G]
 ): Matrix[T, 4] {.untyped, acceleratorInline.} =
   ## e^x for x in sp(4), whose eigenvalues are ±iλ₁ and ±iλ₂, so that x²
   ## has the two eigenvalues μ = -λ²: e^x = C(x²) + x S(x²) with
@@ -635,7 +635,7 @@ func sp4Exp[T; G](
   entryOf(T, cos(l2) + small*cd) + (s2 + small*sd)*y + cd*y2 + sd*y3
 
 func phase[T; N: static[int]; G](
-  x: Matrix[T, N, G]
+  x: TaggedMatrix[T, N, G]
 ): T {.untyped, acceleratorInline.} =
   ## tr x/N, so that x - tr x/N is traceless
   trace(x)*(1.0/float64(N))
@@ -644,16 +644,16 @@ func phase[T; N: static[int]; G](
 # is one, and the general method elsewhere.
 
 func exp*[T; N: static[int]; G](
-  x: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[G]]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## e^x of x in the algebra of G, in G
-  trusted(Matrix[T, N, G], generalExp(general(x)))
+  trusted(TaggedMatrix[T, N, G], generalExp(general(x)))
 
 func exp*[T; N: static[int]; R](
-  x: Matrix[T, N, Algebra[SpecialUnitary[R]]]
-): Matrix[T, N, SpecialUnitary[R]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[SpecialUnitary[R]]]
+): TaggedMatrix[T, N, SpecialUnitary[R]] {.untyped, acceleratorInline.} =
   ## e^x in SU(n): closed forms for su(2), su(3) and the adjoint of su(2)
-  type M = Matrix[T, N, SpecialUnitary[R]]
+  type M = TaggedMatrix[T, N, SpecialUnitary[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
   elif R is Fundamental and N == 2: trusted(M, su2Exp(x))
   elif R is Fundamental and N == 3 and doublePrecision(T):
@@ -662,11 +662,11 @@ func exp*[T; N: static[int]; R](
   else: trusted(M, generalExp(general(x)))
 
 func exp*[T; N: static[int]; R](
-  x: Matrix[T, N, Algebra[Unitary[R]]]
-): Matrix[T, N, Unitary[R]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[Unitary[R]]]
+): TaggedMatrix[T, N, Unitary[R]] {.untyped, acceleratorInline.} =
   ## e^x in U(n): e^(tr x/n) times the exponential of the traceless part,
   ## for n ≤ 3
-  type M = Matrix[T, N, Unitary[R]]
+  type M = TaggedMatrix[T, N, Unitary[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
   elif R is Fundamental and N == 1:
     result = default(M)
@@ -680,7 +680,7 @@ func exp*[T; N: static[int]; R](
   else: trusted(M, generalExp(general(x)))
 
 func orthogonalExp[T; N: static[int]; R; G](
-  x: Matrix[T, N, G];
+  x: TaggedMatrix[T, N, G];
   representation: typedesc[R]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   when R is Fundamental and N == 1: identity(Matrix[T, 1])
@@ -690,23 +690,23 @@ func orthogonalExp[T; N: static[int]; R; G](
   else: generalExp(general(x))
 
 func exp*[T; N: static[int]; R](
-  x: Matrix[T, N, Algebra[SpecialOrthogonal[R]]]
-): Matrix[T, N, SpecialOrthogonal[R]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[SpecialOrthogonal[R]]]
+): TaggedMatrix[T, N, SpecialOrthogonal[R]] {.untyped, acceleratorInline.} =
   ## e^x in SO(n): closed forms for n ≤ 4
-  type M = Matrix[T, N, SpecialOrthogonal[R]]
+  type M = TaggedMatrix[T, N, SpecialOrthogonal[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
   else: trusted(M, orthogonalExp(x, R))
 
 func exp*[T; N: static[int]; R](
-  x: Matrix[T, N, Algebra[Orthogonal[R]]]
-): Matrix[T, N, Orthogonal[R]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[Orthogonal[R]]]
+): TaggedMatrix[T, N, Orthogonal[R]] {.untyped, acceleratorInline.} =
   ## e^x in O(n), where it is in SO(n): as for SO(n)
-  type M = Matrix[T, N, Orthogonal[R]]
+  type M = TaggedMatrix[T, N, Orthogonal[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
   else: trusted(M, orthogonalExp(x, R))
 
 func symplecticExp[T; N: static[int]; R; G](
-  x: Matrix[T, N, G];
+  x: TaggedMatrix[T, N, G];
   representation: typedesc[R]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   when R is Fundamental and N == 2: su2Exp(x)
@@ -714,26 +714,26 @@ func symplecticExp[T; N: static[int]; R; G](
   else: generalExp(general(x))
 
 func exp*[T; N: static[int]; R](
-  x: Matrix[T, N, Algebra[Symplectic[R]]]
-): Matrix[T, N, Symplectic[R]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[Symplectic[R]]]
+): TaggedMatrix[T, N, Symplectic[R]] {.untyped, acceleratorInline.} =
   ## e^x in Sp(2n): closed forms for sp(2) = su(2) and sp(4)
-  type M = Matrix[T, N, Symplectic[R]]
+  type M = TaggedMatrix[T, N, Symplectic[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
   else: trusted(M, symplecticExp(x, R))
 
 func exp*[T; N: static[int]; R](
-  x: Matrix[T, N, Algebra[SpecialSymplectic[R]]]
-): Matrix[T, N, SpecialSymplectic[R]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[SpecialSymplectic[R]]]
+): TaggedMatrix[T, N, SpecialSymplectic[R]] {.untyped, acceleratorInline.} =
   ## As for Sp(2n)
-  type M = Matrix[T, N, SpecialSymplectic[R]]
+  type M = TaggedMatrix[T, N, SpecialSymplectic[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
   else: trusted(M, symplecticExp(x, R))
 
 # Tangents and cotangents
 
 func expTangent*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  dx: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  dx: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## d e^(x + t dx)/dt at t = 0, the Fréchet derivative of the exponential at
   ## x along dx, by differentiating the general method step by step
@@ -743,8 +743,8 @@ func expTangent*[T; N: static[int]; G, H](
   generalExpTangent(general(x), general(dx))
 
 func expTangent*[T; N: static[int]; R; H](
-  x: Matrix[T, N, Algebra[SpecialUnitary[R]]];
-  dx: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, Algebra[SpecialUnitary[R]]];
+  dx: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   when halfPrecision(T):
     convertPrecision(Matrix[T, N], expTangent(widen(x), widen(dx)))
@@ -754,8 +754,8 @@ func expTangent*[T; N: static[int]; R; H](
   else: generalExpTangent(general(x), general(dx))
 
 func expTangent*[T; N: static[int]; R; H](
-  x: Matrix[T, N, Algebra[Unitary[R]]];
-  dx: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, Algebra[Unitary[R]]];
+  dx: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## e^(tr x/n) times the tangent of the traceless part's exponential along
   ## all of dx, for n ≤ 3
@@ -773,8 +773,8 @@ func expTangent*[T; N: static[int]; R; H](
   else: generalExpTangent(general(x), general(dx))
 
 func expTangent*[T; N: static[int]; R; H](
-  x: Matrix[T, N, Algebra[Symplectic[R]]];
-  dx: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, Algebra[Symplectic[R]]];
+  dx: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   when halfPrecision(T):
     convertPrecision(Matrix[T, N], expTangent(widen(x), widen(dx)))
@@ -782,8 +782,8 @@ func expTangent*[T; N: static[int]; R; H](
   else: generalExpTangent(general(x), general(dx))
 
 func expTangent*[T; N: static[int]; R; H](
-  x: Matrix[T, N, Algebra[SpecialSymplectic[R]]];
-  dx: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, Algebra[SpecialSymplectic[R]]];
+  dx: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   when halfPrecision(T):
     convertPrecision(Matrix[T, N], expTangent(widen(x), widen(dx)))
@@ -791,8 +791,8 @@ func expTangent*[T; N: static[int]; R; H](
   else: generalExpTangent(general(x), general(dx))
 
 func expCotangent*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  sigma: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  sigma: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of exp at x: the g with Re tr(g† dx) =
   ## Re tr(σ† expTangent(x, dx)) for every dx. The exponential's power
@@ -859,7 +859,7 @@ func sp4ExpFlops(): int =
   2*p + 2*norm + 18 + 98 + 7 + 11 + 3*32 + 3*32
 
 template expFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of exp for one site of type m, with the
@@ -893,7 +893,7 @@ template expFlops*[T; N: static[int]; G](
   else: generalExpFlops(N, squarings, complex, single, false)
 
 template expTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expTangent at a matrix of type m
@@ -915,7 +915,7 @@ template expTangentFlops*[T; N: static[int]; G](
   else: generalExpFlops(N, squarings, complex, single, true)
 
 template expCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expCotangent at a matrix of type m

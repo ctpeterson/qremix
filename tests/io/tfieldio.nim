@@ -38,8 +38,8 @@ import std/paths
 import std/syncio
 
 type
-  Gauge[P: static[int]] = Vector[Matrix[Complex[P]], 4]
-  Propagator = Matrix[Matrix[Complex[S]], 4]
+  Gauge[P: static[int]] = Vector[Matrix[Complex[P], nc], 4]
+  Propagator = Matrix[Matrix[Complex[S], nc], 4]
 
 type
   Mixed = object
@@ -225,8 +225,8 @@ proc allTypes() {.raises.} =
   check(four, Real[H], "half")
   check(four, Complex[S], "complex")
   check(four, Complex[H], "halfcomplex")
-  check(four, Vector[Complex[D]], "colorvector")
-  check(four, Matrix[Complex[D]], "colormatrix")
+  check(four, Vector[Complex[D], nc], "colorvector")
+  check(four, Matrix[Complex[D], nc], "colormatrix")
   check(four, SpinorSite[S, 4], "diracfermion")
   check(four, SpinorSite[D, 2], "halffermion")
   check(four, Propagator, "propagator")
@@ -260,13 +260,13 @@ proc allTypes() {.raises.} =
   check(lattice([32]), Complex[D], "dims1")
   check(lattice([16, 8]), Complex[D], "dims2")
   check(lattice([3, 8, 8]), Complex[D], "dims3")
-  check(lattice([3, 8, 8]), Vector[Matrix[Complex[D]], 3], "gauge3")
+  check(lattice([3, 8, 8]), Vector[Matrix[Complex[D], nc], 3], "gauge3")
   check(lattice([2, 4, 4, 2, 8]), Complex[D], "dims5")
 
   # Both parities of a checkerboard
   let half = lattice([8, 4, 4, 8]).newCheckerboardLattice()
   for parity in [Even, Odd]:
-    check(half, Vector[Complex[D]], "parity" & $parity, parity)
+    check(half, Vector[Complex[D], nc], "parity" & $parity, parity)
 
 proc severalFields() {.raises.} =
   ## One record of several fields, and several records of one field.
@@ -275,8 +275,8 @@ proc severalFields() {.raises.} =
     copy = directory & "/copy.lime"
   var
     links = [
-      l.newField(Matrix[Complex[D]]), l.newField(Matrix[Complex[D]]),
-      l.newField(Matrix[Complex[D]]), l.newField(Matrix[Complex[D]])
+      l.newField(Matrix[Complex[D], nc]), l.newField(Matrix[Complex[D], nc]),
+      l.newField(Matrix[Complex[D], nc]), l.newField(Matrix[Complex[D], nc])
     ]
     gauge = l.newField(Gauge[D])
     phase = l.newField(Complex[S])
@@ -289,10 +289,11 @@ proc severalFields() {.raises.} =
 
     sequester IO[Write](path, if name == "links.bin": Binary else: Automatic):
       write(links)
-    for mu in 0..3: links[mu].fill(default(Matrix[Complex[D]]))
+    for mu in 0..3: links[mu].fill(default(Matrix[Complex[D], nc]))
     sequester IO[Read](path, if name == "links.bin": Binary else: Automatic):
       read(links)
-    for mu in 0..3: setLink(asArray(gauge), mu, links[mu])
+    var fields = asArray(gauge)
+    for mu in 0..3: setLink(fields, mu, links[mu])
     requireSamples(gauge, name)
 
   # The four links of one site make up a gauge field.
@@ -345,16 +346,16 @@ proc severalFields() {.raises.} =
   requireSamples(mask, "the second copied record")
 
 func unitary[P: static[int]](
-  t: typedesc[Matrix[Complex[P]]];
+  t: typedesc[Matrix[Complex[P], nc]];
   index: int
-): Matrix[Complex[P]] {.untyped.} =
+): Matrix[Complex[P], nc] {.untyped.} =
   ## An SU(3) matrix made of three rotations. check-files.py has the same.
   func rotation(
-    t: typedesc[Matrix[Complex[P]]];
+    t: typedesc[Matrix[Complex[P], nc]];
     i: int,
     j: int,
     k: int
-  ): Matrix[Complex[P]] {.untyped.} =
+  ): Matrix[Complex[P], nc] {.untyped.} =
     # A Pythagorean triple for exact cosines and sines
     const
       c = [0.6, 0.28, 0.8, -0.6, 0.96]
@@ -363,16 +364,16 @@ func unitary[P: static[int]](
       n = k mod 5
       m = (k div 5) mod 5
 
-    result = default(Matrix[Complex[P]])
-    for a in 0..2: result[a, a] = Complex[P](1)
-    result[i, i] = Complex[P](c[n])
-    result[j, j] = Complex[P](c[n])
-    result[i, j] = Complex[P](s[n]*c[m], s[n]*s[m])
-    result[j, i] = Complex[P](-s[n]*c[m], s[n]*s[m])
+    result = default(Matrix[Complex[P], nc])
+    for a in 0..2: result[a, a] = makeComplex[P](1)
+    result[i, i] = makeComplex[P](c[n])
+    result[j, j] = makeComplex[P](c[n])
+    result[i, j] = makeComplex[P](s[n]*c[m], s[n]*s[m])
+    result[j, i] = makeComplex[P](-s[n]*c[m], s[n]*s[m])
 
-  rotation(Matrix[Complex[P]], 0, 1, index)*
-    rotation(Matrix[Complex[P]], 1, 2, index + 7)*
-    rotation(Matrix[Complex[P]], 0, 2, 2*index + 3)
+  rotation(Matrix[Complex[P], nc], 0, 1, index)*
+    rotation(Matrix[Complex[P], nc], 1, 2, index + 7)*
+    rotation(Matrix[Complex[P], nc], 0, 2, 2*index + 3)
 
 proc fillGauge[P: static[int]](u: var Field[Gauge[P]]) {.untyped.} =
   let l = u.lattice
@@ -385,7 +386,7 @@ proc fillGauge[P: static[int]](u: var Field[Gauge[P]]) {.untyped.} =
 
       for mu in 0..3:
         x[mu] = unitary(
-          Matrix[Complex[P]], 4*l.globalLinear(n, UnsetParity) + mu
+          Matrix[Complex[P], nc], 4*l.globalLinear(n, UnsetParity) + mu
         )
       v[n] = x
 
@@ -420,7 +421,7 @@ proc gaugeFormats() {.raises.} =
       path = directory & "/" & name
       exact = if format == MILC: 1.0e-14 else: 1.0e-30
     var
-      links: seq[Field[Matrix[Complex[D]]]] = @[]
+      links: seq[Field[Matrix[Complex[D], nc]]] = @[]
       back = l.newField(Gauge[D])
       scalar = l.newField(Real[D])
 
@@ -435,13 +436,14 @@ proc gaugeFormats() {.raises.} =
     for mu in 0..3: links.add link(asArray(u), mu)
     sequester IO[Write](path & ".links", format): write(links)
     require(distance(u, path & ".links", format) < exact, "separate links")
-    for mu in 0..3: links[mu].fill(default(Matrix[Complex[D]]))
+    for mu in 0..3: links[mu].fill(default(Matrix[Complex[D], nc]))
     sequester IO[Read](path): read(links)
-    for mu in 0..3: setLink(asArray(back), mu, links[mu])
+    var fields = asArray(back)
+    for mu in 0..3: setLink(fields, mu, links[mu])
     back = back - u
     require(norm2(back)/norm2(u) < exact, "reading separate links")
 
-    scalar.fill(Real[D](1))
+    scalar.fill(makeReal[D](1))
     rejects ValueError, "scalar in a gauge format":
       sequester IO[Write](path & ".bad", format): write(scalar)
     rejects ValueError, "gauge field read as a scalar":
@@ -490,7 +492,7 @@ proc failures() {.raises.} =
   # Matrices in an array have the shape of links, but no gauge routine knows
   # them.
   for (name, format) in [("arrays.nersc", NERSC), ("arrays.openqcd", OpenQCD)]:
-    var arrays = l.newField(array[4, Matrix[Complex[D]]])
+    var arrays = l.newField(array[4, Matrix[Complex[D], nc]])
 
     rejects ValueError, "an array of matrices as " & name:
       sequester IO[Write](directory & "/" & name, format): write(arrays)

@@ -30,8 +30,8 @@ import qremix
 import bench
 
 type
-  Su3 = Matrix[Complex[D]]
-  Color = Vector[Complex[D]]
+  Su3 = Matrix[Complex[D], nc]
+  Color = Vector[Complex[D], nc]
 
 proc main() =
   let l = lattice()
@@ -47,7 +47,7 @@ proc main() =
     b = l.newField(Su3)
     c = l.newField(Su3)
     number = 0.0
-    product = Complex[D](0)
+    product = makeComplex[D](0)
     total = default(Su3)
 
   rng.gaussian(x)

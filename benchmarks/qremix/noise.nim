@@ -35,7 +35,7 @@ proc main() =
   var
     rng = l.newRNGField(Philox4x64, 1'u64)
     x = l.newField(Real[D])
-    v = l.newField(Vector[Complex[D]])
+    v = l.newField(Vector[Complex[D], nc])
     p = l.newGauge()
 
   bench("real noise"): rng.gaussian(x)

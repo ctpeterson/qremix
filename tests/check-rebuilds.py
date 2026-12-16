@@ -24,8 +24,7 @@
 # SOFTWARE.
 """Edit a module after a build and check that the next build notices.
 
-Nimony's own rules miss some of these edits. patches/stale-builds.patch adds
-the rest.
+Exercise the same compiler driver and cache that application builds use.
 """
 from pathlib import Path
 import subprocess
@@ -70,14 +69,12 @@ CASES = {
 }
 
 
-# These programs are outside the tree, whose nimony.args names this driver.
-driver = Path(__file__).resolve().parents[1] / "src/qremix/compiler/remixcc"
+driver = Path(__file__).resolve().parents[1] / "remix"
 
 
 def build(directory):
     compiled = subprocess.run(
-        ["nimony", "c", f"--cc:{driver}", "--nimcache:cache", "-o:main",
-         "main.nim"],
+        [str(driver), "build", "-X=--parallelBuild:2", "-o", "main", "main.nim"],
         cwd=directory, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True,
     )

@@ -38,10 +38,10 @@ const
   Polar = 12 ## Newton steps of the unitarization
 
 type
-  Su3* = Matrix[Complex[D]]
+  Su3* = Matrix[Complex[D], nc]
   Gauge* = Field[Vector[Su3, 4]]
   Links* = Field[Su3]
-  Color* = Vector[Complex[D]]
+  Color* = Vector[Complex[D], nc]
   Fermion* = Field[Color]
 
 type
@@ -109,7 +109,7 @@ func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
     t = 0.5*trace(x2)
     d = (1.0/3.0)*trace(x2*x)
   var
-    c0 = 0.0*t + Complex[D](1)
+    c0 = 0.0*t + makeComplex[D](1)
     c1 = 0.0*t
     c2 = 0.0*t
   for i in 0..<16:
@@ -118,7 +118,7 @@ func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
       last = c2
     c2 = over*c1
     c1 = over*(c0 + last*t)
-    c0 = over*(last*d) + Complex[D](1)
+    c0 = over*(last*d) + makeComplex[D](1)
   c2*x2 + c1*x + c0
 
 func inverse*[M](w: M): M {.untyped, acceleratorInline.} =
@@ -187,7 +187,7 @@ proc gaugeAction(
         s = h.view(Read)
       var e = g.view(WriteDiscard)
 
-      traces = reduce for n in l.sites(Packed):
+      traces.reduce for n in l.sites(Packed):
         var total = 0.0*redot(v[n][0], v[n][0])
         for mu in 0..<4:
           let x = v[n][mu]

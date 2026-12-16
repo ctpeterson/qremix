@@ -39,21 +39,21 @@ proc checkPrecisions[P: static[int]]() {.untyped.} =
     Su3 = SpecialUnitaryMatrix[P, 3]
     So3 = SpecialOrthogonalMatrix[P, 3]
     Sp4 = SymplecticMatrix[P, 4]
-  checkRepresentation(Su3, SpecialUnitaryMatrix[P, 8, Adjoint],
+  checkRepresentation(Su3, SpecialUnitaryMatrixIn[P, 8, Adjoint],
                       "SU(3) adjoint" & p)
-  checkRepresentation(Su3, SpecialUnitaryMatrix[P, 6, TwoIndexSymmetric],
+  checkRepresentation(Su3, SpecialUnitaryMatrixIn[P, 6, TwoIndexSymmetric],
                       "SU(3) symmetric" & p)
   checkRepresentation(SpecialUnitaryMatrix[P, 4],
-                      SpecialUnitaryMatrix[P, 6, TwoIndexAntisymmetric],
+                      SpecialUnitaryMatrixIn[P, 6, TwoIndexAntisymmetric],
                       "SU(4) antisymmetric" & p)
-  checkRepresentation(UnitaryMatrix[P, 3], UnitaryMatrix[P, 9, Adjoint],
+  checkRepresentation(UnitaryMatrix[P, 3], UnitaryMatrixIn[P, 9, Adjoint],
                       "U(3) adjoint" & p)
-  checkRepresentation(So3, SpecialOrthogonalMatrix[P, 5, TwoIndexSymmetric],
+  checkRepresentation(So3, SpecialOrthogonalMatrixIn[P, 5, TwoIndexSymmetric],
                       "SO(3) symmetric" & p)
   checkRepresentation(OrthogonalMatrix[P, 4],
-                      OrthogonalMatrix[P, 6, TwoIndexAntisymmetric],
+                      OrthogonalMatrixIn[P, 6, TwoIndexAntisymmetric],
                       "O(4) antisymmetric" & p)
-  checkRepresentation(Sp4, SymplecticMatrix[P, 5, TwoIndexAntisymmetric],
+  checkRepresentation(Sp4, SymplecticMatrixIn[P, 5, TwoIndexAntisymmetric],
                       "Sp(4) antisymmetric" & p)
   checkAdjoint(Su3, "SU(3)" & p)
   checkAdjoint(So3, "SO(3)" & p)

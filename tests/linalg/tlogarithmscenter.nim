@@ -47,12 +47,12 @@ func sizeOf(site, n: int): float64 = sizes[(site div n) mod sizes.len]
 
 proc fill[E; N: static[int]](
   l: Lattice[RemixLanes];
-  us: var Field[Matrix[E, N, SpecialUnitary[Fundamental]]]
+  us: var Field[TaggedMatrix[E, N, SpecialUnitary[Fundamental]]]
 ) {.untyped.} =
   ## u = e^(2πij/n) e^(ε y) at each site
   type
-    U = Matrix[E, N, SpecialUnitary[Fundamental]]
-    X = Matrix[E, N, Algebra[SpecialUnitary[Fundamental]]]
+    U = TaggedMatrix[E, N, SpecialUnitary[Fundamental]]
+    X = TaggedMatrix[E, N, Algebra[SpecialUnitary[Fundamental]]]
   within Host:
     var u = us.view(WriteDiscard)
     parallel for n in l.sites(Dense):
@@ -65,12 +65,12 @@ proc fill[E; N: static[int]](
 
 proc checkValues[E; N: static[int]](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, SpecialUnitary[Fundamental]]];
+  m: typedesc[TaggedMatrix[E, N, SpecialUnitary[Fundamental]]];
   name: string;
   allowance: float64
 ) {.untyped.} =
   ## |e^(log u) - u|_F/√n against allowance times the unit roundoff
-  type U = Matrix[E, N, SpecialUnitary[Fundamental]]
+  type U = TaggedMatrix[E, N, SpecialUnitary[Fundamental]]
   var
     us = l.newField(U)
     backs = l.newField(Matrix[E, N])
@@ -84,7 +84,7 @@ proc checkValues[E; N: static[int]](
     let
       u = us.view(Read)
       b = backs.view(Read)
-    worst = reduce(max) for n in l.sites(Dense):
+    worst.reduce(max) for n in l.sites(Dense):
       return sqrt(gap(b[n], u[n])/float64(N))
   let tolerance = allowance*roundoff(E)
   expect(worst <= tolerance, name & " e^(log u): " & $worst)
@@ -93,15 +93,15 @@ proc checkValues[E; N: static[int]](
 
 proc checkDerivatives[E; N: static[int]](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, SpecialUnitary[Fundamental]]];
+  m: typedesc[TaggedMatrix[E, N, SpecialUnitary[Fundamental]]];
   name: string;
   allowance, differences: float64
 ) {.untyped.} =
   ## logTangent against central differences relative to its norm, and
   ## logCotangent against logTangent relative to |σ| |T|, where ε ≥ 10⁻²
   type
-    U = Matrix[E, N, SpecialUnitary[Fundamental]]
-    X = Matrix[E, N, Algebra[SpecialUnitary[Fundamental]]]
+    U = TaggedMatrix[E, N, SpecialUnitary[Fundamental]]
+    X = TaggedMatrix[E, N, Algebra[SpecialUnitary[Fundamental]]]
   var
     us = l.newField(U)
     ds = l.newField(X)
@@ -146,10 +146,10 @@ proc checkDerivatives[E; N: static[int]](
       t = ts.view(Read)
       f = fs.view(Read)
       c = cs.view(Read)
-    worst[0] = reduce(max) for n in l.sites(Dense):
+    worst[0].reduce(max) for n in l.sites(Dense):
       if sizeOf(l.globalLinear(n, UnsetParity), N) < 1e-2: return 0.0
       return sqrt(gap(t[n], f[n])/pairing(f[n], f[n]))
-    worst[1] = reduce(max) for n in l.sites(Dense):
+    worst[1].reduce(max) for n in l.sites(Dense):
       if sizeOf(l.globalLinear(n, UnsetParity), N) < 1e-2: return 0.0
       let
         du = general(u[n])*general(d[n])

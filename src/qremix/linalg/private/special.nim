@@ -141,7 +141,7 @@ func xiOne(x: float64): float64 {.acceleratorInline.} =
   if abs(x) < 1.0: result = series
 
 func sinc[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](cardinalSine(toDouble(x)))
+  makeReal[P](cardinalSine(toDouble(x)))
 
 func sinc[P, L: static[int]](
   x: Word[Real[P], L]
@@ -149,7 +149,7 @@ func sinc[P, L: static[int]](
   for i in 0..<L: result.data[i] = sinc(x.data[i])
 
 func xi1[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](xiOne(toDouble(x)))
+  makeReal[P](xiOne(toDouble(x)))
 
 func xi1[P, L: static[int]](
   x: Word[Real[P], L]
@@ -196,7 +196,7 @@ func halvings[P: static[int]](
   n: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
   ## 2^-s, exactly
-  Real[P](deviceScalbn(1.0, int32(-s)))
+  makeReal[P](deviceScalbn(1.0, int32(-s)))
 
 func halvings[P, L: static[int]](
   s: Word[int, L];
@@ -209,7 +209,7 @@ func doublings[P: static[int]](
   n: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
   ## 2^s, exactly
-  Real[P](deviceScalbn(1.0, int32(s)))
+  makeReal[P](deviceScalbn(1.0, int32(s)))
 
 func doublings[P, L: static[int]](
   s: Word[int, L];
@@ -224,7 +224,7 @@ func nearestWhole(x: float64): float64 {.acceleratorInline.} =
 func nearest[P: static[int]](
   x: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](nearestWhole(toDouble(x)))
+  makeReal[P](nearestWhole(toDouble(x)))
 
 func nearest[P, L: static[int]](
   x: Word[Real[P], L]
@@ -293,12 +293,12 @@ func cubeRootCut(tr, ti: float64): float64 {.acceleratorInline.} =
 func su3Cut[P: static[int]](
   t: Complex[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](cubeRootCut(t.re, t.im))
+  makeReal[P](cubeRootCut(t.re, t.im))
 
 func su3Cut[P, L: static[int]](
   t: PackedComplex[P, L]
 ): Word[Real[P], L] {.untyped, acceleratorInline.} =
   for i in 0..<L:
-    result.data[i] = Real[P](cubeRootCut(t.re.data[i], t.im.data[i]))
+    result.data[i] = makeReal[P](cubeRootCut(t.re.data[i], t.im.data[i]))
 
 {.pop.}

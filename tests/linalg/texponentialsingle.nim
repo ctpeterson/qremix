@@ -57,7 +57,7 @@ proc run() =
     "special sp(4) S", 100.0
   )
   checkValues(
-    l, SpecialUnitaryAlgebraMatrix[S, 3, Adjoint], Su2adjoint3,
+    l, SpecialUnitaryAlgebraMatrixIn[S, 3, Adjoint], Su2adjoint3,
     "adjoint su(2) S", 100.0
   )
   checkValues(l, Matrix[Complex[S], 1], General1, "general 1 S", 100.0)

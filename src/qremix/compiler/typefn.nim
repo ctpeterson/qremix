@@ -101,16 +101,19 @@ proc transform(
   if state.deferred or state.missing.len > 0: return
 
   if operation == "scalarType":
-    if own and shape.name in ["Vector", "Matrix"]:
+    if own and shape.name in ["Vector", "TaggedMatrix"]:
       state.transform(tree, shape.element, lanes, operation)
     else: tree.addSubtree t
-  elif own and (shape.name == "Vector" or shape.name == "Matrix" or
+  elif own and (shape.name == "Vector" or shape.name == "TaggedMatrix" or
                 (operation == "wideType" and shape.name == "Word")):
     tree.withTree AtT, t.info:
       tree.addSubtree shape.head
       state.transform(tree, shape.element, lanes, operation)
       tree.addSubtree shape.extent
-      if operation notin ["wideType", "generalType"]:
+      if shape.name == "TaggedMatrix" and
+        operation in ["wideType", "generalType"]:
+        tree.addSymUse("General.0" & state.moduleSuffix)
+      elif operation notin ["wideType", "generalType"]:
         var tag = shape.extent
         skip tag
         while tag.hasMore:
@@ -121,10 +124,7 @@ proc transform(
     if own and shape.name in ["Real", "Complex", "PackedComplex"]:
       tree.withTree AtT, t.info:
         tree.addSubtree shape.head
-        tree.openTree("suf")
         tree.addIntLit 64
-        tree.addStrLit "i64"
-        tree.closeTree()
         if shape.name == "PackedComplex": tree.addSubtree shape.extent
     elif shape.base.typeKind in {FT, IT, UT}:
       tree.openTree(shape.base.tagText, t.info)

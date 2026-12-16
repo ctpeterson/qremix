@@ -46,7 +46,7 @@ proc make[T](
 
 func pattern(site, part: int): Complex[D] {.acceleratorInline.} =
   let k = site*7 + part*5
-  Complex[D](float64(k mod 23) - 11.0, float64(k mod 19) - 9.0)
+  makeComplex[D](float64(k mod 23) - 11.0, float64(k mod 19) - 9.0)
 
 proc fillSpinor(x: var Field[Spinor]) =
   let l = x.lattice
@@ -131,12 +131,12 @@ proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
           assert value[s][i] == e
 
 proc testImaginary() =
-  let z = Complex[D](3, 4)
+  let z = makeComplex[D](3, 4)
   var
     v = default(Colour)
     m = default(Link)
 
-  assert timesI(z) == Complex[D](-4, 3)
+  assert timesI(z) == makeComplex[D](-4, 3)
   for i in 0..<3:
     v[i] = pattern(1, i)
     for j in 0..<3: m[i, j] = pattern(2, 3*i + j)
@@ -145,8 +145,8 @@ proc testImaginary() =
     k = timesI(m)
 
   for i in 0..<3:
-    assert w[i] == Complex[D](0, 1)*v[i]
-    for j in 0..<3: assert k[i, j] == Complex[D](0, 1)*m[i, j]
+    assert w[i] == makeComplex[D](0, 1)*v[i]
+    for j in 0..<3: assert k[i, j] == makeComplex[D](0, 1)*m[i, j]
 
 proc testExpressions(l: Lattice[RemixLanes]; packed: bool) =
   ## An expression's shifts and numbers do not change its value.
@@ -205,8 +205,8 @@ proc testOrder(l: Lattice[RemixLanes]) =
     y = l.newField(Real[D])
     expected = 0.0
 
-  x.fill(Real[D](1))
-  y.fill(Real[D](0))
+  x.fill(makeReal[D](1))
+  y.fill(makeReal[D](0))
   for step in 1..20:
     # Its memory goes to the next one, while kernels may still use it.
     var t = l.newField(Real[D])
@@ -216,11 +216,11 @@ proc testOrder(l: Lattice[RemixLanes]) =
     if step mod 7 == 0:
       within Host:
         let v = y.view(Read)
-        for n in l.sites(Dense): assert v[n] == Real[D](expected)
+        for n in l.sites(Dense): assert v[n] == makeReal[D](expected)
     if step mod 5 == 0:
       within Host:
         var v = y.view(Write)
-        for n in l.sites(Dense): v[n] = v[n] + Real[D](1)
+        for n in l.sites(Dense): v[n] = v[n] + makeReal[D](1)
       expected += 1.0
     if step mod 4 == 0:
       assert sum(y).toDouble == expected*float64(l.globalSites)
@@ -248,7 +248,7 @@ proc testCoordinates(l: Lattice[RemixLanes]; parity: int) =
 
     parallel for n in l.sites(Dense):
       let x = l.globalCoords(n, parity)
-      d[n] = Real[D](
+      d[n] = makeReal[D](
         l.coordinate(n, 1, parity) + 100*l.globalLinear(n, parity) +
           7*l.siteParity(x) + 3*x[0]
       )
@@ -268,7 +268,7 @@ proc testCoordinates(l: Lattice[RemixLanes]; parity: int) =
         x = l.globalCoords(n, parity)
         k = l.coordinate(n, 1, parity) + 100*l.globalLinear(n, parity)
 
-      assert d[n] == Real[D](k + 7*l.siteParity(x) + 3*x[0])
+      assert d[n] == makeReal[D](k + 7*l.siteParity(x) + 3*x[0])
       assert p[n] == k
       assert w[n] == l.coordinate(n, 1, parity)
 

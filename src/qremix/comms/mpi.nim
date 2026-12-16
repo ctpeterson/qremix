@@ -81,10 +81,11 @@ template foreign(
 proc exitProcess(code: cint) {.importc: "_exit", noreturn.}
 
 foreign "MPI_", "<mpi.h>":
-  proc Initialized(flag: ptr cint): cint
-  proc Finalized(flag: ptr cint): cint
-  proc Abort(c: Comm; code: cint): cint
-  proc Error_string(status: cint; text: pointer; length: ptr cint): cint
+  proc Initialized(flag: ptr cint): cint = discard
+  proc Finalized(flag: ptr cint): cint = discard
+  proc Abort(c: Comm; code: cint): cint = discard
+  proc Error_string(status: cint; text: pointer; length: ptr cint): cint =
+    discard
 
 proc started*(): bool =
   ## Whether MPI has been initialized, by QrEmiX or by the application.
@@ -116,20 +117,22 @@ proc check(status: cint) =
 
 # After check, which these wrappers call on the status that MPI returns.
 foreign "MPI_", "<mpi.h>":
-  proc Init_thread(argc, argv: nil pointer; level: cint; provided: ptr cint)
-  proc Is_thread_main(flag: ptr cint)
-  proc Query_thread(level: ptr cint)
-  proc Finalize()
+  proc Init_thread(argc, argv: nil pointer; level: cint; provided: ptr cint) =
+    discard
+  proc Is_thread_main(flag: ptr cint) = discard
+  proc Query_thread(level: ptr cint) = discard
+  proc Finalize() = discard
 
-  proc Comm_dup(c: Comm; copy: ptr Comm)
-  proc Comm_free(c: ptr Comm)
-  proc Comm_rank(c: Comm; rank: ptr cint)
-  proc Comm_size(c: Comm; size: ptr cint)
-  proc Comm_set_errhandler(c: Comm; handler: ErrorHandler)
-  proc Comm_split_type(c: Comm; kind, key: cint; i: Info; part: ptr Comm)
+  proc Comm_dup(c: Comm; copy: ptr Comm) = discard
+  proc Comm_free(c: ptr Comm) = discard
+  proc Comm_rank(c: Comm; rank: ptr cint) = discard
+  proc Comm_size(c: Comm; size: ptr cint) = discard
+  proc Comm_set_errhandler(c: Comm; handler: ErrorHandler) = discard
+  proc Comm_split_type(c: Comm; kind, key: cint; i: Info; part: ptr Comm) =
+    discard
 
-  proc Barrier(c: Comm)
-  proc Bcast(data: pointer; n: cint; t: Datatype; root: cint; c: Comm)
+  proc Barrier(c: Comm) = discard
+  proc Bcast(data: pointer; n: cint; t: Datatype; root: cint; c: Comm) = discard
 
   proc Allreduce(
     mine: pointer,
@@ -138,7 +141,7 @@ foreign "MPI_", "<mpi.h>":
     t: Datatype;
     op: Operator;
     c: Comm
-  )
+  ) = discard
 
   proc Allgather(
     mine: pointer;
@@ -148,7 +151,7 @@ foreign "MPI_", "<mpi.h>":
     nEach: cint;
     tEach: Datatype;
     c: Comm
-  )
+  ) = discard
 
   proc Alltoall(
     mine: pointer;
@@ -158,7 +161,7 @@ foreign "MPI_", "<mpi.h>":
     nEach: cint;
     tEach: Datatype;
     c: Comm
-  )
+  ) = discard
 
   proc Alltoallv(
     mine: pointer;
@@ -170,11 +173,11 @@ foreign "MPI_", "<mpi.h>":
     atEach: ptr cint;
     tEach: Datatype;
     c: Comm
-  )
+  ) = discard
 
-  proc Type_contiguous(n: cint; t: Datatype; units: ptr Datatype)
-  proc Type_commit(t: ptr Datatype)
-  proc Type_free(t: ptr Datatype)
+  proc Type_contiguous(n: cint; t: Datatype; units: ptr Datatype) = discard
+  proc Type_commit(t: ptr Datatype) = discard
+  proc Type_free(t: ptr Datatype) = discard
 
   proc Isend(
     data: pointer;
@@ -184,7 +187,7 @@ foreign "MPI_", "<mpi.h>":
     tag: cint;
     c: Comm;
     r: ptr Request
-  )
+  ) = discard
 
   proc Irecv(
     data: pointer;
@@ -194,12 +197,12 @@ foreign "MPI_", "<mpi.h>":
     tag: cint;
     c: Comm;
     r: ptr Request
-  )
+  ) = discard
 
-  proc Ibarrier(c: Comm; r: ptr Request)
-  proc Test(r: ptr Request; flag: ptr cint; s: ptr Status)
-  proc Wait(r: ptr Request; s: ptr Status)
-  proc Get_count(s: ptr Status; t: Datatype; n: ptr cint)
+  proc Ibarrier(c: Comm; r: ptr Request) = discard
+  proc Test(r: ptr Request; flag: ptr cint; s: ptr Status) = discard
+  proc Wait(r: ptr Request; s: ptr Status) = discard
+  proc Get_count(s: ptr Status; t: Datatype; n: ptr cint) = discard
 
   proc Win_allocate_shared(
     n: int;
@@ -208,7 +211,7 @@ foreign "MPI_", "<mpi.h>":
     c: Comm;
     base: pointer;
     w: ptr Window
-  )
+  ) = discard
 
   proc Win_shared_query(
     w: Window;
@@ -216,12 +219,12 @@ foreign "MPI_", "<mpi.h>":
     n: ptr int;
     unit: ptr cint;
     base: pointer
-  )
+  ) = discard
 
-  proc Win_lock_all(assertion: cint; w: Window)
-  proc Win_unlock_all(w: Window)
-  proc Win_sync(w: Window)
-  proc Win_free(w: ptr Window)
+  proc Win_lock_all(assertion: cint; w: Window) = discard
+  proc Win_unlock_all(w: Window) = discard
+  proc Win_sync(w: Window) = discard
+  proc Win_free(w: ptr Window) = discard
 
 # Starting and ending
 

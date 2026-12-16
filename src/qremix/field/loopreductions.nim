@@ -76,7 +76,7 @@ func wide[T; N: static[int]](
   widen(x)
 
 func wide[T; N: static[int]; G](
-  x: Matrix[T, N, G]
+  x: TaggedMatrix[T, N, G]
 ): Matrix[wideType(T), N] {.untyped, acceleratorInline.} =
   Matrix[wideType(T), N](data: widen(x).data)
 
@@ -135,10 +135,10 @@ func inLanes[P, L, N: static[int]](
   for i in 0..<N: result.data[i] = inLanes(x.data[i], lanes)
 
 func inLanes[P, L, N: static[int]; G](
-  x: Matrix[Complex[P], N, G];
+  x: TaggedMatrix[Complex[P], N, G];
   lanes: typedesc[LaneCount[L]]
-): Matrix[PackedComplex[P, L], N, G] {.untyped.} =
-  result = default(Matrix[PackedComplex[P, L], N, G])
+): TaggedMatrix[PackedComplex[P, L], N, G] {.untyped.} =
+  result = default(TaggedMatrix[PackedComplex[P, L], N, G])
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = inLanes(x.data[i][j], lanes)
 
@@ -162,9 +162,9 @@ func oneLane[T; N: static[int]](
   for i in 0..<N: result.data[i] = oneLane(x.data[i])
 
 func oneLane[T; N: static[int]; G](
-  x: Matrix[T, N, G]
-): Matrix[laneType(T), N, G] {.untyped.} =
-  result = default(Matrix[laneType(T), N, G])
+  x: TaggedMatrix[T, N, G]
+): TaggedMatrix[laneType(T), N, G] {.untyped.} =
+  result = default(TaggedMatrix[laneType(T), N, G])
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = oneLane(x.data[i][j])
 
@@ -198,7 +198,7 @@ proc start[H; T; L: static[int]](
 ) {.untyped.} =
   for lane in 0..<L: start(how, x.data[lane])
 
-proc start[H; T: Complex|PackedComplex|Vector|Matrix](
+proc start[H; T: Complex|PackedComplex|Vector|TaggedMatrix](
   how: typedesc[H];
   x: var T
 ) {.untyped.} =
@@ -251,8 +251,8 @@ proc join[H; T; N: static[int]](
 
 proc join[H; T; N: static[int]; G](
   how: typedesc[H];
-  a: var Matrix[T, N, G];
-  b: Matrix[T, N, G]
+  a: var TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, G]
 ) {.untyped, acceleratorInline.} =
   for i in 0..<N:
     for j in 0..<N: join(how, a.data[i][j], b.data[i][j])

@@ -43,7 +43,7 @@ when defined(badRead):
   within Host:
     let r = f.view(Read)
 
-    parallel for n in grid.sites(Dense): r[n] = Real[D](2.0)
+    parallel for n in grid.sites(Dense): r[n] = makeReal[D](2.0)
 elif defined(badMutation):
   let fixed = grid.newField(Real[D])
 
@@ -61,34 +61,36 @@ elif defined(badGlobal):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[n] = Real[D](countCall(1.0))
+    parallel for n in grid.sites(Dense): w[n] = makeReal[D](countCall(1.0))
 elif defined(badHostGlobal):
   within Host:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[n] = Real[D](countCall(1.0))
+    parallel for n in grid.sites(Dense): w[n] = makeReal[D](countCall(1.0))
 elif defined(badCapture):
-  var counter = 0
+  block:
+    var counter = 0
 
-  within Accelerator:
-    var w = f.view(WriteDiscard)
+    within Accelerator:
+      var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense):
-      inc counter
-      w[n] = Real[D](counter)
+      parallel for n in grid.sites(Dense):
+        inc counter
+        w[n] = makeReal[D](counter)
 elif defined(badExternal):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[n] = Real[D](hostProcess())
+    parallel for n in grid.sites(Dense): w[n] = makeReal[D](hostProcess())
 elif defined(badRecursion):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[n] = Real[D](recursiveSum(n.slot))
+    parallel for n in grid.sites(Dense):
+      w[n] = makeReal[D](recursiveSum(n.slot))
 elif defined(badWriteHelper):
   proc touch(v: FieldView[Real[D], WriteDiscard]; n: LaneIndex[RemixLanes]) =
-    v[n] = Real[D](3.0)
+    v[n] = makeReal[D](3.0)
 
   within Accelerator:
     var w = f.view(WriteDiscard)
@@ -100,21 +102,22 @@ elif defined(badFixedSite):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[fixed] = Real[D](n.slot)
+    parallel for n in grid.sites(Dense): w[fixed] = makeReal[D](n.slot)
 elif defined(badPointer):
-  var number = Real[D](11)
-  let p = addr number
+  block:
+    var number = makeReal[D](11)
+    let p = addr number
 
-  within Accelerator:
-    var w = f.view(WriteDiscard)
+    within Accelerator:
+      var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[n] = p[]
+      parallel for n in grid.sites(Dense): w[n] = p[]
 elif defined(badIndirect):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      w[n] = Real[D](invoke(successor, n.slot))
+      w[n] = makeReal[D](invoke(successor, n.slot))
 elif defined(badIterator):
   let values = [1, 2]
 
@@ -141,8 +144,8 @@ elif defined(badStencilArity):
   within Host:
     let s = st.view(Read)
     discard s.jump[0, 1]
-elif defined(badStash):
-  stash kept := f
+elif defined(badCopyWrite):
+  let kept {.copy.} = f
 
   within Host:
     let w = kept.view(WriteDiscard)
@@ -152,17 +155,17 @@ elif defined(badCopy):
   var g = grid.newField(Real[D])
 
   within Host: g := 2.0*f
-elif defined(badFork):
-  fork g = f
+elif defined(badCopyValue):
+  let g {.copy.} = 1
 elif defined(badDeclaration):
-  stash g
+  var g {.copy.}: Field[Real[D]]
 elif defined(badMappedWrite):
   let five = grid.extend(2)
 
   within Host:
     var w = f.view(Write)
 
-    parallel for n in five.sites(Dense): w[n -> grid] = Real[D](1.0)
+    parallel for n in five.sites(Dense): w[n -> grid] = makeReal[D](1.0)
 elif defined(badTwoLattices):
   let five = grid.extend(2)
   var
@@ -187,21 +190,23 @@ elif defined(badMappedMode):
 elif defined(badBlockLattice):
   within Host:
     let r = f.view(Read)
-    let sums = reduce(2) for n in grid.sites(Dense):
+    var sums = grid.newField(Real[D])
+    sums.reduce(2) for n in grid.sites(Dense):
       return r[n]
 elif defined(badBlockTuple):
   let coarse = grid.coarsen([2])
 
   within Host:
     let r = f.view(Read)
-    let sums = reduce(coarse) for n in grid.sites(Dense):
+    var sums = coarse.newField(Real[D])
+    sums.reduce(coarse) for n in grid.sites(Dense):
       return (r[n], r[n])
 elif defined(badBlockSites):
   within Host:
     var w = f.view(WriteDiscard)
 
     parallel for x in grid.coarsen([2]).sites(Dense):
-      for n in grid.coarsen([2]).sites(x): w[n] = Real[D](1.0)
+      for n in grid.coarsen([2]).sites(x): w[n] = makeReal[D](1.0)
 elif defined(badUnmarked):
   # Nimony inlines a body this small by itself, unless asked not to.
   proc twice(x: int): int {.noinline.} = 2*x
@@ -209,4 +214,4 @@ elif defined(badUnmarked):
   within Accelerator:
     var w = f.view(WriteDiscard)
 
-    parallel for n in grid.sites(Dense): w[n] = Real[D](twice(n.slot))
+    parallel for n in grid.sites(Dense): w[n] = makeReal[D](twice(n.slot))

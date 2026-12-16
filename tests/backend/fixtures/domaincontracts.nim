@@ -45,7 +45,7 @@ proc run(which: string) =
       dst = src.newLike()
 
     discard g.add([1, 0])
-    src.fill(Real[D](1))
+    src.fill(makeReal[D](1))
     sequester Halo(g), Async:
       src.exchange()
       within Accelerator:
@@ -66,7 +66,7 @@ proc run(which: string) =
 
     discard g.add([1, 0])
     finishStencil(g)
-    src.fill(Real[D](1.0))
+    src.fill(makeReal[D](1.0))
     if which == "noHalo": g.exchange(src)
     sequester Halo(g):
       if which != "missingHalo": g.exchange(src)
@@ -78,7 +78,7 @@ proc run(which: string) =
       if which == "editedStencil":
         discard g.add([-1, 0])
         finishStencil(g)
-      if which == "staleHalo": src.fill(Real[D](2.0))
+      if which == "staleHalo": src.fill(makeReal[D](2.0))
       within Host:
         let p = src.view(Read)
         var d = dst.view(WriteDiscard)
@@ -103,10 +103,10 @@ proc run(which: string) =
       c = other.newField(Real[D])
     within Host:
       var w = u.view(WriteDiscard)
-      parallel for n in full.sites(Packed): w[n] = Real[D](1.0)
+      parallel for n in full.sites(Packed): w[n] = makeReal[D](1.0)
     within Host:
       let r = u.view(Read)
-      c := reduce(coarse) for n in full.sites(Packed):
+      c.reduce(coarse) for n in full.sites(Packed):
         return r[n]
   of "displacement":
     let stencil = full.newStencil()
@@ -117,7 +117,7 @@ proc run(which: string) =
       src = full.newField(Real[D])
       wrong = another.newField(Real[D])
 
-    src.fill(Real[D](2.0))
+    src.fill(makeReal[D](2.0))
     if which == "mismatch":
       within Accelerator: wrong = src
     elif which == "parity":
@@ -134,7 +134,7 @@ proc run(which: string) =
 
       sequester Halo(stencil):
         if which == "source":
-          wrong.fill(Real[D](1.0))
+          wrong.fill(makeReal[D](1.0))
           wrong.exchange()
         else:
           src.exchange()

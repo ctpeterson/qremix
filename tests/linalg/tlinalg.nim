@@ -60,7 +60,7 @@ proc siteExample(l: Lattice[RemixLanes]; u: Field[Groups]) =
   var total = 0.0
   within Accelerator:
     let a = u.view(Read)
-    total = reduce for n in l.sites(Dense):
+    total.reduce for n in l.sites(Dense):
       let
         v = a[n][0]
         w = a[n][1]

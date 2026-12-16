@@ -52,67 +52,67 @@ import qremix/linalg/expderivatives
 import qremix/linalg/sitewise
 
 proc expTangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  dx: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, G]];
+  dx: Field[TaggedMatrix[E, N, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The tangent of exp at x along dx, at every site
   result = fieldLike(x, Matrix[E, N])
   eachSite(result, x, dx, expTangent)
 
 proc expTangent*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  dx: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  dx: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, dx, expTangent, K)
 
 proc expCotangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[E, N, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of exp at x of sigma, at every site
   result = fieldLike(x, Matrix[E, N])
   eachSite(result, x, sigma, expCotangent)
 
 proc expCotangent*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  sigma: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  sigma: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, sigma, expCotangent, K)
 
 proc dexp*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  y: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, G]];
+  y: Field[TaggedMatrix[E, N, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## dexp_x(y) = expTangent(x, y) e^(-x), at every site
   result = fieldLike(x, Matrix[E, N])
   eachSite(result, x, y, dexp)
 
 proc dexp*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  y: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  y: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, y, dexp, K)
 
 proc dexpInverse*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  z: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, G]];
+  z: Field[TaggedMatrix[E, N, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## y with dexp_x(y) = z, at every site
   result = fieldLike(x, Matrix[E, N])
   eachSite(result, x, z, dexpInverse)
 
 proc dexpInverse*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  z: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  z: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, z, dexpInverse, K)
 
 proc exp*[E; N: static[int]; G](
-  x: Field[Matrix[E, N, G]]
+  x: Field[TaggedMatrix[E, N, G]]
 ): Field[Matrix[E, N]] {.untyped, smooth.} =
   ## e^x at every site, a general matrix
   result = fieldLike(x, Matrix[E, N])
@@ -123,10 +123,10 @@ proc exp*[E; N: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc exp*[E; N: static[int]; G](
-  x: Field[Matrix[E, N, Algebra[G]]]
-): Field[Matrix[E, N, G]] {.untyped, smooth.} =
+  x: Field[TaggedMatrix[E, N, Algebra[G]]]
+): Field[TaggedMatrix[E, N, G]] {.untyped, smooth.} =
   ## e^x at every site of a field of an algebra, in its group
-  result = fieldLike(x, Matrix[E, N, G])
+  result = fieldLike(x, TaggedMatrix[E, N, G])
   eachSite(result, x, exp)
   tangent = expTangent(x, x.tangent)
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
@@ -134,7 +134,7 @@ proc exp*[E; N: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc exp*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, G], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped, smooth.} =
   ## e^x on every link
   result = fieldLike(x, Vector[Matrix[E, N], K])
@@ -145,10 +145,10 @@ proc exp*[E; N, K: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc exp*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], K]]
-): Field[Vector[Matrix[E, N, G], K]] {.untyped, smooth.} =
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]]
+): Field[Vector[TaggedMatrix[E, N, G], K]] {.untyped, smooth.} =
   ## e^x on every link of a field of an algebra, in its group
-  result = fieldLike(x, Vector[Matrix[E, N, G], K])
+  result = fieldLike(x, Vector[TaggedMatrix[E, N, G], K])
   eachLink(result, x, exp, K)
   tangent = expTangent(x, x.tangent)
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =

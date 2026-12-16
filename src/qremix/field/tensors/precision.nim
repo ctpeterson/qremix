@@ -26,9 +26,8 @@ SOFTWARE.
 
 ## These are value selectors, shared by mathematical types and layout decisions.
 
-const
-  H* = 16 ## Half precision, IEEE binary16
-  S* = 32 ## Single precision
-  D* = 64 ## Double precision
+template H*: int = 16 ## Half precision, IEEE binary16
+template S*: int = 32 ## Single precision
+template D*: int = 64 ## Double precision
 
 const nc* {.intdefine.} = 3 ## Colors; -d:nc=N changes it

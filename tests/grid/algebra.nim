@@ -56,12 +56,12 @@ proc run() =
         w = default(V)
 
       for r in 0..<2:
-        w[r] = Complex[D](
+        w[r] = makeComplex[D](
           float64((2*x[0] + x[1] + r) mod 7 - 2),
           float64((x[0] + x[1] + 3*r) mod 9 - 4)
         )
         for c in 0..<2:
-          m[r, c] = Complex[D](
+          m[r, c] = makeComplex[D](
             float64((x[0] + 2*x[1] + 5*r + c) mod 13 - 6),
             float64((3*x[0] + x[1] + r + 2*c) mod 11 - 5)
           )

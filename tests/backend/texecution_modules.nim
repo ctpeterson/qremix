@@ -39,5 +39,5 @@ within Host:
   let v = f.view(Read)
 
   for n in grid.sites(Dense):
-    require(v[n] == Real[S](1.0), "imported field result lost its contents")
+    require(v[n] == makeReal[S](1.0), "imported field result lost its contents")
 remix.finalize()

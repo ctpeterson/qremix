@@ -39,11 +39,11 @@ import exponentialchecks
 
 proc checkCayley[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string;
   allowance, differences: float64
 ) {.untyped.} =
-  type X = Matrix[E, N, Algebra[G]]
+  type X = TaggedMatrix[E, N, Algebra[G]]
   var
     xs = l.newField(X)
     es = l.newField(Matrix[E, N])
@@ -57,7 +57,7 @@ proc checkCayley[E; N: static[int]; G](
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
       v[n] = lieAlgebraProjection(
-        direction(Matrix[E, N], site, 0), Matrix[E, N, G]
+        direction(Matrix[E, N], site, 0), TaggedMatrix[E, N, G]
       )
       w[n] = direction(Matrix[E, N], site, 1)
       q[n] = direction(Matrix[E, N], site, 2)
@@ -96,7 +96,7 @@ proc checkCayley[E; N: static[int]; G](
   within Host:
     let r = errors.view(Read)
     for k in 0..<7:
-      worst[k] = reduce(max) for n in l.sites(Dense):
+      worst[k].reduce(max) for n in l.sites(Dense):
         return sqrt(widened(r[n][k]).re)
   let
     tolerance = allowance*roundoff(E)

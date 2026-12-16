@@ -47,7 +47,7 @@ import qremix/linalg/deviation
 import algebracases
 
 func gaussianMatrix[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   seed: int
 ): Matrix[T, N] {.untyped.} =
   ## Fixed numbers that stand for standard normal ones
@@ -56,34 +56,34 @@ func gaussianMatrix[T; N: static[int]; G](
   gaussian(result, s)
 
 proc checkHaar[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string;
   samples: int
 ) {.untyped.} =
-  const n = fundamentalSize(Matrix[T, N, G])
+  const n = fundamentalSize(TaggedMatrix[T, N, G])
   let
     tol = tolerance(T)
-    z = gaussianMatrix(Matrix[T, n, General], 3)
-    u = haarFromGaussian(z, Matrix[T, N, G])
+    z = gaussianMatrix(Matrix[T, n], 3)
+    u = haarFromGaussian(z, TaggedMatrix[T, N, G])
   expect(toDouble(deviation(u)) <= 100.0*sqrt(tol), name & ": in the group")
 
 proc checkFundamental[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string;
   samples: int;
   moments: bool
 ) {.untyped.} =
   let
     tol = tolerance(T)
-    v = randomGroup(Matrix[T, N, G], 5)
+    v = randomGroup(TaggedMatrix[T, N, G], 5)
   var
     mean = 0.0
     square = 0.0
   for i in 0..<samples:
     let
-      z = gaussianMatrix(Matrix[T, N, G], i)
-      u = haarFromGaussian(z, Matrix[T, N, G])
-      w = haarFromGaussian(general(v)*z, Matrix[T, N, G])
+      z = gaussianMatrix(TaggedMatrix[T, N, G], i)
+      u = haarFromGaussian(z, TaggedMatrix[T, N, G])
+      w = haarFromGaussian(general(v)*z, TaggedMatrix[T, N, G])
     if i < 8:
       expect(toDouble(deviation(u)) <= 100.0*sqrt(tol),
              name & ": in the group")
@@ -99,18 +99,18 @@ proc checkFundamental[T; N: static[int]; G](
     expect(abs(square/s - 1.0) <= 3.0*e, name & ": E |tr u|² = 1")
 
 proc checkAlgebra[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string;
   samples: int
 ) {.untyped.} =
-  const d = algebraDimension(Matrix[T, N, G])
+  const d = algebraDimension(TaggedMatrix[T, N, G])
   var
     mean = default(array[d, float64])
     second = default(array[d, array[d, float64]])
   for i in 0..<samples:
     var s = siteStream(Philox4x64, 91, uint64(i))
     let
-      x = gaussianAlgebra(s, Matrix[T, N, G])
+      x = gaussianAlgebra(s, TaggedMatrix[T, N, G])
       c = coordinates(x)
     if i < 4:
       expect(toDouble(deviation(x)) <= 100.0*sqrt(tolerance(T)),
@@ -131,12 +131,12 @@ proc checkAlgebra[T; N: static[int]; G](
   expect(worst <= e, name & ": standard normal coordinates")
 
 func complexified[P, N: static[int]; G](
-  m: Matrix[Real[P], N, G]
+  m: TaggedMatrix[Real[P], N, G]
 ): Matrix[Complex[P], N] {.untyped.} =
   ## m as a General matrix of complex numbers
   result = default(Matrix[Complex[P], N])
   for i in 0..<N:
-    for j in 0..<N: result.data[i][j] = Complex[P](toDouble(m.data[i][j]))
+    for j in 0..<N: result.data[i][j] = makeComplex[P](toDouble(m.data[i][j]))
 
 func flipped[T; N: static[int]](
   m: typedesc[Matrix[T, N]];
@@ -153,17 +153,17 @@ proc checkAdjointDeviations[P: static[int]]() {.untyped.} =
   ## automorphisms of the Lie algebra, or are not, but not Ad(u), are not
   type
     Su3 = SpecialUnitaryMatrix[P, 3]
-    Ad3 = SpecialUnitaryMatrix[P, 8, Adjoint]
+    Ad3 = SpecialUnitaryMatrixIn[P, 8, Adjoint]
     U3 = UnitaryMatrix[P, 3]
-    AdU3 = UnitaryMatrix[P, 9, Adjoint]
+    AdU3 = UnitaryMatrixIn[P, 9, Adjoint]
     So3 = SpecialOrthogonalMatrix[P, 3]
-    AdSo3 = SpecialOrthogonalMatrix[P, 3, Adjoint]
+    AdSo3 = SpecialOrthogonalMatrixIn[P, 3, Adjoint]
     So4 = SpecialOrthogonalMatrix[P, 4]
     O4 = OrthogonalMatrix[P, 4]
-    AdSo4 = SpecialOrthogonalMatrix[P, 6, Adjoint]
-    AdO4 = OrthogonalMatrix[P, 6, Adjoint]
+    AdSo4 = SpecialOrthogonalMatrixIn[P, 6, Adjoint]
+    AdO4 = OrthogonalMatrixIn[P, 6, Adjoint]
     Sp4 = SymplecticMatrix[P, 4]
-    AdSp4 = SymplecticMatrix[P, 10, Adjoint]
+    AdSp4 = SymplecticMatrixIn[P, 10, Adjoint]
   let
     name = "adjoint deviation " & $P
     tol = 100.0*sqrt(tolerance(Complex[P]))
@@ -177,7 +177,7 @@ proc checkAdjointDeviations[P: static[int]]() {.untyped.} =
     p = representation(randomGroup(Sp4, 16), AdSp4)
   expect(toDouble(deviation(u)) <= tol, name & ": SU(3)")
   expect(toDouble(deviation(representation(randomGroup(
-    SpecialUnitaryMatrix[P, 2], 17), SpecialUnitaryMatrix[P, 3, Adjoint]))) <=
+    SpecialUnitaryMatrix[P, 2], 17), SpecialUnitaryMatrixIn[P, 3, Adjoint]))) <=
     tol, name & ": SU(2)")
   expect(toDouble(deviation(w)) <= tol, name & ": U(3)")
   expect(toDouble(deviation(o)) <= tol, name & ": SO(3)")
@@ -219,7 +219,7 @@ proc checkDeviations[P: static[int]]() {.untyped.} =
   expect(toDouble(deviation(w)) <= 100.0*tol, name & ": U(3) element")
   expect(toDouble(deviation(o)) <= 100.0*tol, name & ": SO(3) element")
   expect(toDouble(deviation(x)) <= 100.0*tol, name & ": su(3) element")
-  expect(toDouble(deviation(representation(u, SpecialUnitaryMatrix[P, 8,
+  expect(toDouble(deviation(representation(u, SpecialUnitaryMatrixIn[P, 8,
     Adjoint]))) <= 100.0*tol, name & ": SU(3) adjoint element")
   expect(toDouble(deviation(trusted(Su3, general(w)))) > 1e-3,
          name & ": U(3) is not SU(3)")
@@ -228,7 +228,7 @@ proc checkDeviations[P: static[int]]() {.untyped.} =
   expect(toDouble(deviation(trusted(Sp4, general(randomGroup(
     UnitaryMatrix[P, 4], 5))))) > 1e-3, name & ": U(4) is not Sp(4)")
   expect(toDouble(deviation(trusted(SpecialUnitaryAlgebraMatrix[P, 3],
-    general(x) + Complex[P](0.1, 0.0)))) > 1e-3,
+    general(x) + makeComplex[P](0.1, 0.0)))) > 1e-3,
     name & ": a real diagonal is not in su(3)")
 
 proc checkPrecisions[P: static[int]](samples: int) {.untyped.} =
@@ -243,8 +243,8 @@ proc checkPrecisions[P: static[int]](samples: int) {.untyped.} =
   checkFundamental(SpecialOrthogonalMatrix[P, 4], "SO(4)" & p, samples, true)
   checkFundamental(SymplecticMatrix[P, 4], "Sp(4)" & p, samples, true)
   checkFundamental(SymplecticMatrix[P, 6], "Sp(6)" & p, samples, true)
-  checkHaar(SpecialUnitaryMatrix[P, 8, Adjoint], "SU(3) adjoint" & p, 1)
-  checkHaar(SymplecticMatrix[P, 5, TwoIndexAntisymmetric],
+  checkHaar(SpecialUnitaryMatrixIn[P, 8, Adjoint], "SU(3) adjoint" & p, 1)
+  checkHaar(SymplecticMatrixIn[P, 5, TwoIndexAntisymmetric],
             "Sp(4) antisymmetric" & p, 1)
   checkAlgebra(SpecialUnitaryMatrix[P, 3], "su(3)" & p, samples)
   checkAlgebra(SymplecticMatrix[P, 4], "sp(4)" & p, samples)

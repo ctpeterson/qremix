@@ -205,7 +205,7 @@ proc values(l: Lattice[RemixLanes]) =
       bv = b.view(Read)
       sv = s.view(Read)
     for q in 0..<6:
-      worst[q] = reduce(max) for n in l.sites(Dense):
+      worst[q].reduce(max) for n in l.sites(Dense):
         var largest = 0.0
         for k in 0..<4:
           let

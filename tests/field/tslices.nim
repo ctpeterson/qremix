@@ -48,7 +48,7 @@ proc run() =
     parallel for n in cb.sites(Dense):
       let c = cb.globalCoords(n, Odd)
 
-      dst[n] = Complex[S](c[0] + c[1], 1)
+      dst[n] = makeComplex[S](c[0] + c[1], 1)
 
   let total = sum(f)
 

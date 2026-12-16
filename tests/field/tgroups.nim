@@ -35,9 +35,11 @@ type
   Su3Algebra = SpecialUnitaryAlgebraMatrix[D, 3]
 
 func kind[T; N: static[int]](m: Matrix[T, N]): int = 0
-func kind[T; N: static[int]; R](m: Matrix[T, N, SpecialUnitary[R]]): int = 1
-func kind[T; N: static[int]; G](m: Matrix[T, N, Algebra[G]]): int = 2
-func kind[T; N: static[int]](m: Matrix[T, N, Unitary[Adjoint]]): int = 3
+func kind[T; N: static[int]; R](
+  m: TaggedMatrix[T, N, SpecialUnitary[R]]
+): int = 1
+func kind[T; N: static[int]; G](m: TaggedMatrix[T, N, Algebra[G]]): int = 2
+func kind[T; N: static[int]](m: TaggedMatrix[T, N, Unitary[Adjoint]]): int = 3
 
 func makeUnitary(k: int): Su3 =
   ## A matrix of SU(3): a phase on each axis, with phases that add to zero
@@ -45,14 +47,14 @@ func makeUnitary(k: int): Su3 =
     a = 0.1*float64(k + 1)
     b = 0.2*float64(k - 1)
   result = identity(Su3)
-  result[0, 0] = Complex[D](cos(a), sin(a))
-  result[1, 1] = Complex[D](cos(b), sin(b))
-  result[2, 2] = Complex[D](cos(a + b), -sin(a + b))
-  result[0, 1] = Complex[D](0.0, 0.0)
+  result[0, 0] = makeComplex[D](cos(a), sin(a))
+  result[1, 1] = makeComplex[D](cos(b), sin(b))
+  result[2, 2] = makeComplex[D](cos(a + b), -sin(a + b))
+  result[0, 1] = makeComplex[D](0.0, 0.0)
 
 proc close[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H];
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H];
   message: cstring
 ) {.untyped.} =
   let e = norm2(general(a) - general(b))
@@ -68,11 +70,13 @@ proc sites() =
   require(kind(g) == 0, "a general matrix")
   require(kind(u) == 1, "a special unitary matrix")
   require(kind(p) == 2, "an algebra matrix")
-  require(kind(default(UnitaryMatrix[D, 9, Adjoint])) == 3, "a representation")
-  require(kind(default(SpecialUnitaryMatrix[S, 8, Adjoint])) == 1,
+  require(
+    kind(default(UnitaryMatrixIn[D, 9, Adjoint])) == 3, "a representation"
+  )
+  require(kind(default(SpecialUnitaryMatrixIn[S, 8, Adjoint])) == 1,
           "any representation of SU")
   require(packedType(Su3, 4) is
-            Matrix[PackedComplex[D, 4], 3, SpecialUnitary[Fundamental]],
+            TaggedMatrix[PackedComplex[D, 4], 3, SpecialUnitary[Fundamental]],
           "packing keeps the set")
   require(generalType(Vector[Su3, 4]) is Vector[Matrix[Complex[D], 3], 4],
           "generalType drops it")
@@ -84,7 +88,7 @@ proc sites() =
     x = u + v
     q = p + p
     r = 2.0*p
-    c = Complex[D](0.0, 1.0)*p
+    c = makeComplex[D](0.0, 1.0)*p
   require(w is Su3, "a product of group elements")
   require(x is Matrix[Complex[D], 3], "a sum of group elements")
   require(adj(u) is Su3, "an adjoint")
@@ -153,7 +157,7 @@ proc fields() =
   within Accelerator:
     let w = c.view(Read)
 
-    total = reduce for n in l.sites(Packed): return trace(w[n]).re
+    total.reduce for n in l.sites(Packed): return trace(w[n]).re
   let expected = trace(m*k).re*float64(l.globalSites)
   require(abs(total - expected) < 1e-9, "a reduction")
 

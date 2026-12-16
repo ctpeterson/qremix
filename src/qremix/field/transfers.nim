@@ -29,8 +29,8 @@ SOFTWARE.
 ## them in the selected execution context.
 ##
 ## Copies are written out: `y := x` copies the values of x into y, and
-## `fork y := x` and `stash y := x` declare y, a new field with the values of
-## x, as a var or a let. Assigning a field with `=` never copies it.
+## `var y {.copy.} = x` and `let y {.copy.} = x` declare a new field like
+## x, with the same values. Plain assignment never copies a field.
 ##
 ## pickCheckerboard and setCheckerboard come from Grid
 ## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
@@ -147,34 +147,21 @@ template copyField*[T](dst: var Field[T]; src: Field[T]) {.untyped.} =
   ## Copy src into dst. A dst without a lattice or parity takes those of src.
   assignFieldAt(dst, src, operationLocation())
 
-template remixCopyField*(dst, src: untyped) {.untyped.} =
-  ## What `:=` does with a field
+template `:=`*(dst, src: untyped) {.untyped.} =
+  ## Copy the values of src into dst, which keeps its storage. A destination
+  ## without storage gets its own, like that of src.
   when compiles(copyField(dst, src)): copyField(dst, src)
   else:
     {.error: "`:=` copies a field of the same type; " &
              "assign an expression with `=`".}
 
-template remixCopyInto*(dst, src: untyped) {.plugin: "../compiler/copies".}
-
-template `:=`*(dst, src: untyped) {.untyped.} =
-  ## Copy the values of src, a field of the same type, into dst, which keeps
-  ## its storage. A dst without storage gets its own, like that of src. With
-  ## `dst := reduce(coarse) for ...`, dst gets the sums of the blocks.
-  ##
-  ## dst is untyped: `fork name := value` and `stash` have it before name is
-  ## declared, and Nimony checks their arguments.
-  remixCopyInto(dst, src)
-
 proc remixFieldCopy*[T](src: Field[T]): Field[T] {.untyped.} =
-  ## A new field like src, with its values: what `fork` and `stash` declare
+  ## A new field like src, with its values: the initializer for `{.copy.}`
   result = src.newLike()
   result.copyField(src)
 
-template fork*(declaration: untyped) {.plugin: "../compiler/copies".}
-  ## `fork y := x` declares the var y, a new field with the values of x
-
-template stash*(declaration: untyped) {.plugin: "../compiler/copies".}
-  ## `stash y := x` declares the let y, a new field with the values of x
+template copy* {.pragma.}
+  ## Give a var or let independent storage initialized from another field.
 
 proc convertAt[T](
   src: Field[T];

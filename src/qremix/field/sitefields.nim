@@ -30,7 +30,7 @@ SOFTWARE.
 import qremix/backend/execution
 
 type
-  SpinorSite*[P, spins: static[int]] = Vector[Vector[Complex[P]], spins]
+  SpinorSite*[P, spins: static[int]] = Vector[Vector[Complex[P], nc], spins]
     ## A color vector for each spin, at precision P
 
 proc DiracFermion*(l: Lattice[RemixLanes]): Field[SpinorSite[D, 4]] =
@@ -41,10 +41,10 @@ proc HalfFermion*(l: Lattice[RemixLanes]): Field[SpinorSite[D, 2]] =
   ## A new packed field of two-spin spinors at double precision
   l.newField(SpinorSite[D, 2])
 
-proc ColorVector*(l: Lattice[RemixLanes]): Field[Vector[Complex[D]]] =
+proc ColorVector*(l: Lattice[RemixLanes]): Field[Vector[Complex[D], nc]] =
   ## A new packed field of color vectors at double precision
-  l.newField(Vector[Complex[D]])
+  l.newField(Vector[Complex[D], nc])
 
-proc ColorMatrix*(l: Lattice[RemixLanes]): Field[Matrix[Complex[D]]] =
+proc ColorMatrix*(l: Lattice[RemixLanes]): Field[Matrix[Complex[D], nc]] =
   ## A new packed field of color matrices at double precision
-  l.newField(Matrix[Complex[D]])
+  l.newField(Matrix[Complex[D], nc])

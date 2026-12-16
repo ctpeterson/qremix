@@ -170,7 +170,7 @@ proc sites(l: Lattice[RemixLanes]) =
       b = q.view(Read)
       e = linkC.view(Read)
       f = linkQ.view(Read)
-    worst = reduce for n in l.sites(Packed):
+    worst.reduce for n in l.sites(Packed):
       return norm2(general(a[n]) - general(e[n][1])) +
         norm2(general(b[n]) - general(f[n][1]))
   worst = sqrt(worst)

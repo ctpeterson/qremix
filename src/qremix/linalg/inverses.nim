@@ -189,7 +189,7 @@ func solveOf*[T; N: static[int]; B](
   substituteBackward(w, result)
 
 func determinant*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ): T {.untyped, acceleratorInline.} =
   ## det m, by the closed forms of QEX up to N = 4 and by LU with partial
   ## pivoting (Golub and Van Loan, "Matrix Computations", 4th ed. (2013),
@@ -197,7 +197,7 @@ func determinant*[T; N: static[int]; G](
   ## every set, so that it also measures how far a matrix has left its group.
   convertPrecision(T, determinantOf(general(widen(m))))
 
-func adjugate*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
+func adjugate*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The adjugate, with adjugate(m)*m = determinant(m), defined for singular
@@ -206,8 +206,8 @@ func adjugate*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
   convertPrecision(Matrix[T, N], adjugateOf(general(widen(m))))
 
 func inverse*[T; N: static[int]; G: LieGroup](
-  m: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  m: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## m⁻¹. For a matrix of a group, which is unitary or orthogonal, it is
   ## adj(m), in the group. Others take adjugate/determinant up to N = 4 and
   ## beyond Gaussian elimination with partial pivoting, then back
@@ -217,7 +217,7 @@ func inverse*[T; N: static[int]; G: LieGroup](
   ## overflows; a singular m gives infinities or NaN.
   adj(m)
 
-func inverse*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
+func inverse*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   let
@@ -227,7 +227,7 @@ func inverse*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
   convertPrecision(Matrix[T, N], inverseOf(x/s)/s)
 
 func solve*[T; N: static[int]; G: LieGroup](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   b: Vector[T, N]
 ): Vector[T, N] {.untyped, acceleratorInline.} =
   ## x with a x = b, for a vector or a matrix b: adj(a) b for a matrix of a
@@ -238,7 +238,7 @@ func solve*[T; N: static[int]; G: LieGroup](
   adj(a)*b
 
 func solve*[T; N: static[int]; G](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   b: Vector[T, N]
 ): Vector[T, N] {.untyped, acceleratorInline.} =
   let
@@ -248,14 +248,14 @@ func solve*[T; N: static[int]; G](
   convertPrecision(Vector[T, N], solveOf(x/s, widen(b))/s)
 
 func solve*[T; N: static[int]; G: LieGroup; H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   adj(general(a))*general(b)
 
 func solve*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   let
     x = general(widen(a))
@@ -284,7 +284,7 @@ func characteristicOf[T; N: static[int]](x: Matrix[T, N]): Vector[T, N + 1] {.
       result.data[N - k] = -trace(product)/float64(k)
 
 func characteristicPolynomial*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ): Vector[T, N + 1] {.untyped, acceleratorInline.} =
   ## The coefficients c of det(λ - m) = Σ_k c[k] λ^k, with c[N] = 1: closed
   ## forms up to N = 3 and the Faddeev-LeVerrier recursion beyond (see
@@ -306,7 +306,7 @@ func logDeterminantOf[T; N: static[int]](
   when isComplexType(T): ln(d + constant(T, 0.0)) + element(T, shift)
   else: ln(abs(d)) + shift
 
-func logDeterminant*[T; N: static[int]; G](m: Matrix[T, N, G]): T {.
+func logDeterminant*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): T {.
   untyped, acceleratorInline
 .} =
   ## ln det m: the principal logarithm of the determinant for complex m,
@@ -316,8 +316,8 @@ func logDeterminant*[T; N: static[int]; G](m: Matrix[T, N, G]): T {.
   convertPrecision(T, logDeterminantOf(general(widen(m))))
 
 func logDeterminantTangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H]
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H]
 ): T {.untyped, acceleratorInline.} =
   ## The tangent of logDeterminant at m along dm, tr(m⁻¹ dm) (Jacobi's
   ## formula; Magnus and Neudecker, "Matrix Differential Calculus" (1988),
@@ -325,7 +325,7 @@ func logDeterminantTangent*[T; N: static[int]; G, H](
   trace(general(inverse(m))*general(dm))
 
 func logDeterminantCotangent*[T; N: static[int]; G](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   sigma: T
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of logDeterminant at m for the cotangent sigma of its
@@ -375,25 +375,25 @@ func inverseFlops*(n: int; complex: bool): int =
       triangularSolveFlops(n, n, false, complex)
 
 template determinantFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of determinant for one site of type m
   determinantFlops(N, isComplexType(T))
 
 template adjugateFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   adjugateFlops(N, isComplexType(T))
 
 template inverseFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup: 0
   else:
     inverseFlops(N, isComplexType(T)) + 2*N*N*realTimesFlops(isComplexType(T))
 
 template solveFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   columns: int = 1
 ): int {.untyped.} =
   ## For a right-hand side of that many columns
@@ -407,7 +407,7 @@ template solveFlops*[T; N: static[int]; G](
       (N + columns)*N*realTimesFlops(isComplexType(T))
 
 template characteristicPolynomialFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when N <= 3:
     determinantFlops(N, isComplexType(T)) + adjugateFlops(N, isComplexType(T)) +
@@ -418,17 +418,17 @@ template characteristicPolynomialFlops*[T; N: static[int]; G](
       N*addFlops(isComplexType(T))
 
 template logDeterminantFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   N*N*realTimesFlops(isComplexType(T)) + 1 +
     determinantFlops(N, isComplexType(T)) + 3
 
 template logDeterminantTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   inverseFlops(m) + N*N*multiplyAddFlops(isComplexType(T))
 
 template logDeterminantCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   inverseFlops(m) + N*N*multiplyFlops(isComplexType(T))

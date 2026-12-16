@@ -33,7 +33,7 @@ import std/assertions
 type Site = Vector[Matrix[Complex[D], 2], 3]
 
 func component(site: int; a, i, j: int): Complex[D] {.acceleratorInline.} =
-  Complex[D](site, 4*a + 2*i + j)
+  makeComplex[D](site, 4*a + 2*i + j)
 
 func siteValue(site: int): Site {.acceleratorInline.} =
   result = default(Site)
@@ -117,7 +117,7 @@ proc testSites(l: Lattice[RemixLanes]; parity: int) =
       for a in 0..<3:
         for i in 0..<2:
           for j in 0..<2:
-            if odd: c[n][a][i, j] = c[n][a][i, j] + Complex[D](2.0)
+            if odd: c[n][a][i, j] = c[n][a][i, j] + makeComplex[D](2.0)
 
   within Host:
     let c = copied.view(Read)
@@ -150,7 +150,7 @@ proc testSlots(l: Lattice[RemixLanes]; parity: int) =
 
     parallel for n in l.sites(Dense):
       b[n] = uint8(n.slot and 127)
-      h[n] = Complex[H](n.slot and 127, -1.5)
+      h[n] = makeComplex[H](n.slot and 127, -1.5)
       s[n] = int64(n.slot)
 
   within Host:
@@ -165,7 +165,7 @@ proc testSlots(l: Lattice[RemixLanes]; parity: int) =
 
       if n.slot != expected or s[n] != int64(expected): inc wrong
       if b[n] != uint8(low): inc wrong
-      if h[n] != Complex[H](low, -1.5): inc wrong
+      if h[n] != makeComplex[H](low, -1.5): inc wrong
       inc expected
   assert wrong == 0 and expected == l.localSites
 

@@ -56,51 +56,51 @@ proc generals*[E; N: static[int]](
 
 proc algebras*[E; N: static[int]; G: LieGroup](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   which: int
-): Field[Vector[Matrix[E, N, Algebra[G]], 4]] {.untyped.} =
+): Field[Vector[TaggedMatrix[E, N, Algebra[G]], 4]] {.untyped.} =
   ## Elements of the algebra of m's group on every link
-  result = l.newField(Vector[Matrix[E, N, Algebra[G]], 4])
+  result = l.newField(Vector[TaggedMatrix[E, N, Algebra[G]], 4])
   within Host:
     var w = result.view(WriteDiscard)
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
-      var v = default(Vector[Matrix[E, N, Algebra[G]], 4])
+      var v = default(Vector[TaggedMatrix[E, N, Algebra[G]], 4])
       for k in 0..<4:
         v[k] = lieAlgebraProjection(direction(Matrix[E, N], 4*site + k, which),
-                                    Matrix[E, N, G])
+                                    TaggedMatrix[E, N, G])
       w[n] = v
 
 proc groups*[E; N: static[int]; G: LieGroup](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   which: int;
   scale: float64
-): Field[Vector[Matrix[E, N, G], 4]] {.untyped.} =
+): Field[Vector[TaggedMatrix[E, N, G], 4]] {.untyped.} =
   ## e^(scale x) on every link, x of the algebra of m's group
-  result = l.newField(Vector[Matrix[E, N, G], 4])
+  result = l.newField(Vector[TaggedMatrix[E, N, G], 4])
   within Host:
     var w = result.view(WriteDiscard)
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
-      var v = default(Vector[Matrix[E, N, G], 4])
+      var v = default(Vector[TaggedMatrix[E, N, G], 4])
       for k in 0..<4:
         let x = lieAlgebraProjection(
-          direction(Matrix[E, N], 4*site + k, which), Matrix[E, N, G]
+          direction(Matrix[E, N], 4*site + k, which), TaggedMatrix[E, N, G]
         )
         v[k] = exp(trusted(typeof(x), scale*general(x)))
       w[n] = v
 
 proc generalOf*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, G], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   ## x as general matrices
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, general, K)
 
 proc pairs*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  y: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  y: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): float64 {.untyped.} =
   ## Σ Re tr(x† y) over every link, site by site on the host
   let l = x.lattice
@@ -108,7 +108,7 @@ proc pairs*[E; N, K: static[int]; G, H](
     let
       a = x.view(Read)
       b = y.view(Read)
-    result = reduce for n in l.sites(Dense):
+    result.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<K: s += pairing(a[n][k], b[n][k])
       return s
@@ -122,15 +122,15 @@ proc pairsOfVectors*[R; M, K: static[int]](
     let
       a = x.view(Read)
       b = y.view(Read)
-    result = reduce for n in l.sites(Dense):
+    result.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<K:
         for i in 0..<M: s += a[n][k][i].value*b[n][k][i].value
       return s
 
 proc distance*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  y: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  y: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): float64 {.untyped.} =
   ## |x - y|/|y| over every link, site by site on the host
   let l = x.lattice
@@ -139,26 +139,26 @@ proc distance*[E; N, K: static[int]; G, H](
     let
       a = x.view(Read)
       b = y.view(Read)
-    gaps = reduce for n in l.sites(Dense):
+    gaps.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<K:
         let d = general(a[n][k]) - general(b[n][k])
         s += pairing(d, d)
       return s
-    sizes = reduce for n in l.sites(Dense):
+    sizes.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<K: s += pairing(b[n][k], b[n][k])
       return s
   sqrt(gaps/sizes)
 
 proc shiftedBy*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, G], K]];
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
   dx: Field[Vector[Matrix[E, N], K]];
   h: float64
-): Field[Vector[Matrix[E, N, G], K]] {.untyped.} =
+): Field[Vector[TaggedMatrix[E, N, G], K]] {.untyped.} =
   ## x + h dx, for x general or of an algebra and dx of the same set
   let l = x.lattice
-  result = fieldLike(x, Vector[Matrix[E, N, G], K])
+  result = fieldLike(x, Vector[TaggedMatrix[E, N, G], K])
   within Accelerator:
     let
       a = x.view(Read)
@@ -171,13 +171,13 @@ proc shiftedBy*[E; N, K: static[int]; G](
       w[n] = v
 
 proc movedBy*[E; N, K: static[int]; G: LieGroup](
-  u: Field[Vector[Matrix[E, N, G], K]];
-  y: Field[Vector[Matrix[E, N, Algebra[G]], K]];
+  u: Field[Vector[TaggedMatrix[E, N, G], K]];
+  y: Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]];
   h: float64
-): Field[Vector[Matrix[E, N, G], K]] {.untyped.} =
+): Field[Vector[TaggedMatrix[E, N, G], K]] {.untyped.} =
   ## u e^(h y), in u's group
   let l = u.lattice
-  result = fieldLike(u, Vector[Matrix[E, N, G], K])
+  result = fieldLike(u, Vector[TaggedMatrix[E, N, G], K])
   within Accelerator:
     let
       a = u.view(Read)
@@ -191,8 +191,8 @@ proc movedBy*[E; N, K: static[int]; G: LieGroup](
       w[n] = v
 
 proc towards*[E; N, K: static[int]; G: LieGroup](
-  u: Field[Vector[Matrix[E, N, G], K]];
-  y: Field[Vector[Matrix[E, N, Algebra[G]], K]]
+  u: Field[Vector[TaggedMatrix[E, N, G], K]];
+  y: Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   ## u y, the tangent of u e^(h y) at h = 0
   let l = u.lattice
@@ -208,7 +208,7 @@ proc towards*[E; N, K: static[int]; G: LieGroup](
       w[n] = v
 
 proc probe*[E; N, K: static[int]; G](
-  y: Field[Vector[Matrix[E, N, G], K]];
+  y: Field[Vector[TaggedMatrix[E, N, G], K]];
   c {.fixed.}: Field[Vector[Matrix[E, N], K]]
 ): float64 {.untyped, smooth.} =
   ## Σ Re tr(y† c)

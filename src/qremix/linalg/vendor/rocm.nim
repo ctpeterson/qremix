@@ -84,10 +84,10 @@ when remixBackend == "hip":
   proc check(status: cint)
 
   foreign "rocblas_", "":
-    proc status_to_string(status: cint): cstring
-    proc create_handle(h: ptr Address)
-    proc destroy_handle(h: Address)
-    proc set_stream(h, stream: Address)
+    proc status_to_string(status: cint): cstring = discard
+    proc create_handle(h: ptr Address) = discard
+    proc destroy_handle(h: Address) = discard
+    proc set_stream(h, stream: Address) = discard
 
   # The routines for each type of number have one name, and the type of their
   # matrices tells them apart.
@@ -108,7 +108,7 @@ when remixBackend == "hip":
         ldc: int32;
         strideC: int;
         count: int32
-      )
+      ) = discard
 
   template factors(prefix, E: untyped) {.untyped.} =
     foreign prefix, "":
@@ -122,7 +122,7 @@ when remixBackend == "hip":
         strideP: int;
         info: Address;
         count: int32
-      )
+      ) = discard
       proc getri_outofplace_strided_batched(
         h: Address;
         n: int32;
@@ -136,7 +136,7 @@ when remixBackend == "hip":
         strideC: int;
         info: Address;
         count: int32
-      )
+      ) = discard
       proc getrs_strided_batched(
         h: Address;
         form: cint;
@@ -150,7 +150,7 @@ when remixBackend == "hip":
         ldb: int32;
         strideB: int;
         count: int32
-      )
+      ) = discard
 
   template eigensystems(prefix, E: untyped) {.untyped.} =
     foreign prefix, "":
@@ -167,7 +167,7 @@ when remixBackend == "hip":
         strideE: int;
         info: Address;
         count: int32
-      )
+      ) = discard
 
   template decompositions(prefix, E: untyped) {.untyped.} =
     foreign prefix, "":
@@ -191,7 +191,7 @@ when remixBackend == "hip":
         mode: cint;
         info: Address;
         count: int32
-      )
+      ) = discard
 
   products("rocblas_s", Real[S])
   products("rocblas_d", Real[D])

@@ -23,7 +23,7 @@ proc main() =
     var xv = x.view(WriteDiscard)
 
     parallel for n in lattice.sites(Dense): # a GPU kernel
-      xv[n] = Complex[D](lattice.globalLinear(n, UnsetParity))
+      xv[n] = makeComplex[D](lattice.globalLinear(n, UnsetParity))
 
   within Accelerator:
     y = 2.0*x + x # a whole-field expression
@@ -51,8 +51,8 @@ let lattice = newLattice([16, 16, 16, 32])
 var
   phi = lattice.newField(Real[D])                      # a real number
   chi = lattice.newField(Real[D])
-  psi = lattice.newField(Vector[Complex[S]])           # a color vector
-  u = lattice.newField(Vector[Matrix[Complex[D]], 4])  # a gauge field
+  psi = lattice.newField(Vector[Complex[S], nc])           # a color vector
+  u = lattice.newField(Vector[Matrix[Complex[D], nc], 4])  # a gauge field
 ```
 
 `H`, `S` and `D` stand for half, single and double precision.
@@ -60,9 +60,9 @@ var
 Assigning a field with `=` never copies it. Copies are written out:
 
 ```nim
-fork trial := u   # a new field with the values of u, to change
-stash old := u    # the same, which can only be read
-trial := old      # the values of old, into the field trial already has
+var trial {.copy.} = u   # a new field with the values of u, to change
+let old {.copy.} = u     # the same, which can only be read
+trial := old             # the values of old, into the field trial already has
 ```
 
 ## `within`: where code runs
@@ -91,7 +91,7 @@ To get at the values of a field, open a view. It says what you are going to do w
 within Host:
   var p = phi.view(WriteDiscard)
   for n in lattice.sites(Dense):
-    p[n] = Real[D](lattice.coordinate(n, 0, UnsetParity))
+    p[n] = makeReal[D](lattice.coordinate(n, 0, UnsetParity))
 
 within Accelerator:
   let p = phi.view(Read)         # copied to the GPU
@@ -135,15 +135,16 @@ within Accelerator:
     else: c[n] = p[n]
 ```
 
-## `reduce for`: loops that return
+## Reductions over sites
 
-A `reduce for` is a `parallel for` that returns a value, just as a procedure does. What the sites return is added up over every thread, GPU and MPI rank.
+Declare the destination and call its `reduce` method. It sums the values returned by sites across threads, GPUs and MPI ranks, replacing the previous value.
 
 ```nim
 within Accelerator:
   let p = phi.view(Read)
 
-  let action = reduce for n in lattice.sites(Packed):
+  var action: float64
+  action.reduce for n in lattice.sites(Packed):
     let square = p[n]*p[n]
     return 0.5*square + 0.1*square*square
 
@@ -153,25 +154,30 @@ within Accelerator:
 Sites can change fields before they return, so a single pass through memory updates a field and measures it. With views of two color vector fields `r` and `q`, this is the heart of a conjugate gradient solver:
 
 ```nim
-let norm = reduce for n in lattice.sites(Packed):
+var norm: float64
+norm.reduce for n in lattice.sites(Packed):
   r[n] -= alpha*q[n]
   return norm2(r[n])
 ```
 
-They can return several values at once, or vectors and matrices. `reduce(max) for` and `reduce(min) for` find the largest and the smallest instead, and a site that returns nothing does not count.
+They can return several values at once, or vectors and matrices. `largest.reduce(max) for` and `least.reduce(min) for` find the largest and the smallest instead, and a site that returns nothing does not count.
 
 ```nim
-let (rr, rq) = reduce for n in lattice.sites(Packed):
+var sums = default((float64, Complex[D]))
+sums.reduce for n in lattice.sites(Packed):
   return (norm2(r[n]), dot(r[n], q[n]))
+let (rr, rq) = sums
 
-let largest = reduce(max) for n in lattice.sites(Packed):
+var largest: float64
+largest.reduce(max) for n in lattice.sites(Packed):
   return abs(p[n])
 
-let positive = reduce for n in lattice.sites(Dense):
+var positive: int
+positive.reduce for n in lattice.sites(Dense):
   if p[n] > 0.0: return 1
 ```
 
-A loop can also read the fields of a coarser lattice made from its own, or of the lattice that `extend` gave a fifth dimension, and `reduce(coarse) for` sums over each block of a coarse lattice into a field on it:
+A loop can also read the fields of a coarser lattice made from its own, or of the lattice that `extend` gave a fifth dimension, and `blocks.reduce(coarse) for` sums over each block of a coarse lattice into a field on it:
 
 ```nim
 let
@@ -181,7 +187,8 @@ let
 parallel for n in five.sites(Packed):
   d[n] = u[n -> lattice]*psi[n]
 
-let blocks = reduce(coarse) for n in five.sites(Packed):
+var blocks = coarse.newField(Real[D])
+blocks.reduce(coarse) for n in five.sites(Packed):
   return norm2(psi[n])
 ```
 
@@ -245,7 +252,7 @@ proc action(phi: Field[Real[D]]; coupling {.fixed.}: float64): float64 {.smooth.
     let p = phi.view(Read)
     var f = force.view(WriteDiscard)
 
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       let square = p[n]*p[n]
       f[n] = p[n] + 4.0*coupling*square*p[n]
       return 0.5*square + coupling*square*square
@@ -267,7 +274,7 @@ reverse.seed 1.0
 within Accelerator: momentum -= 0.1*reverse.cotangent(phi)
 ```
 
-The functor owns the cotangent it added up. `stash gradient := reverse.cotangent(phi)` keeps a copy.
+The functor owns the cotangent it added up. `let gradient {.copy.} = reverse.cotangent(phi)` keeps a copy.
 
 [More on smooth procedures](docs/qremix.md#smooth-procedures)
 

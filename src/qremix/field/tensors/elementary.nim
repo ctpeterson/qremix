@@ -43,7 +43,7 @@ func rounded[T: SomeFloat|Half](
 func rounded[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped, acceleratorInline.} = Real[P](x)
+): Real[P] {.untyped, acceleratorInline.} = makeReal[P](x)
 
 template unaryWord(fn, x: untyped) {.untyped.} =
   result = default(typeof(x))
@@ -165,77 +165,77 @@ func max*[T: SomeFloat|Half|Real; L: static[int]](
 # The same for a single real number, which is what a kernel of a GPU gets.
 
 func abs*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](abs(toDouble(x)))
+  makeReal[P](abs(toDouble(x)))
 
 func inv*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](reciprocal(toDouble(x)))
+  makeReal[P](reciprocal(toDouble(x)))
 
 func rsqrt*[P: static[int]](
   x: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](reciprocalSqrt(toDouble(x)))
+  makeReal[P](reciprocalSqrt(toDouble(x)))
 
 func sqrt*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceSqrt(toDouble(x)))
+  makeReal[P](deviceSqrt(toDouble(x)))
 
 func sin*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceSin(toDouble(x)))
+  makeReal[P](deviceSin(toDouble(x)))
 
 func cos*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceCos(toDouble(x)))
+  makeReal[P](deviceCos(toDouble(x)))
 
 func acos*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceAcos(toDouble(x)))
+  makeReal[P](deviceAcos(toDouble(x)))
 
 func tanh*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceTanh(toDouble(x)))
+  makeReal[P](deviceTanh(toDouble(x)))
 
 func exp*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceExp(toDouble(x)))
+  makeReal[P](deviceExp(toDouble(x)))
 
 func expm1*[P: static[int]](
   x: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceExpm1(toDouble(x)))
+  makeReal[P](deviceExpm1(toDouble(x)))
 
 func ln*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceLog(toDouble(x)))
+  makeReal[P](deviceLog(toDouble(x)))
 
 func ln1p*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceLog1p(toDouble(x)))
+  makeReal[P](deviceLog1p(toDouble(x)))
 
 func erfc*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceErfc(toDouble(x)))
+  makeReal[P](deviceErfc(toDouble(x)))
 
 func arctan*[P: static[int]](
   x: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceAtan(toDouble(x)))
+  makeReal[P](deviceAtan(toDouble(x)))
 
 func trunc*[P: static[int]](
   x: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceTrunc(toDouble(x)))
+  makeReal[P](deviceTrunc(toDouble(x)))
 
 func atan2*[P: static[int]](
   x, y: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceAtan2(toDouble(x), toDouble(y)))
+  makeReal[P](deviceAtan2(toDouble(x), toDouble(y)))
 
 func copySign*[P: static[int]](
   x, y: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](deviceCopySign(toDouble(x), toDouble(y)))
+  makeReal[P](deviceCopySign(toDouble(x), toDouble(y)))
 
 func min*[P: static[int]](
   x, y: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](min(toDouble(x), toDouble(y)))
+  makeReal[P](min(toDouble(x), toDouble(y)))
 
 func max*[P: static[int]](
   x, y: Real[P]
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](max(toDouble(x), toDouble(y)))
+  makeReal[P](max(toDouble(x), toDouble(y)))
 
 func `<`*[P: static[int]](x, y: Real[P]): bool {.untyped, acceleratorInline.} =
   toDouble(x) < toDouble(y)
@@ -276,21 +276,21 @@ func sqrt*[P: static[int]](
     y = working(z.im)
     scale = max(abs(x), abs(y))
 
-  if abs(y) == Inf: return Complex[P](Inf, y)
+  if abs(y) == Inf: return makeComplex[P](Inf, y)
   if x == Inf:
-    return Complex[P](Inf, if y == y: deviceCopySign(0.0, y) else: NaN)
+    return makeComplex[P](Inf, if y == y: deviceCopySign(0.0, y) else: NaN)
   if x == -Inf:
-    return Complex[P](if y == y: 0.0 else: NaN, deviceCopySign(Inf, y))
-  if x != x or y != y: return Complex[P](NaN, NaN)
-  if scale == 0.0: return Complex[P](0.0, y)
+    return makeComplex[P](if y == y: 0.0 else: NaN, deviceCopySign(Inf, y))
+  if x != x or y != y: return makeComplex[P](NaN, NaN)
+  if scale == 0.0: return makeComplex[P](0.0, y)
 
   let
     u = x/scale
     v = y/scale
     t = deviceSqrt(0.5*(deviceSqrt(u*u + v*v) + abs(u)))*deviceSqrt(scale)
 
-  if x >= 0.0: Complex[P](t, y/(2.0*t))
-  else: Complex[P](abs(y)/(2.0*t), deviceCopySign(t, y))
+  if x >= 0.0: makeComplex[P](t, y/(2.0*t))
+  else: makeComplex[P](abs(y)/(2.0*t), deviceCopySign(t, y))
 
 func scaledQuotient(
   a: float64,
@@ -334,45 +334,45 @@ func `/`*[P: static[int]](
 
   if nb == 0.0:
     let infinity = deviceCopySign(Inf, br)
-    return Complex[P](infinity*ar, infinity*ai)
+    return makeComplex[P](infinity*ar, infinity*ai)
 
   if na == Inf and nb < Inf:
     let
       x = deviceCopySign(float64(abs(ar) == Inf), ar)
       y = deviceCopySign(float64(abs(ai) == Inf), ai)
-    return Complex[P](Inf*(x*br + y*bi), Inf*(y*br - x*bi))
+    return makeComplex[P](Inf*(x*br + y*bi), Inf*(y*br - x*bi))
   if nb == Inf and na < Inf:
     let
       x = deviceCopySign(float64(abs(br) == Inf), br)
       y = deviceCopySign(float64(abs(bi) == Inf), bi)
-    return Complex[P](0.0*(ar*x + ai*y), 0.0*(ai*x - ar*y))
+    return makeComplex[P](0.0*(ar*x + ai*y), 0.0*(ai*x - ar*y))
 
-  if not (na < Inf and nb < Inf): return Complex[P](NaN, NaN)
+  if not (na < Inf and nb < Inf): return makeComplex[P](NaN, NaN)
   let
     eb = deviceIlogb(nb)
     u = deviceScalbn(br, -eb)
     v = deviceScalbn(bi, -eb)
     norm = u*u + v*v
 
-  Complex[P](scaledQuotient(ar, br, ai, bi, norm, 2*eb),
+  makeComplex[P](scaledQuotient(ar, br, ai, bi, norm, 2*eb),
              scaledQuotient(ai, br, -ar, bi, norm, 2*eb))
 
 func `/`*[P: static[int]](
   a: Real[P];
   b: Complex[P]
 ): Complex[P] {.untyped, acceleratorInline.} =
-  Complex[P](toDouble(a))/b
+  makeComplex[P](toDouble(a))/b
 
 func `/`*[P: static[int]](
   a: float64;
   b: Complex[P]
 ): Complex[P] {.untyped, acceleratorInline.} =
-  Complex[P](a)/b
+  makeComplex[P](a)/b
 
 func inv*[P: static[int]](
   z: Complex[P]
 ): Complex[P] {.untyped, acceleratorInline.} =
-  Complex[P](1.0)/z
+  makeComplex[P](1.0)/z
 
 func modulus(x, y: float64): float64 {.acceleratorInline.} =
   # |x + iy|, scaled so that neither square overflows or underflows
@@ -390,14 +390,14 @@ func abs*[P: static[int]](
   z: Complex[P]
 ): Real[P] {.untyped, acceleratorInline.} =
   ## The modulus |z|, without overflow or underflow in between
-  Real[P](modulus(working(z.re), working(z.im)))
+  makeReal[P](modulus(working(z.re), working(z.im)))
 
 func arg*[P: static[int]](
   z: Complex[P]
 ): Real[P] {.untyped, acceleratorInline.} =
   ## The argument of z, in (-π, π]. The sign of imaginary zero selects the
   ## side of the cut along the negative real axis.
-  Real[P](deviceAtan2(working(z.im), working(z.re)))
+  makeReal[P](deviceAtan2(working(z.im), working(z.re)))
 
 func exp*[P: static[int]](
   z: Complex[P]
@@ -407,7 +407,7 @@ func exp*[P: static[int]](
     y = working(z.im)
     r = deviceExp(working(z.re))
 
-  Complex[P](r*deviceCos(y), r*deviceSin(y))
+  makeComplex[P](r*deviceCos(y), r*deviceSin(y))
 
 func ln*[P: static[int]](
   z: Complex[P]
@@ -418,7 +418,7 @@ func ln*[P: static[int]](
     x = working(z.re)
     y = working(z.im)
 
-  Complex[P](deviceLog(modulus(x, y)), deviceAtan2(y, x))
+  makeComplex[P](deviceLog(modulus(x, y)), deviceAtan2(y, x))
 
 # Packed complex numbers, one lane at a time
 
@@ -491,14 +491,16 @@ func realPart[P, L: static[int]](
   result = default(Word[Real[P], L])
   for i in 0..<L: result.data[i] = Real[P](value: x.re.data[i])
 
-template redot*[T: SomeNumber|Real|Complex|Word|PackedComplex|Vector|Matrix](
+template redot*[
+  T: SomeNumber|Real|Complex|Word|PackedComplex|Vector|TaggedMatrix
+](
   a: T,
   b: T
 ): untyped {.untyped.} =
   ## Real part of the Hermitian site inner product, with SIMD lanes independent.
   realPart(dot(a, b))
 
-template norm2*[T: SomeNumber|Real|Word|PackedComplex|Vector|Matrix](
+template norm2*[T: SomeNumber|Real|Word|PackedComplex|Vector|TaggedMatrix](
   x: T
 ): untyped {.untyped.} =
   ## The sum of the squared moduli of the components, lane by lane

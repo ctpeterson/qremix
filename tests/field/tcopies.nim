@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Copies of fields: `fork` and `stash` declare new fields with the values of
+## Copies of fields: `{.copy.}` declares new fields with the values of
 ## others, and `:=` copies values into a field that keeps its storage.
 
 import qremix
@@ -35,8 +35,8 @@ proc distance[T](a, b: Field[T]): float64 =
   within Accelerator: result = norm2(a - b)
 
 proc doubled(u: Field[Real[D]]): float64 =
-  ## |2 u|², from a fork that lives only in this procedure
-  fork twice := u
+  ## |2 u|², from a copy that lives only in this procedure
+  var twice {.copy.} = u
   within Accelerator:
     twice *= 2.0
     result = norm2(twice)
@@ -50,17 +50,17 @@ proc checkCopies() =
   rng.gaussian(u)
   within Accelerator: total = norm2(u)
 
-  stash original := u
-  fork trial := u
-  require(distance(trial, u) == 0.0, "a fork has the values of its source")
+  let original {.copy.} = u
+  var trial {.copy.} = u
+  require(distance(trial, u) == 0.0, "a copy has the values of its source")
   within Accelerator: trial *= 2.0
-  require(distance(u, original) == 0.0, "changing a fork changed its source")
-  require(distance(trial, u) > 0.0, "a fork did not change")
-  require(doubled(u) == 4.0*total, "a fork in a procedure")
+  require(distance(u, original) == 0.0, "changing a copy changed its source")
+  require(distance(trial, u) > 0.0, "a copy did not change")
+  require(doubled(u) == 4.0*total, "a copy in a procedure")
 
-  # The stash keeps the values u had, and := puts them back.
+  # The copy keeps the values u had, and := puts them back.
   within Accelerator: u *= 3.0
-  require(distance(u, original) > 0.0, "a stash changed with its source")
+  require(distance(u, original) > 0.0, "a copy changed with its source")
   u := original
   require(distance(u, original) == 0.0, ":= outside a context")
   within Accelerator:
@@ -78,12 +78,12 @@ proc checkKinds() =
   let half = newLattice([8*worldSize(), 8, 8, 8]).newCheckerboardLattice()
   var
     rng = half.newRNGField(Philox4x64, 12'u64, Odd)
-    x = half.newField(Vector[Complex[D]], layout = Lexicographic)
+    x = half.newField(Vector[Complex[D], nc], layout = Lexicographic)
   x.setParity(Odd)
   rng.gaussian(x)
 
-  stash y := x
-  require(y.parity == Odd, "a stash keeps the parity of its source")
+  let y {.copy.} = x
+  require(y.parity == Odd, "a copy keeps the parity of its source")
   within Host:
     let
       a = x.view(Read)
@@ -91,7 +91,7 @@ proc checkKinds() =
 
     for n in half.sites(Dense):
       for i in 0..<3:
-        require(a[n][i] == b[n][i], "a stash of a lexicographic field")
+        require(a[n][i] == b[n][i], "a copy of a lexicographic field")
 
 remix.init()
 checkCopies()

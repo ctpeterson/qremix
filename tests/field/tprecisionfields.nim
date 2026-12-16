@@ -58,7 +58,9 @@ proc testSpin() =
 
       for s in 0..<2:
         for k in 0..<nc:
-          x[s][k] = Complex[D](float64(s + k + n.slot)/7.0, float64(s - k)/3.0)
+          x[s][k] = makeComplex[D](
+            float64(s + k + n.slot)/7.0, float64(s - k)/3.0
+          )
       w[n] = x
 
   convertField(b, a)
@@ -96,7 +98,7 @@ proc testSpin() =
           let z = orig[s][i]
           expectedLength += spin[s][i].re*spin[s][i].re +
                             spin[s][i].im*spin[s][i].im
-          require(spin[s][i] == Complex[D](float64(float32(z.re)),
+          require(spin[s][i] == makeComplex[D](float64(float32(z.re)),
                                             float64(float32(z.im))),
                   "spinor precision conversion")
         for j in 0..<nc:

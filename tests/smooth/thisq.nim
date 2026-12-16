@@ -103,12 +103,12 @@ proc unitarity(w: Gauge): float64 =
   let l = w.lattice
   within Accelerator:
     let a = w.view(Read)
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       var total = 0.0*redot(a[n][0], a[n][0])
       for mu in 0..<4:
         let
           x = adj(a[n][mu])*a[n][mu]
-          d = x - (0.0*trace(x) + Complex[D](1))
+          d = x - (0.0*trace(x) + makeComplex[D](1))
         total = total + redot(d, d)
       return total
 

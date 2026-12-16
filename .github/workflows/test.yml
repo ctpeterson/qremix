@@ -62,7 +62,7 @@ jobs:
       id: cache
       with:
         path: toolchain.tar.zst
-        key: ubuntu-24.04-${{ runner.arch }}-clang-${{ steps.clang.outputs.version }}-${{ hashFiles('.github/workflows/test.yml', 'qremix.nimble', 'patches/**') }}
+        key: ubuntu-24.04-${{ runner.arch }}-clang-${{ steps.clang.outputs.version }}-${{ hashFiles('.github/workflows/test.yml', 'qremix.nimble', 'src/qremix/compiler/remix.py') }}
     - name: Build the pinned toolchain
       if: steps.cache.outputs.cache-hit != 'true'
       env:
@@ -78,7 +78,8 @@ jobs:
         export PATH="$root/nim/bin:$PATH"
         # Only the system Nim is required. Decline the package index download.
         nimble -n toolchain
-        tar --zstd -cf toolchain.tar.zst --exclude=.git --exclude=nimcache_static -C "$root" nim nimony
+        managed=$(./remix toolchain --path)
+        tar --zstd -cf toolchain.tar.zst --exclude=.git --exclude=nimcache_static -C "$root" nim "${managed#"$root/"}"
     # Workers need the exact archive from this run even if cache storage is unavailable.
     - uses: actions/upload-artifact@v7
       with:
@@ -118,7 +119,7 @@ jobs:
         mkdir -p "$root"
         tar --zstd -xf toolchain.tar.zst -C "$root"
         echo "$root/nim/bin" >> "$GITHUB_PATH"
-        echo "NIMONY_ROOT=$root/nimony" >> "$GITHUB_ENV"
+        echo "NIMONY_ROOT=$(./remix toolchain --path)" >> "$GITHUB_ENV"
     - name: Install MPI
       run: |
         sudo apt-get update

@@ -42,9 +42,9 @@ proc run() =
     var w = src.view(WriteDiscard)
 
     parallel for n in full.sites(Dense):
-      w[n] = Real[D](full.globalLinear(n, UnsetParity))
+      w[n] = makeReal[D](full.globalLinear(n, UnsetParity))
 
-  shifted.fill(Real[D](0))
+  shifted.fill(makeReal[D](0))
   for p in [Even, Odd]:
     var a = half.newField(Real[D])
 

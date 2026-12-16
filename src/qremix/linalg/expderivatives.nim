@@ -113,22 +113,24 @@ const
 
 {.push noinit.}
 
-func negated[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N, G] {.
+func negated[T; N: static[int]; G](
+  x: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.
   untyped, acceleratorInline
 .} =
-  trusted(Matrix[T, N, G], -general(x))
+  trusted(TaggedMatrix[T, N, G], -general(x))
 
 func dexp*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  y: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  y: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## dexp_x(y) = expTangent(x, y) e^(-x), in the algebra of x for x and y in
   ## it
   expTangent(x, y)*general(exp(negated(x)))
 
 func dexpInverse*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  z: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  z: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## y with dexp_x(y) = z: logTangent(e^x, z e^x), projected onto the algebra
   ## for x of an algebra
@@ -188,14 +190,14 @@ func phiOne[T; N: static[int]](
 {.pop.}
 
 template dexpCoordinates*[T; N: static[int]; G](
-  x: Matrix[T, N, Algebra[G]]
+  x: TaggedMatrix[T, N, Algebra[G]]
 ): untyped {.untyped.} =
   ## φ(ad_x), with coordinates(dexp_x(y)) = dexpCoordinates(x)
   ## coordinates(y): a real matrix of the dimension of the algebra
   phiOne(adjointAction(x))
 
 template dexpInverseCoordinates*[T; N: static[int]; G](
-  x: Matrix[T, N, Algebra[G]]
+  x: TaggedMatrix[T, N, Algebra[G]]
 ): untyped {.untyped.} =
   ## φ(ad_x)⁻¹, for the coordinates of dexpInverse
   inverse(phiOne(adjointAction(x)))
@@ -245,9 +247,9 @@ func secondTangent[T; N: static[int]](
   rab
 
 func expSecondTangent*[T; N: static[int]; G, H, I](
-  x: Matrix[T, N, G];
-  a: Matrix[T, N, H];
-  b: Matrix[T, N, I]
+  x: TaggedMatrix[T, N, G];
+  a: TaggedMatrix[T, N, H];
+  b: TaggedMatrix[T, N, I]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## ∂²/∂s∂t e^(x + s a + t b) at s = t = 0, a general matrix, symmetric in a
   ## and b; computed in double precision for half precision
@@ -334,7 +336,7 @@ func phiAction[T; N: static[int]](v, phi, y: Matrix[T, N]): Matrix[T, N] {.
   productAdjointOf(productOf(v, z), v)
 
 func timesGenerator[T; N: static[int]; E; V; R; K: static[int]](
-  m: Matrix[T, N, E];
+  m: TaggedMatrix[T, N, E];
   target: typedesc[V];
   unit: Vector[R, K]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
@@ -345,7 +347,7 @@ func timesGenerator[T; N: static[int]; E; V; R; K: static[int]](
 
 func columnsOf[T; N: static[int]; E; V; R; K: static[int]](
   j: var Matrix[R, K];
-  m: Matrix[T, N, E];
+  m: TaggedMatrix[T, N, E];
   target: typedesc[V];
   v, phi: Matrix[T, N]
 ) {.untyped, acceleratorInline.} =
@@ -416,7 +418,7 @@ func solveFactoredTransposed[R; K: static[int]](
     result.data[c] = s
 
 func logJacobianByColumns[T; N: static[int]; E; V; R](
-  m: Matrix[T, N, E];
+  m: TaggedMatrix[T, N, E];
   target: typedesc[V];
   real: typedesc[R]
 ): R {.untyped, acceleratorInline.} =
@@ -431,8 +433,8 @@ func logJacobianByColumns[T; N: static[int]; E; V; R](
   logAbsDeterminantOf(j)
 
 func logJacobianTangentByColumns[T; N: static[int]; E, H; V; R](
-  m: Matrix[T, N, E];
-  dm: Matrix[T, N, H];
+  m: TaggedMatrix[T, N, E];
+  dm: TaggedMatrix[T, N, H];
   target: typedesc[V];
   real: typedesc[R]
 ): R {.untyped, acceleratorInline.} =
@@ -471,7 +473,7 @@ func logJacobianTangentByColumns[T; N: static[int]; E, H; V; R](
     unit.data[c] = default(R)
 
 func logJacobianCotangentByColumns[T; N: static[int]; E; V; R](
-  m: Matrix[T, N, E];
+  m: TaggedMatrix[T, N, E];
   sigma: R;
   target: typedesc[V]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
@@ -516,8 +518,8 @@ func logJacobianCotangentByColumns[T; N: static[int]; E; V; R](
 {.pop.}
 
 template expProjectionLogJacobian*[T; N: static[int]; E; U; G: LieGroup](
-  m: Matrix[T, N, E];
-  target: typedesc[Matrix[U, N, G]]
+  m: TaggedMatrix[T, N, E];
+  target: typedesc[TaggedMatrix[U, N, G]]
 ): untyped {.untyped.} =
   ## ln det J of u → e^(P(m)) u at m = u s, J = 1 + φ(-ad_F) D, for the
   ## fundamental representation of the group of target: a real number of
@@ -527,7 +529,7 @@ template expProjectionLogJacobian*[T; N: static[int]; E; U; G: LieGroup](
   ## of its derivatives is about cond₁(J) ε, whatever the method: in tests
   ## of SU(8) at m = u s with a general s, cond₁(J) reaches 10⁷.
   block:
-    type V = Matrix[T, N, G]
+    type V = TaggedMatrix[T, N, G]
     when N > 2 and isComplexType(T):
       logJacobianByColumns(m, V, typeof(reOf(m.data[0][0])))
     else:
@@ -536,14 +538,14 @@ template expProjectionLogJacobian*[T; N: static[int]; E; U; G: LieGroup](
 
 template expProjectionLogJacobianTangent*[T; N: static[int]; E, H; U;
                                           G: LieGroup](
-  m: Matrix[T, N, E];
-  dm: Matrix[T, N, H];
-  target: typedesc[Matrix[U, N, G]]
+  m: TaggedMatrix[T, N, E];
+  dm: TaggedMatrix[T, N, H];
+  target: typedesc[TaggedMatrix[U, N, G]]
 ): untyped {.untyped.} =
   ## The tangent of expProjectionLogJacobian at m along dm: tr(J⁻¹ dJ), by
   ## columns above 4 × 4 of complex numbers
   block:
-    type V = Matrix[T, N, G]
+    type V = TaggedMatrix[T, N, G]
     when N > 4 and isComplexType(T):
       logJacobianTangentByColumns(m, dm, V, typeof(reOf(m.data[0][0])))
     else:
@@ -569,16 +571,16 @@ template expProjectionLogJacobianTangent*[T; N: static[int]; E, H; U;
 
 template expProjectionLogJacobianCotangent*[T; N: static[int]; E; R; U;
                                             G: LieGroup](
-  m: Matrix[T, N, E];
+  m: TaggedMatrix[T, N, E];
   sigma: R;
-  target: typedesc[Matrix[U, N, G]]
+  target: typedesc[TaggedMatrix[U, N, G]]
 ): untyped {.untyped.} =
   ## The cotangent of expProjectionLogJacobian at m of the real number
   ## sigma: the general matrix g with Re tr(g† dm) = sigma tr(J⁻¹ dJ), from
   ## Γ = sigma J⁻ᵀ: 2 Σ_bc (φᵀΓ)_bc t_c† t_b - P(ad*(L_φ(-ad_Fᵀ)[Γ Dᵀ]));
   ## by columns above 4 × 4 of complex numbers
   block:
-    type V = Matrix[T, N, G]
+    type V = TaggedMatrix[T, N, G]
     when N > 4 and isComplexType(T):
       logJacobianCotangentByColumns(m, sigma, V)
     else:
@@ -627,7 +629,7 @@ func secondTangentFlops*(n, squarings: int; complex: bool): int =
     squarings*(9*p + 5*a + 4*n)
 
 template dexpFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of dexp at a site of type m
@@ -635,7 +637,7 @@ template dexpFlops*[T; N: static[int]; G](
     matrixProductFlops(N, isComplexType(T))
 
 template dexpInverseFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0;
   roots: int = 0;
   iterations: int = 0;
@@ -643,11 +645,12 @@ template dexpInverseFlops*[T; N: static[int]; G](
 ): int {.untyped.} =
   ## Real floating-point operations of dexpInverse at a site of type m
   expFlops(m, squarings) + matrixProductFlops(N, isComplexType(T)) +
-    logTangentFlops(typeof(exp(default(Matrix[T, N, G]))), roots, iterations,
+    logTangentFlops(typeof(exp(default(TaggedMatrix[T, N, G]))),
+      roots, iterations,
                     moved)
 
 template dexpCoordinatesFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of dexpCoordinates at a site of type m,
@@ -656,7 +659,7 @@ template dexpCoordinatesFlops*[T; N: static[int]; G](
     phiOneFlops(algebraDimension(m), squarings, false, false)
 
 template dexpInverseCoordinatesFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of dexpInverseCoordinates at a site of
@@ -666,21 +669,21 @@ template dexpInverseCoordinatesFlops*[T; N: static[int]; G](
     2*algebraDimension(m)*algebraDimension(m)
 
 template expSecondTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expSecondTangent at a site of type m
   secondTangentFlops(N, squarings, isComplexType(T))
 
 template jacobianPartsFlops[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## F = P(m), the k columns of D and ad_F, for m of the group G
   lieAlgebraProjectionFlops(Matrix[T, N], m) +
     algebraDimension(m)*(matrixProductFlops(N, isComplexType(T)) +
       lieAlgebraProjectionFlops(Matrix[T, N], m) +
-      coordinatesFlops(Matrix[T, N, Algebra[G]])) +
-    adjointActionFlops(Matrix[T, N, Algebra[G]])
+      coordinatesFlops(TaggedMatrix[T, N, Algebra[G]])) +
+    adjointActionFlops(TaggedMatrix[T, N, Algebra[G]])
 
 func phiActionFlops(n: int): int =
   ## phiAction of n by n complex matrices
@@ -692,26 +695,26 @@ func solveFactoredFlops(k: int): int =
     triangularSolveFlops(k, 1, false, false)
 
 template timesGeneratorFlops[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## P(t_c m) from the unit vector of c
-  fromCoordinatesFlops(Matrix[T, N, Algebra[G]]) +
+  fromCoordinatesFlops(TaggedMatrix[T, N, Algebra[G]]) +
     matrixProductFlops(N, true) + lieAlgebraProjectionFlops(Matrix[T, N], m)
 
 template byColumnsFlops[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## F = P(m), (V, Φ) of phiOfAdjoint, J by columns and its factor
   lieAlgebraProjectionFlops(Matrix[T, N], m) +
     jacobiEigensystemFlops(N, true, true) + 7*N*N +
     algebraDimension(m)*(timesGeneratorFlops(m) + phiActionFlops(N) +
       lieAlgebraProjectionFlops(Matrix[T, N], m) +
-      coordinatesFlops(Matrix[T, N, Algebra[G]]) + 1) +
+      coordinatesFlops(TaggedMatrix[T, N, Algebra[G]]) + 1) +
     luFlops(algebraDimension(m), false) +
     triangularSolveFlops(algebraDimension(m), 1, true, false)
 
 template expProjectionLogJacobianFlops*[T; N: static[int]; G](
-  target: typedesc[Matrix[T, N, G]];
+  target: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expProjectionLogJacobian(m, target),
@@ -728,30 +731,30 @@ template expProjectionLogJacobianFlops*[T; N: static[int]; G](
       determinantFlops(algebraDimension(target), false)
 
 template expProjectionLogJacobianTangentFlops*[T; N: static[int]; G](
-  target: typedesc[Matrix[T, N, G]];
+  target: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expProjectionLogJacobianTangent, with
   ## the squarings of φ(-ad_F), or by columns those of e^F
   when N > 4 and isComplexType(T):
     byColumnsFlops(target) + lieAlgebraProjectionFlops(Matrix[T, N], target) +
-      expFlops(Matrix[T, N, Algebra[G]], squarings) +
-      expTangentFlops(Matrix[T, N, Algebra[G]], squarings) +
+      expFlops(TaggedMatrix[T, N, Algebra[G]], squarings) +
+      expTangentFlops(TaggedMatrix[T, N, Algebra[G]], squarings) +
       matrixProductFlops(N, true) +
       algebraDimension(target)*(2*timesGeneratorFlops(target) +
         secondTangentFlops(N, squarings, true) +
         2*matrixProductFlops(N, true) + 2*phiActionFlops(N) +
         2*N*N*addFlops(true) + lieAlgebraProjectionFlops(Matrix[T, N], target) +
-        coordinatesFlops(Matrix[T, N, Algebra[G]]) +
+        coordinatesFlops(TaggedMatrix[T, N, Algebra[G]]) +
         solveFactoredFlops(algebraDimension(target)) + 1)
   else:
     jacobianPartsFlops(target) +
       lieAlgebraProjectionFlops(Matrix[T, N], target) +
-      adjointActionTangentFlops(Matrix[T, N, Algebra[G]]) +
+      adjointActionTangentFlops(TaggedMatrix[T, N, Algebra[G]]) +
       phiOneFlops(algebraDimension(target), squarings, false, true) +
       algebraDimension(target)*(matrixProductFlops(N, isComplexType(T)) +
         lieAlgebraProjectionFlops(Matrix[T, N], target) +
-        coordinatesFlops(Matrix[T, N, Algebra[G]])) +
+        coordinatesFlops(TaggedMatrix[T, N, Algebra[G]])) +
       3*matrixProductFlops(algebraDimension(target), false) +
       2*algebraDimension(target)*algebraDimension(target) +
       2*algebraDimension(target) +
@@ -759,20 +762,21 @@ template expProjectionLogJacobianTangentFlops*[T; N: static[int]; G](
       2*algebraDimension(target)*algebraDimension(target)
 
 template expProjectionLogJacobianCotangentFlops*[T; N: static[int]; G](
-  target: typedesc[Matrix[T, N, G]];
+  target: typedesc[TaggedMatrix[T, N, G]];
   squarings: int = 0
 ): int {.untyped.} =
   ## Real floating-point operations of expProjectionLogJacobianCotangent,
   ## with the squarings of φ(-ad_F), or by columns those of e^F
   when N > 4 and isComplexType(T):
-    byColumnsFlops(target) + expFlops(Matrix[T, N, Algebra[G]], squarings) +
-      expTangentFlops(Matrix[T, N, Algebra[G]], squarings) +
+    byColumnsFlops(target) +
+      expFlops(TaggedMatrix[T, N, Algebra[G]], squarings) +
+      expTangentFlops(TaggedMatrix[T, N, Algebra[G]], squarings) +
       lieAlgebraProjectionFlops(Matrix[T, N], target) +
       2*N*N*realTimesFlops(true) + 2*N*N*addFlops(true) +
       algebraDimension(target)*(timesGeneratorFlops(target) +
         solveFactoredFlops(algebraDimension(target)) +
         algebraDimension(target) +
-        fromCoordinatesFlops(Matrix[T, N, Algebra[G]]) +
+        fromCoordinatesFlops(TaggedMatrix[T, N, Algebra[G]]) +
         secondTangentFlops(N, squarings, true) +
         4*matrixProductFlops(N, true) + 2*phiActionFlops(N) +
         3*N*N*addFlops(true))
@@ -784,7 +788,7 @@ template expProjectionLogJacobianCotangentFlops*[T; N: static[int]; G](
       algebraDimension(target) +
       3*algebraDimension(target)*algebraDimension(target) +
       inverseFlops(algebraDimension(target), false) +
-      adjointActionCotangentFlops(Matrix[T, N, Algebra[G]]) +
+      adjointActionCotangentFlops(TaggedMatrix[T, N, Algebra[G]]) +
       lieAlgebraProjectionFlops(Matrix[T, N], target) +
       algebraDimension(target)*algebraDimension(target)*(
         matrixProductFlops(N, isComplexType(T)) +

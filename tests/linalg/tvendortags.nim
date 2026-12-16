@@ -55,7 +55,7 @@ proc check[M; E; N: static[int]](
   l: Lattice[RemixLanes];
   name: string
 ) {.untyped.} =
-  ## M is the type of the group's matrices, Matrix[E, N, G].
+  ## M is the type of the group's matrices, TaggedMatrix[E, N, G].
   let
     complex = isComplex(E)
     tolerance = 30.0*float64(N)*epsilon(E)
@@ -121,8 +121,8 @@ proc check[M; E; N: static[int]](
         e5 = max(e5, abs(widened(ps[n][i]).re - 1))
         for j in 0..<N:
           var
-            adjoined = Complex[D](0, 0)
-            product = Complex[D](0, 0)
+            adjoined = makeComplex[D](0, 0)
+            product = makeComplex[D](0, 0)
           for m in 0..<N:
             adjoined = adjoined + entry(ra, i, m)*conj(entry(rb, j, m))
             product = product + entry(ra, i, m)*entry(rb, m, j)
@@ -139,24 +139,24 @@ proc check[M; E; N: static[int]](
           q = pq[n][k]
         for i in 0..<N:
           for j in 0..<N:
-            var product = Complex[D](0, 0)
+            var product = makeComplex[D](0, 0)
             for m in 0..<N:
               product = product + conj(entry(rk, m, i))*entry(rk, m, j)
             e6 = max(e6, distance(widened(q[i, j]), product))
       e3 = distance(widened(pd[n]), exact)
-      found[0] = Real[D](e0)
-      found[1] = Real[D](e1)
-      found[2] = Real[D](e2)
-      found[3] = Real[D](e3)
-      found[5] = Real[D](e5)
-      found[6] = Real[D](e6)
+      found[0] = makeReal[D](e0)
+      found[1] = makeReal[D](e1)
+      found[2] = makeReal[D](e2)
+      found[3] = makeReal[D](e3)
+      found[5] = makeReal[D](e5)
+      found[6] = makeReal[D](e6)
       e[n] = found
 
   var worst = default(array[7, float64])
   for q in 0..<7:
     within Accelerator:
       let e = errors.view(Read)
-      worst[q] = reduce(max) for n in l.sites(Dense): return e[n][q]
+      worst[q].reduce(max) for n in l.sites(Dense): return e[n][q]
   print name, " N=", N, ": kept product ", worst[0], ", general products ",
     worst[1], ", inverses ", worst[2], ", determinant ", worst[3],
     ", singular values ", worst[5], ", gauge u†u ", worst[6], "; tolerance ",
@@ -170,8 +170,8 @@ proc run() =
   else:
     let l = newLattice([8, 8, 8, 8])
     check[UnitaryMatrix[D, 3], Complex[D], 3](l, "UnitaryMatrix[D, 3]")
-    check[SpecialUnitaryMatrix[S, 8, Adjoint], Complex[S], 8](
-      l, "SpecialUnitaryMatrix[S, 8, Adjoint]"
+    check[SpecialUnitaryMatrixIn[S, 8, Adjoint], Complex[S], 8](
+      l, "SpecialUnitaryMatrixIn[S, 8, Adjoint]"
     )
     check[OrthogonalMatrix[D, 4], Real[D], 4](l, "OrthogonalMatrix[D, 4]")
     require(tally.failed == 0, "tvendortags: some checks failed")

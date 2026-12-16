@@ -61,7 +61,7 @@ func zeroOf*[T](t: typedesc[T]): T {.untyped, acceleratorInline.} = default(T)
 func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
   x: var Vector[R, K];
   tag: typedesc[S];
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   antihermitian: bool
 ) {.untyped, acceleratorInline.} =
   ## x^a = 2 Re tr(t_a† m), the coordinates of the orthogonal projection of
@@ -155,7 +155,7 @@ func coordinatesInto*[T; N: static[int]; G; R; K: static[int]; S](
       x.data[a] = scaled(sqrt(2.0/float64(N)), prefix)
 
 func combinationInto*[T; N: static[int]; G; R; K: static[int]; S](
-  m: var Matrix[T, N, G];
+  m: var TaggedMatrix[T, N, G];
   tag: typedesc[S];
   x: Vector[R, K]
 ) {.untyped, acceleratorInline.} =
@@ -231,9 +231,9 @@ func combinationInto*[T; N: static[int]; G; R; K: static[int]; S](
         suffix = suffix + v
 
 func projectionInto*[T; N: static[int]; G, H; S](
-  p: var Matrix[T, N, H];
+  p: var TaggedMatrix[T, N, H];
   tag: typedesc[S];
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ) {.untyped, acceleratorInline.} =
   ## p, the orthogonal projection of m onto the algebra of the group of N by
   ## N matrices that tag S names: the antisymmetric or antihermitian part of

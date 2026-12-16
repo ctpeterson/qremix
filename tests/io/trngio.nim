@@ -35,11 +35,11 @@ import std/syncio
 
 proc getpid(): cint {.importc: "getpid", header: "<unistd.h>".}
 
-proc check[R](
+template check[R](
   l: Lattice[RemixLanes];
   algorithm: typedesc[R];
   name: string
-) {.untyped, raises.} =
+) {.untyped.} =
   var
     streams = l.newRNGField(R, 4711'u64)
     values = l.newField(Vector[Real[D], 3])

@@ -140,19 +140,19 @@ proc check[E; N: static[int]](
         var
           e = default(array[9, float64])
         for i in 0..<N:
-          var sum = Complex[D](0, 0)
+          var sum = makeComplex[D](0, 0)
           for j in 0..<N:
             var
-              plain = Complex[D](0, 0)
-              left = Complex[D](0, 0)
-              solution = Complex[D](0, 0)
-              spectral = Complex[D](0, 0)
-              decomposed = Complex[D](0, 0)
+              plain = makeComplex[D](0, 0)
+              left = makeComplex[D](0, 0)
+              solution = makeComplex[D](0, 0)
+              spectral = makeComplex[D](0, 0)
+              decomposed = makeComplex[D](0, 0)
             for m in 0..<N:
               let
-                aim = if zero and m == N - 1: Complex[D](0, 0)
+                aim = if zero and m == N - 1: makeComplex[D](0, 0)
                   else: entry(ra, i, m)
-                ami = if zero and i == N - 1: Complex[D](0, 0)
+                ami = if zero and i == N - 1: makeComplex[D](0, 0)
                   else: entry(ra, m, i)
               plain = plain + aim*entry(rb, m, j)
               left = left + conj(ami)*entry(rb, m, j)
@@ -189,14 +189,14 @@ proc check[E; N: static[int]](
         else:
           let exact = determinantAt(site, Phases, N, complex)
           e[5] = distance(determinant, exact)/sqrt(norm2(exact).toDouble)
-        for q in 0..<9: found[q] = Real[D](max(found[q].toDouble, e[q]))
+        for q in 0..<9: found[q] = makeReal[D](max(found[q].toDouble, e[q]))
       e[n] = found
 
   var worst = default(array[9, float64])
   for q in 0..<9:
     within Accelerator:
       let e = errors.view(Read)
-      worst[q] = reduce(max) for n in l.sites(Dense): return e[n][q]
+      worst[q].reduce(max) for n in l.sites(Dense): return e[n][q]
   print name, " N=", N, " K=", K, ": product ", worst[0], ", adjoint product ",
     worst[1], ", inverse ", worst[2], ", solution ", worst[3],
     ", matrix solution ", worst[4], ", determinant ", worst[5],

@@ -553,6 +553,10 @@ proc emitLoop(o: var NifBuilder; l: Loop; kind: string) =
     o.fail(n, "a reduction needs sites that return something")
     return
 
+  if l.blocks and returned(body).exprKind == TupX:
+    o.fail(n, "a sum by block is of one value")
+    return
+
   o.openTree("when", n.info)
   o.openTree("elif", n.info)
   o.openTree("call", n.info)
@@ -623,7 +627,7 @@ proc main() =
   if reducing:
     how = c
     skip c
-  # `reduce(coarse): for ...` gives the loop in statements.
+  # `remixBlockSum(coarse): for ...` gives the loop in statements.
   var n = c
   if n.stmtKind == StmtsS:
     let first = firstChild(n)
@@ -677,7 +681,7 @@ proc main() =
       o.addTree errorTree("parallel requires one library site loop", n.info)
     elif into and not loop.blocks:
       o.addTree errorTree(
-        "`:=` takes a field or a sum by block, `reduce(coarse) for`", n.info
+        "a block sum requires a coarse lattice", n.info
       )
     else:
       loop.lattice = lattice

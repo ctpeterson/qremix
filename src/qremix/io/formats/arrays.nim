@@ -304,10 +304,11 @@ proc readMask*(
   let t = arrayTransfer(l, siteType(result), @[], meta)
   sequester file:
     check(file.size == meta.bytes, "array payload length differs from shape")
-    discard load(file, t, asArray(result))
+    var fields = asArray(result)
+    discard load(file, t, fields)
   within Accelerator:
     var mask = result.view(Write)
 
     parallel for n in l.sites(Dense):
       let x = mask[n]
-      mask[n] = Real[S](ord(x != Real[S](0)))
+      mask[n] = makeReal[S](ord(x != makeReal[S](0)))

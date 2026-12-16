@@ -130,7 +130,7 @@ proc main() =
     var p = x.view(WriteDiscard)
 
     parallel for n in l.sites(Dense):
-      p[n] = Real[D](l.globalLinear(n, UnsetParity))
+      p[n] = makeReal[D](l.globalLinear(n, UnsetParity))
 
   check(l, x, Near, h, [0, 1, 0], h.forward[1])
   check(l, x, Near, h, [-1, 0, 0], h.backward[0])

@@ -47,7 +47,7 @@ type
   Coordinates = Vector[Vector[Real[D], 8], 4]
   Adjoints = Vector[Matrix[Real[D], 8], 4]
   Symmetrics = Vector[Matrix[Complex[D], 6], 4]
-  Symmetric = SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric]
+  Symmetric = SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric]
 
 proc throughProjection(
   g: Field[Generals];
@@ -171,9 +171,9 @@ proc randomFields(l: Lattice[RemixLanes]) =
     let
       a = u.view(Read)
       b = c.view(Read)
-    sites = reduce for n in l.sites(Dense):
+    sites.reduce for n in l.sites(Dense):
       return 4.0
-    unitarity = reduce for n in l.sites(Dense):
+    unitarity.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<4:
         let
@@ -182,18 +182,18 @@ proc randomFields(l: Lattice[RemixLanes]) =
         s += gap(adj(x)*x, identity(typeof(x))) + (d.re - 1.0)*(d.re - 1.0) +
           d.im*d.im
       return s
-    traces = reduce for n in l.sites(Dense):
+    traces.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<4:
         let t = trace(general(a[n][k]))
         s += t.re*t.re + t.im*t.im
       return s
-    sums = reduce for n in l.sites(Dense):
+    sums.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<4:
         for j in 0..<8: s += b[n][k][j].value
       return s
-    squares = reduce for n in l.sites(Dense):
+    squares.reduce for n in l.sites(Dense):
       var s = 0.0
       for k in 0..<4:
         for j in 0..<8: s += b[n][k][j].value*b[n][k][j].value

@@ -66,7 +66,7 @@ template requireFundamental(tag: typedesc) {.untyped.} =
     {.error: "the adjoint action takes a matrix of a fundamental group".}
 
 func adjointActionOf*[T; N: static[int]; G: LieGroup; K: static[int]; R](
-  u: Matrix[T, N, G];
+  u: TaggedMatrix[T, N, G];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Matrix[R, K] {.untyped, acceleratorInline.} =
@@ -75,7 +75,7 @@ func adjointActionOf*[T; N: static[int]; G: LieGroup; K: static[int]; R](
   adjointGroupInto(result, G, u)
 
 func adjointActionOf*[T; N: static[int]; G; K: static[int]; R](
-  x: Matrix[T, N, Algebra[G]];
+  x: TaggedMatrix[T, N, Algebra[G]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Matrix[R, K] {.untyped, acceleratorInline.} =
@@ -91,8 +91,8 @@ func adjointActionTangentOf*[
   K: static[int];
   R
 ](
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, E];
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, E];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Matrix[R, K] {.untyped, acceleratorInline.} =
@@ -100,8 +100,8 @@ func adjointActionTangentOf*[
   adjointGroupTangentInto(result, G, u, du)
 
 func adjointActionTangentOf*[T; N: static[int]; G, E; K: static[int]; R](
-  x: Matrix[T, N, Algebra[G]];
-  dx: Matrix[T, N, E];
+  x: TaggedMatrix[T, N, Algebra[G]];
+  dx: TaggedMatrix[T, N, E];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Matrix[R, K] {.untyped, acceleratorInline.} =
@@ -111,30 +111,32 @@ func adjointActionTangentOf*[T; N: static[int]; G, E; K: static[int]; R](
 {.pop.}
 
 template adjointAction*[T; N: static[int]; G](
-  u: Matrix[T, N, G]
+  u: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## Ad(u) for a group element u, or ad(u) for an algebra element u, of a
   ## fundamental representation: a real d by d General matrix, d the
   ## dimension of the algebra, of the real numbers of u's precision and
   ## lanes
-  const dimension = algebraDimension(Matrix[T, N, G])
-  adjointActionOf(u, Dimension[dimension], typeof(realComponent(u.data[0][0])))
+  const dimension = algebraDimension(TaggedMatrix[T, N, G])
+  adjointActionOf(
+    u, Dimension[tensorExtent(dimension)], typeof(realComponent(u.data[0][0]))
+  )
 
 template adjointActionTangent*[T; N: static[int]; G, E](
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, E]
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, E]
 ): untyped {.untyped.} =
   ## The derivative of adjointAction(u) along du, a general matrix: of Ad,
   ## 2 Re tr(t_a† (du t_b u† + u t_b du†)), and of ad, which is linear,
   ## ad(du) of the coordinates of the projection of [du, t_b]
-  const dimension = algebraDimension(Matrix[T, N, G])
-  adjointActionTangentOf(u, du, Dimension[dimension],
+  const dimension = algebraDimension(TaggedMatrix[T, N, G])
+  adjointActionTangentOf(u, du, Dimension[tensorExtent(dimension)],
                          typeof(realComponent(u.data[0][0])))
 
 {.push noinit.}
 
 func adjointActionCotangent*[T; N: static[int]; G: LieGroup; R; K: static[int]](
-  u: Matrix[T, N, G];
+  u: TaggedMatrix[T, N, G];
   sigma: Matrix[R, K]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The general matrix c with Re tr(c† du) = Σ_ab σ_ab
@@ -144,7 +146,7 @@ func adjointActionCotangent*[T; N: static[int]; G: LieGroup; R; K: static[int]](
   adjointGroupCotangentInto(result, G, u, sigma)
 
 func adjointActionCotangent*[T; N: static[int]; G; R; K: static[int]](
-  x: Matrix[T, N, Algebra[G]];
+  x: TaggedMatrix[T, N, Algebra[G]];
   sigma: Matrix[R, K]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The adjoint of the linear map dx → ad(dx): 2 Σ_ab σ_ab [t_b, t_a]
@@ -156,21 +158,21 @@ func adjointActionCotangent*[T; N: static[int]; G; R; K: static[int]](
 # Operation counts, as algebraflops.nim counts them, for one site of type m
 
 template adjointActionFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of adjointAction of a site of type m
   when G is LieGroup: adjointGroupCount(Dimension[N], G, isComplexType(T))
   else: adjointAlgebraCount(Dimension[N], G, true, isComplexType(T))
 
 template adjointActionTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup:
     adjointGroupTangentCount(Dimension[N], G, isComplexType(T))
   else: adjointAlgebraCount(Dimension[N], G, false, isComplexType(T))
 
 template adjointActionCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup:
     adjointGroupCotangentCount(Dimension[N], G, isComplexType(T))

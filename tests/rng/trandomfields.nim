@@ -106,7 +106,7 @@ proc testFields[R](algorithm: typedesc[R]) {.untyped.} =
         u = float64(state.uniform())
         v = float64(state.uniform())
 
-      require(b[n] == Complex[H](u, v), "advanced coordinate stream")
+      require(b[n] == makeComplex[H](u, v), "advanced coordinate stream")
 
 proc testDistributions() =
   let
@@ -129,10 +129,10 @@ proc testDistributions() =
         r = siteStream(Philox4x64, 19, uint64(n.slot))
         z = default(Draws)
 
-      z[0] = Real[D](box.generate(r))
-      z[1] = Real[D](polar.generate(r))
-      z[2] = Real[D](cdf.generate(r))
-      z[3] = Real[D](integerRange.generate(r))
+      z[0] = makeReal[D](box.generate(r))
+      z[1] = makeReal[D](polar.generate(r))
+      z[2] = makeReal[D](cdf.generate(r))
+      z[3] = makeReal[D](integerRange.generate(r))
       v[n] = z
 
   within Host:
@@ -148,7 +148,7 @@ proc testDistributions() =
               "polar distribution")
       require(abs(z[2].toDouble - cdf.generate(r)) < 1e-10,
               "inverse CDF distribution")
-      require(z[3] == Real[D](integerRange.generate(r)) and
+      require(z[3] == makeReal[D](integerRange.generate(r)) and
               z[3].toDouble >= -91.0 and z[3].toDouble <= 19.0,
               "integer interval")
 

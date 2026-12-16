@@ -38,7 +38,7 @@ SOFTWARE.
 ## var
 ##   u: SpecialUnitaryMatrix[D, 3]                 # SU(3)
 ##   p: SpecialUnitaryAlgebraMatrix[D, 3]          # su(3)
-##   a: SpecialUnitaryMatrix[D, 8, Adjoint]        # SU(3), adjoint
+##   a: SpecialUnitaryMatrixIn[D, 8, Adjoint]        # SU(3), adjoint
 ##   o: SpecialOrthogonalMatrix[S, 4]              # SO(4), single precision
 ##   psi: SpecialUnitaryVector[D, 3]               # a color vector
 ## ```
@@ -104,31 +104,52 @@ type
               SpecialSymplectic
     ## The groups
 
-  OrthogonalMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Real[P], N, Orthogonal[R]]
-  SpecialOrthogonalMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Real[P], N, SpecialOrthogonal[R]]
-  UnitaryMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, Unitary[R]]
-  SpecialUnitaryMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, SpecialUnitary[R]]
-  SymplecticMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, Symplectic[R]]
-  SpecialSymplecticMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, SpecialSymplectic[R]]
+  OrthogonalMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Real[P], N, Orthogonal[R]]
+  OrthogonalMatrix*[P, N: static[int]] = OrthogonalMatrixIn[P, N, Fundamental]
+  SpecialOrthogonalMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Real[P], N, SpecialOrthogonal[R]]
+  SpecialOrthogonalMatrix*[P, N: static[int]] =
+    SpecialOrthogonalMatrixIn[P, N, Fundamental]
+  UnitaryMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, Unitary[R]]
+  UnitaryMatrix*[P, N: static[int]] = UnitaryMatrixIn[P, N, Fundamental]
+  SpecialUnitaryMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, SpecialUnitary[R]]
+  SpecialUnitaryMatrix*[P, N: static[int]] =
+    SpecialUnitaryMatrixIn[P, N, Fundamental]
+  SymplecticMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, Symplectic[R]]
+  SymplecticMatrix*[P, N: static[int]] = SymplecticMatrixIn[P, N, Fundamental]
+  SpecialSymplecticMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, SpecialSymplectic[R]]
+  SpecialSymplecticMatrix*[P, N: static[int]] =
+    SpecialSymplecticMatrixIn[P, N, Fundamental]
 
-  OrthogonalAlgebraMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Real[P], N, Algebra[Orthogonal[R]]]
-  SpecialOrthogonalAlgebraMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Real[P], N, Algebra[SpecialOrthogonal[R]]]
-  UnitaryAlgebraMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, Algebra[Unitary[R]]]
-  SpecialUnitaryAlgebraMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, Algebra[SpecialUnitary[R]]]
-  SymplecticAlgebraMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, Algebra[Symplectic[R]]]
-  SpecialSymplecticAlgebraMatrix*[P, N: static[int]; R = Fundamental] =
-    Matrix[Complex[P], N, Algebra[SpecialSymplectic[R]]]
+  OrthogonalAlgebraMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Real[P], N, Algebra[Orthogonal[R]]]
+  OrthogonalAlgebraMatrix*[P, N: static[int]] =
+    OrthogonalAlgebraMatrixIn[P, N, Fundamental]
+  SpecialOrthogonalAlgebraMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Real[P], N, Algebra[SpecialOrthogonal[R]]]
+  SpecialOrthogonalAlgebraMatrix*[P, N: static[int]] =
+    SpecialOrthogonalAlgebraMatrixIn[P, N, Fundamental]
+  UnitaryAlgebraMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, Algebra[Unitary[R]]]
+  UnitaryAlgebraMatrix*[P, N: static[int]] =
+    UnitaryAlgebraMatrixIn[P, N, Fundamental]
+  SpecialUnitaryAlgebraMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, Algebra[SpecialUnitary[R]]]
+  SpecialUnitaryAlgebraMatrix*[P, N: static[int]] =
+    SpecialUnitaryAlgebraMatrixIn[P, N, Fundamental]
+  SymplecticAlgebraMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, Algebra[Symplectic[R]]]
+  SymplecticAlgebraMatrix*[P, N: static[int]] =
+    SymplecticAlgebraMatrixIn[P, N, Fundamental]
+  SpecialSymplecticAlgebraMatrixIn*[P, N: static[int]; R] =
+    TaggedMatrix[Complex[P], N, Algebra[SpecialSymplectic[R]]]
+  SpecialSymplecticAlgebraMatrix*[P, N: static[int]] =
+    SpecialSymplecticAlgebraMatrixIn[P, N, Fundamental]
 
   OrthogonalVector*[P, N: static[int]] = Vector[Real[P], N]
   SpecialOrthogonalVector*[P, N: static[int]] = Vector[Real[P], N]

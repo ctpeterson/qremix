@@ -56,8 +56,8 @@ type
   CotangentsCheck = object
 
 func product[E, F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): Matrix[Complex[D], N] {.untyped.} =
   ## a b in double precision
   result = default(Matrix[Complex[D], N])

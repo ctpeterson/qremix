@@ -43,14 +43,14 @@ proc main() =
     e = cb.newField(Complex[S], layout = Lexicographic)
     b = grid.newField(Complex[S])
 
-  b.fill(Complex[S](0.0))
+  b.fill(makeComplex[S](0.0))
   within Accelerator:
     var v = f.view(WriteDiscard)
 
     parallel for i in grid.sites(Dense):
       let k = float64(grid.globalLinear(i, UnsetParity) mod 4)
 
-      v[i] = Complex[S](k, 1.0)
+      v[i] = makeComplex[S](k, 1.0)
   within Accelerator:
     pickCheckerboard(Even, e, f)
     setCheckerboard(b, e)
@@ -70,7 +70,7 @@ proc main() =
     let x = b.view(Read)
 
     for i in grid.sites(Dense):
-      assert x[i] == Complex[S](
+      assert x[i] == makeComplex[S](
         float64(grid.globalLinear(i, UnsetParity) mod 4),
         1.0
       )

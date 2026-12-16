@@ -39,7 +39,7 @@ proc verify(dimensions: openArray[int]) =
     var output = source.view(WriteDiscard)
 
     parallel for site in lattice.sites(Dense):
-      output[site] = Real[D](lattice.globalLinear(site, UnsetParity))
+      output[site] = makeReal[D](lattice.globalLinear(site, UnsetParity))
 
   for axis in 0..<dimensions.len:
     let period = dimensions[axis]
@@ -57,7 +57,7 @@ proc verify(dimensions: openArray[int]) =
             original = lattice.globalLinear(site, UnsetParity)
             expected = original + (wrapped - x)*stride
 
-          require(input[site] == Real[D](expected), "periodic shift")
+          require(input[site] == makeReal[D](expected), "periodic shift")
     stride *= period
 
 remix.init()

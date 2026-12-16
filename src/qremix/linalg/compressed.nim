@@ -66,7 +66,7 @@ template requireSu3(tag: untyped) {.untyped.} =
     {.error: "compressed forms are those of SU(3), fundamental".}
 
 func compressedTwelve*[T; G](
-  u: Matrix[T, 3, G]
+  u: TaggedMatrix[T, 3, G]
 ): Vector[T, 6] {.untyped, acceleratorInline.} =
   ## The first two rows of u. `compressed` names the form by its type.
   requireSu3(G)
@@ -75,7 +75,7 @@ func compressedTwelve*[T; G](
     result.data[j + 3] = u.data[1][j]
 
 func compressedEight*[T; G; R](
-  u: Matrix[T, 3, G];
+  u: TaggedMatrix[T, 3, G];
   real: typedesc[R]
 ): Vector[R, 8] {.untyped, acceleratorInline.} =
   ## Re and Im of u01, u02 and u10, arg u00 and arg u20
@@ -89,7 +89,9 @@ func compressedEight*[T; G; R](
   result.data[6] = atan2(imagPart(u.data[0][0]), realComponent(u.data[0][0]))
   result.data[7] = atan2(imagPart(u.data[2][0]), realComponent(u.data[2][0]))
 
-func thirdRowInto[T; G](u: var Matrix[T, 3, G]) {.untyped, acceleratorInline.} =
+func thirdRowInto[T; G](u: var TaggedMatrix[T, 3, G]) {.
+  untyped, acceleratorInline
+.} =
   ## c = (a × b)*
   for j in 0..<3:
     let
@@ -101,7 +103,7 @@ func thirdRowInto[T; G](u: var Matrix[T, 3, G]) {.untyped, acceleratorInline.} =
 func reconstructedTwelve*[T; G](
   c: Vector[T, 6];
   tag: typedesc[G]
-): Matrix[T, 3, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, 3, G] {.untyped, acceleratorInline.} =
   ## u from its first two rows, the third their conjugated cross product
   requireSu3(G)
   for j in 0..<3:
@@ -120,7 +122,7 @@ func reconstructedEightWide[W; C; G](
   e: Vector[W, 8];
   complex: typedesc[C];
   tag: typedesc[G]
-): Matrix[C, 3, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[C, 3, G] {.untyped, acceleratorInline.} =
   ## The reconstruction from eight real numbers W of double precision, with
   ## complex numbers C: the unitarity of the rows and columns of u gives the
   ## moduli and then b1 and b2 (Clark, Babich, Barros, Brower and Rebbi,
@@ -154,18 +156,18 @@ func reconstructedEightOf*[R; C; G](
   e: Vector[R, 8];
   complex: typedesc[C];
   tag: typedesc[G]
-): Matrix[C, 3, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[C, 3, G] {.untyped, acceleratorInline.} =
   ## u from eight real numbers, computed in double precision.
   ## `reconstructed` computes the type.
   requireSu3(G)
   let wide = widen(e)
   type W = typeof(complexified(wide.data[0]))
-  convertPrecision(Matrix[C, 3, G], reconstructedEightWide(wide, W, G))
+  convertPrecision(TaggedMatrix[C, 3, G], reconstructedEightWide(wide, W, G))
 
 {.pop.}
 
 template compressed*[T; G; U; K: static[int]](
-  u: Matrix[T, 3, G];
+  u: TaggedMatrix[T, 3, G];
   target: typedesc[Vector[U, K]]
 ): untyped {.untyped.} =
   ## u of SU(3) in the form of target: `Vector[Complex[P], 6]` for its first
@@ -178,7 +180,7 @@ template compressed*[T; G; U; K: static[int]](
 
 template reconstructed*[X; K: static[int]; U; G](
   c: Vector[X, K];
-  target: typedesc[Matrix[U, 3, G]]
+  target: typedesc[TaggedMatrix[U, 3, G]]
 ): untyped {.untyped.} =
   ## The matrix of SU(3) that compressed gave c for, from 6 complex or 8
   ## real numbers. Only the tag of target is taken.

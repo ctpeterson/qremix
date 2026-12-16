@@ -35,16 +35,10 @@ import std/algorithm
 import std/os
 import std/strutils
 
-const
-  nimonyUrl = "https://github.com/nim-lang/nimony.git"
-  nimonyCommit = "8510a6a58126017dbf261cf6d3d005e8ef0798fb"
-
 let
   backend = getEnv("BACKEND", "cpu")
   ranks = getEnv("RANKS", "2")
   launcher = getEnv("MPIEXEC", "mpiexec")
-  cacheHome = getEnv("XDG_CACHE_HOME", getHomeDir() / ".cache")
-  toolchainDir = cacheHome / "qremix" / "nimony"
   testRoot = getEnv("REMIX_TEST_DIR", "build")
 
 proc compile(source, exe: string; variant = "default"; options = "") =
@@ -63,64 +57,21 @@ proc mpi(exe: string; setup = "") =
   exec "env $1 REMIX_EXPECT_RANKS=$3 $2 -n $3 $4" %
     [setup, launcher, ranks, exe]
 
-proc cCompiler(): tuple[command, family: string] =
-  ## The C compiler that CC names, or else clang, and its family as Nim names it
-  result.command = getEnv("CC", "clang")
-  result.family =
-    if "clang" in gorgeEx(result.command & " --version").output: "clang"
-    else: "gcc"
+proc toolchainCommand(): string =
+  "python3 " & quoteShell(thisDir() / "remix") & " toolchain"
 
-proc toolchainId(): string =
-  ## What the toolchain is built from. The `remix` script compares it as well.
-  var patches = listFiles(thisDir() / "patches")
-  result = nimonyCommit & "\n"
-  patches.sort()
-  for patch in patches: result.add readFile(patch)
+task toolchain, "Build the supported Nimony compiler in a private cache":
+  exec toolchainCommand()
 
-task toolchain, "Build the pinned Nimony compiler with the fixes in patches/":
-  let stamp = toolchainDir / "qremix-toolchain"
-
-  if not dirExists(toolchainDir):
-    exec "git clone --quiet $1 $2" %
-      [getEnv("NIMONY_URL", nimonyUrl), quoteShell(toolchainDir)]
-  withDir toolchainDir:
-    rmFile stamp
-    if gorgeEx("git cat-file -e " & nimonyCommit & "^{commit}").exitCode != 0:
-      exec "git fetch --quiet origin"
-    # Restoring the pinned sources first makes the task repeatable.
-    exec "git checkout --quiet --force " & nimonyCommit
-    exec "git submodule --quiet update --init"
-
-    # In the order of their names, as toolchainId reads them
-    var patches = listFiles(thisDir() / "patches")
-    patches.sort()
-    for patch in patches: exec "git apply " & quoteShell(patch)
-
-    # Nim builds Nimony's tools, and Nimony builds the rest, with the C
-    # compiler that CC names, clang unless it names another.
-    let (cc, family) = cCompiler()
-    writeFile "nim.cfg", "cc = $1\n$1.exe = \"$2\"\n$1.linkerexe = \"$2\"\n" %
-      [family, cc]
-    writeFile "nimony.args", "--cc:" & cc & "\n"
-    exec "nim c --hints:off -r src/hastur/hastur build all"
-  writeFile(stamp, toolchainId())
-  echo "Nimony is ready. To call it directly:"
-  echo "  export PATH=", toolchainDir / "bin", ":",
-       thisDir() / "src/qremix/compiler", ":$PATH"
-
-# After the toolchain task, which this calls.
 proc useNimony() =
-  ## Run a task with the Nimony in NIMONY_ROOT, or else with the pinned one,
-  ## which is built when it is missing or its pin or patches have changed.
+  ## Resolve the same installation as remix, including an explicit override.
   let
-    root = getEnv("NIMONY_ROOT", toolchainDir)
-    stamp = toolchainDir / "qremix-toolchain"
-
-  if root == toolchainDir and
-      (not fileExists(stamp) or readFile(stamp) != toolchainId()):
-    toolchainTask()
-  if not fileExists(root / "bin" / "nimony"): quit "No Nimony in " & root
-  # Nimony compiles C with the remixcc that nimony.args names.
+    cmd = toolchainCommand()
+    location = gorgeEx(cmd & " --path")
+  if location.exitCode != 0: quit location.output
+  let root = location.output.strip()
+  if not fileExists(root / "bin" / "nimony"): toolchainTask()
+  putEnv("NIMONY_ROOT", root)
   putEnv("PATH", root / "bin" & ":" & thisDir() / "src/qremix/compiler" & ":" &
                  getEnv("PATH"))
 

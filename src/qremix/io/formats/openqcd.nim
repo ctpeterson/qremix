@@ -139,14 +139,14 @@ proc distribute[T](
         y[n] = site[ahead+1]
 
 proc newLinks[P, N: static[int]; G](
-  u: openArray[Field[Matrix[Complex[P], N, G]]]
-): Field[Vector[Matrix[Complex[P], N, G], 8]] {.untyped.} =
-  u[0].lattice.newField(Vector[Matrix[Complex[P], N, G], 8])
+  u: openArray[Field[TaggedMatrix[Complex[P], N, G]]]
+): Field[Vector[TaggedMatrix[Complex[P], N, G], 8]] {.untyped.} =
+  u[0].lattice.newField(Vector[TaggedMatrix[Complex[P], N, G], 8])
 
 proc newLinks[P, N, K: static[int]; G](
-  u: openArray[Field[Vector[Matrix[Complex[P], N, G], K]]]
-): Field[Vector[Matrix[Complex[P], N, G], 8]] {.untyped.} =
-  u[0].lattice.newField(Vector[Matrix[Complex[P], N, G], 8])
+  u: openArray[Field[Vector[TaggedMatrix[Complex[P], N, G], K]]]
+): Field[Vector[TaggedMatrix[Complex[P], N, G], 8]] {.untyped.} =
+  u[0].lattice.newField(Vector[TaggedMatrix[Complex[P], N, G], 8])
 
 proc readOpenQcd*[T](
   file: SharedFile;
@@ -162,7 +162,8 @@ proc readOpenQcd*[T](
   discard r.transfer(l, site.fit(fs.len, r.siteBytes))
   when isGauge(T):
     var links = newLinks(fs)
-    discard load(file, linksTransfer(l, siteType(links)), asArray(links))
+    var fields = asArray(links)
+    discard load(file, linksTransfer(l, siteType(links)), fields)
     let next = l.neighbours(1)
     sequester Halo(next):
       exchange(links)

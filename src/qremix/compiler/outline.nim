@@ -45,16 +45,16 @@ import std/strutils
 import std/hashes
 
 type Lowering = object
-  ## What the pass knows of the module. `arrows`, `indices`, `iterators` and
+  ## What the pass knows of a context. `arrows`, `indices`, `iterators` and
   ## `contributions` hold the instances of the library's `->`, of its `[]`,
   ## `[]=`, `partAt`, `value`, `loaded`, of `siteIndices` and of `contribute`.
   ## `moves`, `siteIterators` and `unpacks` hold those of remixOnLattice,
   ## which `n -> lattice` is, and of the iterators `sites` and `unpack`.
   ## `variables` are variables and parameters, `views` those whose type is in
-  ## `viewTypes`, the instances of FieldView. `packedProducts` have the
-  ## semantics remix.packedMatrixProduct, and `queries`, which ask a lattice
-  ## for coordinates, remix.siteCoordinates. `library` is the suffix of the
-  ## library's symbols, `moduleKey` names this module in the names of kernels
+  ## `viewTypes`, the instances of FieldView. `packedProducts` are the
+  ## packed matrix overloads and `queries` ask a lattice for coordinates.
+  ## `library` is the suffix of the
+  ## library's symbols, `moduleKey` distinguishes contexts in kernel names
   ## and `serial` counts the kernels so far.
   arrows: HashSet[SymId]
   variables, views, indices: HashSet[SymId]
@@ -104,47 +104,33 @@ proc owned(f: Lowering; sym: SymId; name: string): bool =
   sym.symBasename == name and symText(sym).endsWith("." & f.library)
 
 proc collect(f: var Lowering; n: NifCursor) =
+  # The typed region contains the uses of generic instances, not their
+  # definitions. A local symbol has no module suffix. Locals from enclosing
+  # scopes are potential captures even if declared outside this region.
   var c = n
   c.linearScan:
-    if c.stmtKind == TypeS:
-      let d = asTypeDecl(c)
-      if d.typevars.typeKind == AtT:
-        let head = firstChild(d.typevars)
-        if head.kind == Symbol and f.owned(head.symId, "FieldView"):
-          f.viewTypes.incl d.name.symId
-    elif c.stmtKind in {ProcS, FuncS, IteratorS, ConverterS}:
-      let r = asRoutine(c)
-      if r.pragmas.kind == TagLit:
-        var flag = firstChild(r.pragmas)
-        while flag.hasMore:
-          if flag.kind == TagLit and flag.tagText == "semantics":
-            let value = firstChild(flag)
-            if value.kind == StrLit and
-                value.stringValue == "remix.packedMatrixProduct":
-              f.packedProducts.incl r.name.symId
-            if value.kind == StrLit and
-                value.stringValue == "remix.siteCoordinates":
-              f.queries.incl r.name.symId
-          skip flag
-      if r.typevars.typeKind == AtT:
-        let head = firstChild(r.typevars)
-        if head.kind == Symbol and
-            (f.owned(head.symId, "[]") or f.owned(head.symId, "[]=") or
-             f.owned(head.symId, "partAt") or
-             f.owned(head.symId, "value") or f.owned(head.symId, "loaded")):
-          f.indices.incl r.name.symId
-        if head.kind == Symbol and f.owned(head.symId, "->"):
-          f.arrows.incl r.name.symId
-        if head.kind == Symbol and f.owned(head.symId, "siteIndices"):
-          f.iterators.incl r.name.symId
-        if head.kind == Symbol and f.owned(head.symId, "contribute"):
-          f.contributions.incl r.name.symId
-        if head.kind == Symbol and f.owned(head.symId, "remixOnLattice"):
-          f.moves.incl r.name.symId
-        if head.kind == Symbol and f.owned(head.symId, "sites"):
-          f.siteIterators.incl r.name.symId
-        if head.kind == Symbol and f.owned(head.symId, "unpack"):
-          f.unpacks.incl r.name.symId
+    for child in children(c):
+      if child.kind != Symbol: continue
+      let
+        sym = child.symId
+        name = child.symText
+      if name.count('.') == 1:
+        f.variables.incl sym
+        continue
+      if ".I" notin name and not name.endsWith("." & f.library): continue
+      case sym.symBasename
+      of "siteIndices": f.iterators.incl sym
+      of "[]", "[]=", "partAt", "value", "loaded": f.indices.incl sym
+      of "FieldView": f.viewTypes.incl sym
+      of "->": f.arrows.incl sym
+      of "contribute": f.contributions.incl sym
+      of "remixOnLattice": f.moves.incl sym
+      of "sites": f.siteIterators.incl sym
+      of "unpack": f.unpacks.incl sym
+      of "remixPackedProduct": f.packedProducts.incl sym
+      of "coordinate", "globalCoords", "siteParity", "globalLinear":
+        f.queries.incl sym
+      else: discard
 
   # Variables, once every type of view is known
   c = n
@@ -161,7 +147,8 @@ proc selectorRoot(n: NifCursor): SymId =
   result = default(SymId)
   # s.east, s.family[i,j], and s[k] all have one explicit view receiver.
   if n.kind == Symbol: return n.symId
-  if n.exprKind == DotX or (n.kind == TagLit and n.tagText == "expr"):
+  if n.exprKind == DotX or
+    (n.kind == TagLit and n.tagText in ["expr", "tupat"]):
     return selectorRoot(firstChild(n))
   if n.kind == TagLit and n.tagText in ["baseobj", "conv", "hconv"]:
     var value = firstChild(n)
@@ -205,7 +192,7 @@ proc queried(f: Lowering; n: NifCursor): SymId =
   var c = firstChild(n)
   if c.kind != Symbol or c.symId notin f.queries: return
   skip c
-  if c.kind == Symbol and c.symId in f.variables: result = c.symId
+  if c.kind == Symbol: result = c.symId
 
 proc site(a: Analysis; sym: SymId): int =
   ## Which site of the body sym is, or -1
@@ -249,7 +236,7 @@ proc moved(
   if c.kind != Symbol or a.site(c.symId) < 0: return
   origin = a.site(c.symId)
   skip c
-  if c.kind != Symbol or c.symId notin f.variables: return
+  if c.kind != Symbol: return
   lattice = c.symId
   result = true
 
@@ -309,7 +296,7 @@ proc gatherSites(f: Lowering; a: var Analysis; n: NifCursor) =
       # The loop's own shape is in the domain that the kernel captures.
       if outer.lattice != default(SymId): discard a.shapeOf(outer.lattice)
       a.sites.add Site(sym: name, lattice: outer.lattice, lanes: true)
-    elif lattice == default(SymId) or lattice notin f.variables:
+    elif lattice == default(SymId):
       if a.problem.len == 0:
         a.problem = "name the lattice of `sites` with a variable"
     else:
@@ -645,6 +632,7 @@ proc emitPackedProduct(
 
   var product = site
   skip product
+  product = sole(product)
   if product.exprKind notin {CallX, InfixX, HcallX}: return false
   var arg = firstChild(product)
   if arg.kind != Symbol or arg.symId notin f.packedProducts: return false
@@ -1402,24 +1390,22 @@ proc transform(
   else: o.addSubtree n
 
 proc main() =
+  let input = loadPluginInput()
+  var c = callArgs(input)
+  let library = c.symText.split('.')[^1]
+  skip c
   let
-    input = loadPluginInput()
-    defs = loadTypeDefinitions()
+    pos = input.info.lineCol
+    key = input.info.filePath & ":" & $pos.line & ":" & $pos.col & renderNode(c)
   var
     lowering = Lowering(
-      moduleKey: ($hash(input.info.filePath)).replace('-', 'm')
+      library: library,
+      moduleKey: ($hash(key)).replace('-', 'm')
     )
-    c = firstChild(defs)
     output = createTree()
 
-  # The library is the module of the Context type.
-  while c.hasMore:
-    if c.kind == Symbol and c.symId.symBasename == "Context":
-      lowering.library = symText(c.symId).split('.')[^1]
-    skip c
-
-  lowering.collect input
-  lowering.transform(output, input, default(SymId))
+  lowering.collect c
+  lowering.transform(output, c, default(SymId))
   saveTree output
 
 main()

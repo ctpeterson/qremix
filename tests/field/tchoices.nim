@@ -40,19 +40,19 @@ proc start(grid: Lattice[RemixLanes]; x: var Field[Real[D]]) =
     var a = x.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      a[n] = Real[D](float64(grid.globalLinear(n, UnsetParity)) - 60.0)
+      a[n] = makeReal[D](float64(grid.globalLinear(n, UnsetParity)) - 60.0)
 
 proc valueAt(grid: Lattice[RemixLanes]; n: LaneIndex[RemixLanes]): float64 =
   float64(grid.globalLinear(n, UnsetParity)) - 60.0
 
 proc band(x: Real[D]): Real[D] {.acceleratorInline.} =
   ## A procedure that branches takes one site.
-  result = Real[D](2)
-  if x < 0.0: result = Real[D](-1)
+  result = makeReal[D](2)
+  if x < 0.0: result = makeReal[D](-1)
   else:
     case int(toDouble(x)) div 10
-    of 0: result = Real[D](0)
-    of 1, 2: result = Real[D](1)
+    of 0: result = makeReal[D](0)
+    of 1, 2: result = makeReal[D](1)
     else: discard
 
 proc testKernels[packed: static[bool]](grid: Lattice[RemixLanes]) =
@@ -70,7 +70,7 @@ proc testKernels[packed: static[bool]](grid: Lattice[RemixLanes]) =
     magnitude = grid.newField(Real[D])
     banded = grid.newField(Real[D])
   grid.start(x)
-  w.fill(Real[D](7))
+  w.fill(makeReal[D](7))
 
   within Accelerator:
     let a = x.view(Read)
@@ -90,30 +90,31 @@ proc testKernels[packed: static[bool]](grid: Lattice[RemixLanes]) =
       let t = grid.coordinate(n, 0, UnsetParity)
 
       b[n] = if a[n] < 0.0: -a[n]
-             elif a[n] > 30.0: Real[D](30)
+             elif a[n] > 30.0: makeReal[D](30)
              else: a[n]
       d[n] = case t
-        of 0, 15: Real[D](1)
+        of 0, 15: makeReal[D](1)
         of 1..3:
-          let two = Real[D](2)
+          let two = makeReal[D](2)
           two
-        of 4..<6: Real[D](5)
-        elif a[n] > 0: Real[D](3)
-        else: Real[D](4)
+        of 4..<6: makeReal[D](5)
+        elif a[n] > 0: makeReal[D](3)
+        else: makeReal[D](4)
       if a[n] < -10.0:
         let twice = 2.0*a[n]
         e[n] = twice
-        f[n] = Real[D](-1)
+        f[n] = makeReal[D](-1)
       elif a[n] > 10.0:
         e[n] += 1
-        if t mod 2 == 0: f[n] = Real[D](2)
-        else: f[n] = Real[D](1)
+        if t mod 2 == 0: f[n] = makeReal[D](2)
+        else: f[n] = makeReal[D](1)
       else:
-        f[n] = Real[D](0)
+        f[n] = makeReal[D](0)
 
-      g[n] = if a[n] <= 0: Complex[D](0.0, 1.0) else: Complex[D](1.0, 0.0)
-      h[n] = if t mod 2 == 0 and not (a[n] > 10): Real[D](1)
-             else: Real[D](2.5)
+      g[n] =
+        if a[n] <= 0: makeComplex[D](0.0, 1.0) else: makeComplex[D](1.0, 0.0)
+      h[n] = if t mod 2 == 0 and not (a[n] > 10): makeReal[D](1)
+             else: makeReal[D](2.5)
 
       # The statements of a branch run in order, and read what it assigns.
       i[n] = a[n]
@@ -138,9 +139,9 @@ proc testKernels[packed: static[bool]](grid: Lattice[RemixLanes]) =
   within Accelerator:
     let a = x.view(Read)
 
-    negatives = reduce for n in grid.sites(when packed: Packed else: Dense):
+    negatives.reduce for n in grid.sites(when packed: Packed else: Dense):
       return a[n] < 0.0
-    odd = reduce for n in grid.sites(when packed: Packed else: Dense):
+    odd.reduce for n in grid.sites(when packed: Packed else: Dense):
       return if grid.coordinate(n, 0, UnsetParity) mod 2 == 1: 1 else: 0
 
   within Host:
@@ -160,23 +161,27 @@ proc testKernels[packed: static[bool]](grid: Lattice[RemixLanes]) =
       let
         v = grid.valueAt(n)
         t = grid.coordinate(n, 0, UnsetParity)
-      assert b[n] == Real[D](if v < 0.0: -v elif v > 30.0: 30.0 else: v)
-      assert d[n] == Real[D](if t == 0 or t == 15: 1.0
+      assert b[n] == makeReal[D](if v < 0.0: -v elif v > 30.0: 30.0 else: v)
+      assert d[n] == makeReal[D](if t == 0 or t == 15: 1.0
                              elif t >= 1 and t <= 3: 2.0
                              elif t == 4 or t == 5: 5.0
                              elif v > 0.0: 3.0 else: 4.0)
-      assert e[n] == Real[D](if v < -10.0: 2.0*v elif v > 10.0: 8.0 else: 7.0)
-      assert f[n] == Real[D](if v < -10.0: -1.0
+      assert e[n] == makeReal[D](
+        if v < -10.0: 2.0*v elif v > 10.0: 8.0 else: 7.0
+      )
+      assert f[n] == makeReal[D](if v < -10.0: -1.0
                              elif v > 10.0: (if t mod 2 == 0: 2.0 else: 1.0)
                              else: 0.0)
-      assert g[n] == (if v <= 0: Complex[D](0.0, 1.0)
-                      else: Complex[D](1.0, 0.0))
-      assert h[n] == Real[D](if t mod 2 == 0 and not (v > 10): 1.0 else: 2.5)
+      assert g[n] == (if v <= 0: makeComplex[D](0.0, 1.0)
+                      else: makeComplex[D](1.0, 0.0))
+      assert h[n] == makeReal[D](
+        if t mod 2 == 0 and not (v > 10): 1.0 else: 2.5
+      )
       let third = if t mod 2 == 0: -3.0*v + 1.0 else: -3.0*v
-      assert i[n] == Real[D](if v < 0.0: third else: v)
-      assert j[n] == Real[D](if v < 0.0: -2.0*v + third else: v)
-      assert k[n] == Real[D](abs(v))
-      assert m[n] == Real[D](if v < 0.0: -1.0 elif v < 10.0: 0.0
+      assert i[n] == makeReal[D](if v < 0.0: third else: v)
+      assert j[n] == makeReal[D](if v < 0.0: -2.0*v + third else: v)
+      assert k[n] == makeReal[D](abs(v))
+      assert m[n] == makeReal[D](if v < 0.0: -1.0 elif v < 10.0: 0.0
                              elif v < 30.0: 1.0 else: 2.0)
   assert negatives == 60, $negatives
   assert odd == 64, $odd
@@ -211,26 +216,26 @@ proc testFields(grid: Lattice[RemixLanes]) =
 
   within Accelerator:
     y = if negative: -x else: x
-    z = if x < 0.0: -x elif x > 30.0: Real[D](30) else: twice(x, calls)
+    z = if x < 0.0: -x elif x > 30.0: makeReal[D](30) else: twice(x, calls)
     w = case grid.coordinate(0)
       of 0, 15: 2.0*x
       of 1..3: 3.0*x
       else: x
     u = x
     if x < -10.0:
-      s = Real[D](-1)
+      s = makeReal[D](-1)
       u = 2.0*x
     elif x > 10.0:
-      s = Real[D](1)
+      s = makeReal[D](1)
     else:
-      s = Real[D](0)
+      s = makeReal[D](0)
 
     # The phases of staggered fermions
     if (grid.coordinate(0) + grid.coordinate(1)) mod 2 == 1: t = -x
     else: t = x
 
     # Choices between numbers, and the comparisons Nim derives
-    r = if x < 0.0: Real[D](-1) else: Real[D](1)
+    r = if x < 0.0: makeReal[D](-1) else: makeReal[D](1)
     m = (x >= 1.0 and x != 2.0) or 0.0 > x
 
     # Lets in branches, which are fields of their own
@@ -257,8 +262,8 @@ proc testFields(grid: Lattice[RemixLanes]) =
 
     # A case of a field of bools needs no else.
     signs = case x < 0.0
-      of true: Real[D](-1)
-      of false: Real[D](1)
+      of true: makeReal[D](-1)
+      of false: makeReal[D](1)
   assert calls == 1
 
   within Host:
@@ -288,21 +293,23 @@ proc testFields(grid: Lattice[RemixLanes]) =
         x1 = grid.coordinate(n, 1, UnsetParity)
       assert k[n] == (v < 0.0)
       assert l[n] == x1
-      assert b[n] == Real[D](abs(v))
-      assert c[n] == Real[D](if v < 0.0: -v elif v > 30.0: 30.0 else: 2.0*v)
-      assert d[n] == Real[D](if x0 == 0 or x0 == 15: 2.0*v
+      assert b[n] == makeReal[D](abs(v))
+      assert c[n] == makeReal[D](if v < 0.0: -v elif v > 30.0: 30.0 else: 2.0*v)
+      assert d[n] == makeReal[D](if x0 == 0 or x0 == 15: 2.0*v
                              elif x0 >= 1 and x0 <= 3: 3.0*v else: v)
-      assert e[n] == Real[D](if v < -10.0: -1.0 elif v > 10.0: 1.0 else: 0.0)
-      assert f[n] == Real[D](if v < -10.0: 2.0*v else: v)
-      assert g[n] == Real[D](if (x0 + x1) mod 2 == 1: -v else: v)
-      assert o[n] == Real[D](if v < 0.0: -1.0 else: 1.0)
+      assert e[n] == makeReal[D](
+        if v < -10.0: -1.0 elif v > 10.0: 1.0 else: 0.0
+      )
+      assert f[n] == makeReal[D](if v < -10.0: 2.0*v else: v)
+      assert g[n] == makeReal[D](if (x0 + x1) mod 2 == 1: -v else: v)
+      assert o[n] == makeReal[D](if v < 0.0: -1.0 else: 1.0)
       assert q[n] == ((v >= 1.0 and v != 2.0) or 0.0 > v)
-      assert fv[n] == Real[D](abs(v))
-      assert dv[n] == Real[D](if v < 0.0: -2.0*v else: v)
-      assert tv[n] == Real[D](if x0 < 4: 3.0*v else: v)
-      assert ov[n] == Real[D](if v < 0.0: -3.0*v else: v)
-      assert sv[n] == Real[D](if v < 0.0: -2.0*v else: v)
-      assert gv[n] == Real[D](if v < 0.0: -1.0 else: 1.0)
+      assert fv[n] == makeReal[D](abs(v))
+      assert dv[n] == makeReal[D](if v < 0.0: -2.0*v else: v)
+      assert tv[n] == makeReal[D](if x0 < 4: 3.0*v else: v)
+      assert ov[n] == makeReal[D](if v < 0.0: -3.0*v else: v)
+      assert sv[n] == makeReal[D](if v < 0.0: -2.0*v else: v)
+      assert gv[n] == makeReal[D](if v < 0.0: -1.0 else: 1.0)
 
 proc testOrdinary(grid: Lattice[RemixLanes]; size: Size) =
   ## Ifs and cases of single values are ordinary, so their branches may do
@@ -320,7 +327,7 @@ proc testOrdinary(grid: Lattice[RemixLanes]; size: Size) =
     of Large:
       for i in 0..<3: inc count
     for n in grid.sites(Dense):
-      if a[n] < Real[D](-100): inc count
+      if a[n] < makeReal[D](-100): inc count
     case count
     of 0: count = -1
     elif count == 3: count = 30

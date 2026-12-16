@@ -45,37 +45,37 @@ import qremix/linalg/logarithms
 import qremix/linalg/sitewise
 
 proc logTangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  dx: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, G]];
+  dx: Field[TaggedMatrix[E, N, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The tangent of log at x along dx, at every site
   result = fieldLike(x, Matrix[E, N])
   eachSite(result, x, dx, logTangent)
 
 proc logTangent*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  dx: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  dx: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, dx, logTangent, K)
 
 proc logCotangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[E, N, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of log at x of sigma, at every site
   result = fieldLike(x, Matrix[E, N])
   eachSite(result, x, sigma, logCotangent)
 
 proc logCotangent*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  sigma: Field[Vector[Matrix[E, N, H], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  sigma: Field[Vector[TaggedMatrix[E, N, H], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLink(result, x, sigma, logCotangent, K)
 
 proc log*[E; N: static[int]; G](
-  x: Field[Matrix[E, N, G]]
+  x: Field[TaggedMatrix[E, N, G]]
 ): Field[Matrix[E, N]] {.untyped, smooth.} =
   ## log x at every site of a field of matrices of no group
   result = fieldLike(x, Matrix[E, N])
@@ -86,10 +86,10 @@ proc log*[E; N: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc log*[E; N: static[int]; G: LieGroup](
-  x: Field[Matrix[E, N, G]]
-): Field[Matrix[E, N, Algebra[G]]] {.untyped, smooth.} =
+  x: Field[TaggedMatrix[E, N, G]]
+): Field[TaggedMatrix[E, N, Algebra[G]]] {.untyped, smooth.} =
   ## log x at every site of a field of a group, in its algebra
-  result = fieldLike(x, Matrix[E, N, Algebra[G]])
+  result = fieldLike(x, TaggedMatrix[E, N, Algebra[G]])
   eachSite(result, x, log)
   tangent = logTangent(x, x.tangent)
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
@@ -97,7 +97,7 @@ proc log*[E; N: static[int]; G: LieGroup](
     within Accelerator: x.cotangent += g
 
 proc log*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, G], K]]
+  x: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped, smooth.} =
   ## log x on every link
   result = fieldLike(x, Vector[Matrix[E, N], K])
@@ -108,10 +108,10 @@ proc log*[E; N, K: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc log*[E; N, K: static[int]; G: LieGroup](
-  x: Field[Vector[Matrix[E, N, G], K]]
-): Field[Vector[Matrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
+  x: Field[Vector[TaggedMatrix[E, N, G], K]]
+): Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
   ## log x on every link of a field of a group, in its algebra
-  result = fieldLike(x, Vector[Matrix[E, N, Algebra[G]], K])
+  result = fieldLike(x, Vector[TaggedMatrix[E, N, Algebra[G]], K])
   eachLink(result, x, log, K)
   tangent = logTangent(x, x.tangent)
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =

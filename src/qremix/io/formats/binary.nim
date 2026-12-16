@@ -90,7 +90,8 @@ proc loadRegion*[T](
   ## if the file ends early or the checksum differs.
   let size = t.bytes + (if t.checks == StreamChecks: 4 else: 0)
   check(t.offset <= file.size - size, file.path & " ends early")
-  let sums = load(file, t, asArray(f))
+  var fields = asArray(f)
+  let sums = load(file, t, fields)
   if t.checks == StreamChecks:
     let footer = number(file.get(t.offset + t.bytes, 4), 0, 4, true)
     check(

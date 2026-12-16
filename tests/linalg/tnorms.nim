@@ -125,8 +125,8 @@ func errorOf[E; N: static[int]](
     d = widenedMatrix(direction(Matrix[E, N], 0, 1))
     size = max(matrixSize(a), 1e-300)
   var
-    whole = Complex[D](0, 0)
-    first = Complex[D](0, 0)
+    whole = makeComplex[D](0, 0)
+    first = makeComplex[D](0, 0)
   for i in 0..<N:
     first = first + conj(a[i, 0])*d[i, 0]
     for j in 0..<N: whole = whole + conj(a[i, j])*d[i, j]
@@ -145,7 +145,7 @@ func apply[T; N: static[int]; U, G](
   f: typedesc[GroupNormCheck[U, G]];
   x: Matrix[T, N]
 ): Vector[T, 1] {.untyped, acceleratorInline.} =
-  let u = trusted(Matrix[U, N, G], numbersLike(x, laneType(U)))
+  let u = trusted(TaggedMatrix[U, N, G], numbersLike(x, laneType(U)))
   result = default(Vector[T, 1])
   result[0] = element(T, lieNorm2(u))
 
@@ -198,8 +198,10 @@ func apply[T; N: static[int]; U, G](
   x: Matrix[T, N]
 ): Vector[T, 4] {.untyped, acceleratorInline.} =
   let
-    a = lieAlgebraProjection(x, Matrix[U, N, G])
-    b = lieAlgebraProjection(direction(Matrix[T, N], 0, 2), Matrix[U, N, G])
+    a = lieAlgebraProjection(x, TaggedMatrix[U, N, G])
+    b = lieAlgebraProjection(
+      direction(Matrix[T, N], 0, 2), TaggedMatrix[U, N, G]
+    )
     ca = coordinates(a)
     cb = coordinates(b)
   var
@@ -241,7 +243,7 @@ proc checkNorms[E; N: static[int]](l: Lattice[RemixLanes]; name: string) {.
 proc checkGroupNorm[E; N: static[int]; U; K: static[int]; G](
   l: Lattice[RemixLanes];
   input: typedesc[Matrix[E, N]];
-  target: typedesc[Matrix[U, K, G]];
+  target: typedesc[TaggedMatrix[U, K, G]];
   kind: CaseKind;
   name: string
 ) {.untyped.} =
@@ -252,7 +254,7 @@ proc checkGroupNorm[E; N: static[int]; U; K: static[int]; G](
 proc checkAlgebra[E; N: static[int]; U; K: static[int]; G](
   l: Lattice[RemixLanes];
   input: typedesc[Matrix[E, N]];
-  target: typedesc[Matrix[U, K, G]];
+  target: typedesc[TaggedMatrix[U, K, G]];
   name: string
 ) {.untyped.} =
   let x = fillCases(l, Matrix[E, N], GeneralCases)

@@ -298,7 +298,7 @@ func polarDerivativeOf*[T; N: static[int]; V](
 
 # Public functions
 
-func polar*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
+func polar*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The unitary factor w = m (m†m)^(-1/2) of the polar decomposition m = w
@@ -318,7 +318,7 @@ func polar*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
     convertPrecision(Matrix[T, N], polarUnitaryOf(general(widen(m))))
 
 func polarDecomposition*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ): PolarDecomposition[T, N] {.untyped, acceleratorInline.} =
   ## m = unitary positive, with unitary = polar(m) and positive = the
   ## Hermitian part of unitary† m, which is (m†m)^(1/2)
@@ -331,8 +331,8 @@ func polarDecomposition*[T; N: static[int]; G](
                                      hermitianPart(adjointProductOf(w, x)))
 
 func polarTangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H]
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of polar at m along dm: dm z - w z L_h⁻¹(dm†m + m†dm) z
   ## with z = h⁻¹ and L_h(x) = h x + x h, the exact derivative of m (m†m)^(-1/2)
@@ -353,8 +353,8 @@ func polarTangent*[T; N: static[int]; G, H](
                                        0.0, WithVectors))
 
 func polarTangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H];
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H];
   filter: ForceFilter
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of polar with the force filter: m†m + cutoff in place of
@@ -365,8 +365,8 @@ func polarTangent*[T; N: static[int]; G, H](
                                      filter.cutoff, WithVectors))
 
 func polarCotangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  g: Matrix[T, N, H]
+  m: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of polar at m for the cotangent g of its value, under Re
   ## tr(a† b): g z - m L_h⁻¹(z (m†g + g†m) z) with z = (m†m)^(-1/2), h =
@@ -387,8 +387,8 @@ func polarCotangent*[T; N: static[int]; G, H](
                                        0.0, WithoutVectors))
 
 func polarCotangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  g: Matrix[T, N, H];
+  m: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H];
   filter: ForceFilter
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of polar with the force filter of HISQ (Bazavov et al.,
@@ -401,7 +401,7 @@ func polarCotangent*[T; N: static[int]; G, H](
                                      filter.cutoff, WithoutVectors))
 
 template forceFilterApplies*[T; N: static[int]; G](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   filter: ForceFilter
 ): untyped {.untyped.} =
   ## Whether the force filter shifts m†m at the site: bool for one site and
@@ -457,20 +457,20 @@ func polarDerivativeFlops*(n: int; complex: bool): int =
       n*n*realTimesFlops(complex)
 
 template polarFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of polar for one site of type m
   when G is LieGroup: 0
   else: polarFlops(N, isComplexType(T))
 
 template polarDecompositionFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   polarFlops(N, isComplexType(T)) + matrixProductFlops(N, isComplexType(T)) +
     N*N*(addFlops(isComplexType(T)) + realTimesFlops(isComplexType(T)))
 
 template polarTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Also of polarCotangent, and of both with a force filter
   when G is LieGroup:
@@ -479,6 +479,6 @@ template polarTangentFlops*[T; N: static[int]; G](
   else: polarDerivativeFlops(N, isComplexType(T))
 
 template polarCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   polarTangentFlops(m)

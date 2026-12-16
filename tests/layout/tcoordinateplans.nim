@@ -70,8 +70,8 @@ proc check() =
       let x = a.globalCoords(n, UnsetParity)
       var value = default(Vector[Real[D], 2])
 
-      value[0] = Real[D](x[0] + width*x[1])
-      value[1] = -value[0] - Real[D](0.5)
+      value[0] = makeReal[D](x[0] + width*x[1])
+      value[1] = -value[0] - makeReal[D](0.5)
       v[n] = value
 
   # A gather and the scatter that inverts it
@@ -97,9 +97,9 @@ proc check() =
     for n in b.sites(Dense):
       let
         x = b.globalCoords(n, UnsetParity)
-        expected = Real[D]((x[0] + 11) mod width + width*(7 - x[1]))
+        expected = makeReal[D]((x[0] + 11) mod width + width*(7 - x[1]))
 
-      require(v[n][0] == expected and v[n][1] == -expected - Real[D](0.5),
+      require(v[n][0] == expected and v[n][1] == -expected - makeReal[D](0.5),
               "gather")
     for n in a.sites(Dense):
       require(w[n][0] == original[n][0] and w[n][1] == original[n][1],
@@ -124,7 +124,7 @@ proc check() =
           if worldRank() == ranks - 1 and n.slot mod 3 == 0: 0
           else: (x[0] + 11) mod width + width*(7 - x[1])
 
-      require(v[n][0] == Real[D](expected), "sparse map preserved site")
+      require(v[n][0] == makeReal[D](expected), "sparse map preserved site")
 
   # Replication onto a lattice twice as wide
   let bigger = newLattice([2*width, 8], mpi = [ranks, 1])
@@ -137,7 +137,9 @@ proc check() =
     for n in bigger.sites(Dense):
       let x = bigger.globalCoords(n, UnsetParity)
 
-      require(v[n][0] == Real[D](x[0] mod width + width*x[1]), "replication")
+      require(
+        v[n][0] == makeReal[D](x[0] mod width + width*x[1]), "replication"
+      )
 
   # An in-place permutation must read the original source on every rank.
   for n in a.sites(Dense):
@@ -154,7 +156,7 @@ proc check() =
     for n in a.sites(Dense):
       let x = a.globalCoords(n, UnsetParity)
 
-      require(v[n][0] == Real[D]((x[0] + 1) mod width + width*x[1]),
+      require(v[n][0] == makeReal[D]((x[0] + 1) mod width + width*x[1]),
               "in-place permutation")
 
   dst.remapLocalFrom(src)
@@ -162,7 +164,9 @@ proc check() =
     let v = dst.view(Read)
 
     for n in b.sites(Dense):
-      require(v[n][0] == Real[D](b.globalLinear(n, UnsetParity)), "local map")
+      require(
+        v[n][0] == makeReal[D](b.globalLinear(n, UnsetParity)), "local map"
+      )
 
 proc checkHalf() =
   let
@@ -179,7 +183,7 @@ proc checkHalf() =
   within Host:
     var v = even.view(WriteDiscard)
 
-    for n in half.sites(Dense): v[n] = Real[D](half.globalLinear(n, Even))
+    for n in half.sites(Dense): v[n] = makeReal[D](half.globalLinear(n, Even))
 
   for n in half.sites(Dense):
     var x = half.globalCoords(n, Odd)
@@ -195,7 +199,7 @@ proc checkHalf() =
     for n in half.sites(Dense):
       let x = half.globalCoords(n, Odd)
 
-      require(v[n] == Real[D]((x[0] + width - 1) mod width + width*x[1]),
+      require(v[n] == makeReal[D]((x[0] + width - 1) mod width + width*x[1]),
               "checkerboard gather")
 
 proc duplicateScatter() =

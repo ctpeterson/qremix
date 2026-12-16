@@ -59,7 +59,7 @@ proc fill(x: var Field[Real[D]]) =
     var v = x.view(WriteDiscard)
 
     parallel for n in l.sites(Dense):
-      v[n] = Real[D](number(l.globalLinear(n, UnsetParity)))
+      v[n] = makeReal[D](number(l.globalLinear(n, UnsetParity)))
 
 proc fill(x: var Field[Colour]) =
   let l = x.lattice
@@ -71,7 +71,7 @@ proc fill(x: var Field[Colour]) =
       let site = l.globalLinear(n, UnsetParity)
 
       for c in 0..<3:
-        v[n][c] = Complex[D](number(site + c), number(2*site + 3*c))
+        v[n][c] = makeComplex[D](number(site + c), number(2*site + 3*c))
 
 proc same(a, b: float64; scale = 1.0): bool =
   abs(a - b) <= 1e-13*max(scale, max(abs(a), abs(b)))
@@ -95,7 +95,8 @@ proc energy(x: Field[Real[D]]): float64 =
   within Accelerator:
     let v = x.view(Read)
 
-    result = 0.5*reduce for n in l.sites(Dense): return v[n]*v[n]
+    result.reduce for n in l.sites(Dense): return v[n]*v[n]
+  result = 0.5*result
 
 proc sumOver[T](x: Field[T]; kind: typedesc[T]): float64 {.untyped.} =
   ## Loops in generic procedures
@@ -104,7 +105,7 @@ proc sumOver[T](x: Field[T]; kind: typedesc[T]): float64 {.untyped.} =
   within Accelerator:
     let v = x.view(Read)
 
-    result = reduce for n in l.sites(Dense):
+    result.reduce for n in l.sites(Dense):
       when T is Real[D]: return v[n]
       else: return v[n][0].re
 
@@ -117,27 +118,36 @@ template check(l, kind: untyped) {.untyped.} =
     let v = x.view(Read)
     var squares = 0.0
 
-    let total = reduce for n in l.sites(kind): return v[n]
+    var total = -1.0
+    total.reduce for n in l.sites(kind): return v[n]
     assert same(total, f.sum, sqrt(f.squares))
 
-    squares = reduce for n in l.sites(kind):
+    squares.reduce for n in l.sites(kind):
       let y = v[n]
       return y*y
     assert same(squares, f.squares)
-    squares += reduce for n in l.sites(kind): return norm2(v[n])
+    var partial: float64
+    partial.reduce for n in l.sites(kind): return norm2(v[n])
+    squares += partial
     assert same(squares, 2.0*f.squares)
 
-    let
-      least = reduce(min) for n in l.sites(kind): return v[n]
-      greatest = reduce(max) for n in l.sites(kind): return v[n]
+    var
+      least = 0.0
+      greatest = 0.0
+    least.reduce(min) for n in l.sites(kind): return v[n]
+    greatest.reduce(max) for n in l.sites(kind):
+      return v[n]
     assert least == f.least and greatest == f.greatest
 
-    let sites = reduce for n in l.sites(kind): return 1
+    var sites: int
+    sites.reduce for n in l.sites(kind): return 1
     assert sites == l.globalSites
 
-    let (a, b, c) = reduce for n in l.sites(kind):
+    var counts = default((float64, float64, int))
+    counts.reduce for n in l.sites(kind):
       let y = v[n]
       return (y, y*y, 2)
+    let (a, b, c) = counts
     assert same(a, f.sum, sqrt(f.squares)) and same(b, f.squares)
     assert c == 2*l.globalSites
 
@@ -157,11 +167,13 @@ proc testNumbers(l: Lattice[RemixLanes]) =
   within Accelerator:
     let v = x.view(Read)
 
-    let positive = reduce for n in l.sites(Dense):
+    var positive: int
+    positive.reduce for n in l.sites(Dense):
       if v[n].value > 0: return 1
       return 0
     assert positive == f.positive
-    let missing = reduce for n in l.sites(Dense):
+    var missing: int
+    missing.reduce for n in l.sites(Dense):
       let y = v[n]
       if y.value > 0:
         let count = 1
@@ -176,17 +188,17 @@ proc testNumbers(l: Lattice[RemixLanes]) =
   within Host:
     let v = x.view(Read)
 
-    hosts[0] = reduce for n in l.sites(Packed):
+    hosts[0].reduce for n in l.sites(Packed):
       let y = v[n]
       return exp(0.1*y)
-    hosts[1] = reduce for n in l.sites(Dense): return exp(0.1*v[n].value)
+    hosts[1].reduce for n in l.sites(Dense): return exp(0.1*v[n].value)
   within Accelerator:
     let v = x.view(Read)
 
-    devices[0] = reduce for n in l.sites(Packed):
+    devices[0].reduce for n in l.sites(Packed):
       let y = v[n]
       return exp(0.1*y)
-    devices[1] = reduce for n in l.sites(Dense): return exp(0.1*v[n].value)
+    devices[1].reduce for n in l.sites(Dense): return exp(0.1*v[n].value)
   assert same(hosts[0], devices[0]) and same(hosts[1], devices[1])
   assert same(hosts[0], hosts[1])
 
@@ -213,20 +225,26 @@ proc testTensors(l: Lattice[RemixLanes]; packed: bool) =
       let
         v = x.view(Read)
         w = u.view(Read)
-      let a = reduce for n in l.sites(kind): return norm2(v[n])
+      var a: float64
+      a.reduce for n in l.sites(kind): return norm2(v[n])
       assert same(a, norm)
-      let z = reduce for n in l.sites(kind):
+      var z: Complex[D]
+      z.reduce for n in l.sites(kind):
         let y = v[n]
         return dot(y, y)
       assert same(z.re, product.re) and abs(z.im) < 1e-6
-      let t = reduce for n in l.sites(kind): return v[n]
+      var t: Colour
+      t.reduce for n in l.sites(kind): return v[n]
       for c in 0..<3:
         assert same(t[c].re, total[c].re, 1e3)
         assert same(t[c].im, total[c].im, 1e3)
-      let m = reduce for n in l.sites(kind): return w[n]
+      var m: Link
+      m.reduce for n in l.sites(kind): return w[n]
       for i in 0..<3:
         for j in 0..<3: assert same(m[i, j].re, links[i, j].re, 1e5)
-      let (k, s) = reduce for n in l.sites(kind): return (w[n], 1.0)
+      var pair = default((Link, float64))
+      pair.reduce for n in l.sites(kind): return (w[n], 1.0)
+      let (k, s) = pair
       assert same(k[1, 2].re, links[1, 2].re, 1e5)
       assert s == float64(l.globalSites)
 
@@ -247,7 +265,8 @@ proc testWrites(l: Lattice[RemixLanes]) =
     let w = y.view(Read)
     var v = x.view(Write)
 
-    let after = reduce for n in l.sites(Packed):
+    var after: float64
+    after.reduce for n in l.sites(Packed):
       v[n] -= 0.5*w[n]
       return norm2(v[n])
     assert same(after, 0.25*before)
@@ -270,7 +289,7 @@ proc testStencil(l: Lattice[RemixLanes]) =
         let
           v = x.view(Read)
           s = near.view(Read)
-        answer = reduce for n in l.sites(kind):
+        answer.reduce for n in l.sites(kind):
           var sum = v[n -> s.forward[0]]
           for mu in 1..<4: sum = sum + v[n -> s.forward[mu]]
           return sum*sum
@@ -297,7 +316,7 @@ proc testStencil(l: Lattice[RemixLanes]) =
       let
         v = x.view(Read)
         s = near.view(Read)
-      shifted = reduce for n in l.sites(Packed):
+      shifted.reduce for n in l.sites(Packed):
         return norm2(v[n -> s.forward[3]])
   assert same(shifted, expected.squares)
 
@@ -313,10 +332,12 @@ proc testParity(l: Lattice[RemixLanes]) =
       var v = x.view(WriteDiscard)
 
       parallel for n in half.sites(Dense):
-        v[n] = Real[D](number(half.globalLinear(n, parity)))
+        v[n] = makeReal[D](number(half.globalLinear(n, parity)))
     within Accelerator:
       let v = x.view(Read)
-      squares += reduce for n in half.sites(Packed): return norm2(v[n])
+      var partial: float64
+      partial.reduce for n in half.sites(Packed): return norm2(v[n])
+      squares += partial
   assert same(squares, facts(l).squares)
 
 remix.init()

@@ -60,7 +60,7 @@ proc sumAt[T](
   atLocation(target):
     let v = f.view(Read)
     eachKind(f.fieldLayout == AoSoA):
-      result = reduce(coarse):
+      result = remixBlockSum(coarse):
         for n in fine.sites(blockKind): return v[n]
 
 template blockSum*[T](f: Field[T]; coarse: Lattice[RemixLanes]): untyped =
@@ -79,7 +79,7 @@ proc dotAt[T, C](
       v = a.view(Read)
       w = b.view(Read)
     eachKind(a.fieldLayout == AoSoA and b.fieldLayout == AoSoA):
-      result = reduce(coarse):
+      result = remixBlockSum(coarse):
         for n in fine.sites(blockKind): return dot(v[n], w[n])
 
 template blockInnerProduct*[T](
@@ -98,7 +98,7 @@ proc normAt[T](
   atLocation(target):
     let v = f.view(Read)
     eachKind(f.fieldLayout == AoSoA):
-      result = reduce(coarse):
+      result = remixBlockSum(coarse):
         for n in fine.sites(blockKind): return norm2(v[n])
 
 template blockNorm2*[T](f: Field[T]; coarse: Lattice[RemixLanes]): untyped =
@@ -126,7 +126,7 @@ proc projectAt[T, C; N: static[int]](
       v = f.view(Read)
       w = basis.view(Read)
     eachKind(f.fieldLayout == AoSoA and basis.fieldLayout == AoSoA):
-      result = reduce(coarse):
+      result = remixBlockSum(coarse):
         for n in fine.sites(blockKind): return projection(w[n], v[n])
 
 template blockProject*[T; N: static[int]](

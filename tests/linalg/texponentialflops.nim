@@ -38,12 +38,12 @@ import qremix/linalg/powers
 import exponentialchecks
 
 proc checkGroup[E; N: static[int]; G](
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string
 ) {.untyped.} =
   type
-    U = Matrix[E, N, G]
-    X = Matrix[E, N, Algebra[G]]
+    U = TaggedMatrix[E, N, G]
+    X = TaggedMatrix[E, N, Algebra[G]]
   let
     counts = [
       expFlops(X), expTangentFlops(X), expCotangentFlops(X),
@@ -83,7 +83,7 @@ proc checkGroup[E; N: static[int]; G](
   print line
 
 proc checkJacobian[E; N: static[int]; G](
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string
 ) {.untyped.} =
   let

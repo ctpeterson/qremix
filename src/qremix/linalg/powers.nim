@@ -56,58 +56,58 @@ from qremix/linalg/scalars import addFlops, realTimesFlops, matrixProductFlops,
 {.push noinit.}
 
 func scaledLog[T; N: static[int]; G: LieGroup](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   t: float64
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  trusted(Matrix[T, N, Algebra[G]], t*general(log(m)))
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  trusted(TaggedMatrix[T, N, Algebra[G]], t*general(log(m)))
 
 func scaledLog[T; N: static[int]; G](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   t: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   t*log(m)
 
 func power*[T; N: static[int]; G: LieGroup](
-  u: Matrix[T, N, G];
+  u: TaggedMatrix[T, N, G];
   t: float64
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## u^t = e^(t log u), in the group of u
   exp(scaledLog(u, t))
 
 func power*[T; N: static[int]; G](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   t: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## m^t = e^(t log m)
   exp(scaledLog(m, t))
 
 func powerTangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H];
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H];
   t: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of m^t at m along dm
   expTangent(scaledLog(m, t), t*logTangent(m, dm))
 
 func powerCotangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  sigma: Matrix[T, N, H];
+  m: TaggedMatrix[T, N, G];
+  sigma: TaggedMatrix[T, N, H];
   t: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of m^t at m of sigma
   logCotangent(m, t*expCotangent(scaledLog(m, t), sigma))
 
 func geodesic*[T; N: static[int]; G: LieGroup](
-  u, v: Matrix[T, N, G];
+  u, v: TaggedMatrix[T, N, G];
   t: float64
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## u (u† v)^t, the geodesic of the group from u to v
-  trusted(Matrix[T, N, G], general(u)*general(power(adj(u)*v, t)))
+  trusted(TaggedMatrix[T, N, G], general(u)*general(power(adj(u)*v, t)))
 
 func geodesicTangent*[T; N: static[int]; G: LieGroup; H, I](
-  u, v: Matrix[T, N, G];
-  du: Matrix[T, N, H];
-  dv: Matrix[T, N, I];
+  u, v: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H];
+  dv: TaggedMatrix[T, N, I];
   t: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of the geodesic along du and dv
@@ -117,8 +117,8 @@ func geodesicTangent*[T; N: static[int]; G: LieGroup; H, I](
   general(du)*general(power(w, t)) + general(u)*powerTangent(w, dw, t)
 
 func geodesicCotangent*[T; N: static[int]; G: LieGroup; H](
-  u, v: Matrix[T, N, G];
-  sigma: Matrix[T, N, H];
+  u, v: TaggedMatrix[T, N, G];
+  sigma: TaggedMatrix[T, N, H];
   t: float64
 ): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
   ## The cotangents of the geodesic of sigma, for u and for v
@@ -135,21 +135,21 @@ func geodesicCotangent*[T; N: static[int]; G: LieGroup; H](
 # `moved` of the logarithm and `squarings` of the exponential.
 
 template powerExpFlops[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int
 ): int {.untyped.} =
-  when G is LieGroup: expFlops(Matrix[T, N, Algebra[G]], squarings)
+  when G is LieGroup: expFlops(TaggedMatrix[T, N, Algebra[G]], squarings)
   else: expFlops(Matrix[T, N], squarings)
 
 template powerExpTangentFlops[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   squarings: int
 ): int {.untyped.} =
-  when G is LieGroup: expTangentFlops(Matrix[T, N, Algebra[G]], squarings)
+  when G is LieGroup: expTangentFlops(TaggedMatrix[T, N, Algebra[G]], squarings)
   else: expTangentFlops(Matrix[T, N], squarings)
 
 template powerFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false;
@@ -160,7 +160,7 @@ template powerFlops*[T; N: static[int]; G](
     N*N*realTimesFlops(isComplexType(T)) + powerExpFlops(m, squarings)
 
 template powerTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false;
@@ -173,7 +173,7 @@ template powerTangentFlops*[T; N: static[int]; G](
     powerExpTangentFlops(m, squarings)
 
 template powerCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false;
@@ -186,7 +186,7 @@ template powerCotangentFlops*[T; N: static[int]; G](
     powerExpTangentFlops(m, squarings)
 
 template geodesicFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false;
@@ -198,7 +198,7 @@ template geodesicFlops*[T; N: static[int]; G](
     powerFlops(m, roots, iterations, moved, squarings)
 
 template geodesicTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false;
@@ -211,7 +211,7 @@ template geodesicTangentFlops*[T; N: static[int]; G](
     powerTangentFlops(m, roots, iterations, moved, squarings)
 
 template geodesicCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false;

@@ -55,16 +55,16 @@ func entry*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: float64
 ): Real[P] {.untyped.} =
-  convertPrecision(Real[P], Real[D](re))
+  convertPrecision(Real[P], makeReal[D](re))
 
 func entry*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: float64
 ): Complex[P] {.untyped.} =
-  convertPrecision(Complex[P], Complex[D](re, im))
+  convertPrecision(Complex[P], makeComplex[D](re, im))
 
 func widened*[P: static[int]](x: Real[P]): Complex[D] {.untyped.} =
-  Complex[D](convertPrecision(Real[D], x).value, 0)
+  makeComplex[D](convertPrecision(Real[D], x).value, 0)
 
 func widened*[P: static[int]](x: Complex[P]): Complex[D] {.untyped.} =
   convertPrecision(Complex[D], x)
@@ -90,7 +90,7 @@ func caseMatrix*[E; N: static[int]; K: static[int]](
       result[i, j] = entry(E, flat[k], flat[k + 1])
 
 func distance*[E; F; N: static[int]; G; K: static[int]](
-  a: Matrix[E, N, G];
+  a: TaggedMatrix[E, N, G];
   b: Matrix[F, N];
   flat: array[K, float64]
 ): array[3, float64] {.untyped.} =
@@ -100,7 +100,7 @@ func distance*[E; F; N: static[int]; G; K: static[int]](
     for j in 0..<N:
       let
         k = 2*(N*i + j)
-        r = Complex[D](flat[k], flat[k + 1])
+        r = makeComplex[D](flat[k], flat[k + 1])
       result[0] += norm2(widened(a[i, j]) - r).toDouble
       result[1] += norm2(widened(b[i, j]) - r).toDouble
       result[2] += norm2(r).toDouble
@@ -118,7 +118,7 @@ type
 
 proc checkValues*[E; N: static[int]; G; C; S](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   table: C;
   name: string;
   allowance: float64;
@@ -128,7 +128,7 @@ proc checkValues*[E; N: static[int]; G; C; S](
   ## the unit roundoff times max(1, |x|). With Once, the method of the
   ## algebra is the general one, and the packed loop computes it once.
   type
-    M = Matrix[E, N, G]
+    M = TaggedMatrix[E, N, G]
     U = typeof(exp(default(M)))
   var
     x = l.newField(M)
@@ -160,7 +160,7 @@ proc checkValues*[E; N: static[int]; G; C; S](
       c = z.view(Read)
       d = w.view(Read)
     for q in 0..<3:
-      worst[q] = reduce(max) for n in l.sites(Dense):
+      worst[q].reduce(max) for n in l.sites(Dense):
         let
           k = l.globalLinear(n, UnsetParity) mod table.len
           scale = max(1.0, size(table[k][0]))
@@ -181,7 +181,7 @@ proc checkValues*[E; N: static[int]; G; C; S](
 
 proc checkValues*[E; N: static[int]; G; C](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   table: C;
   name: string;
   allowance: float64
@@ -217,8 +217,8 @@ func direction*[E; N: static[int]](
       )
 
 func pairing*[E; F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): float64 {.untyped.} =
   ## Re tr(a† b), in double precision
   result = 0.0
@@ -230,8 +230,8 @@ func pairing*[E; F; N: static[int]; G, H](
       result += x.re*y.re + x.im*y.im
 
 func gap*[E; F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): float64 {.untyped.} =
   ## |a - b|_F², in double precision
   result = 0.0
@@ -243,7 +243,7 @@ func gap*[E; F; N: static[int]; G, H](
       result += (x.re - y.re)*(x.re - y.re) + (x.im - y.im)*(x.im - y.im)
 
 func blockTangent*[E; N, M: static[int]; G](
-  x: Matrix[E, N, G];
+  x: TaggedMatrix[E, N, G];
   e: Matrix[E, N];
   twice: typedesc[Matrix[Complex[D], M]]
 ): Matrix[Complex[D], N] {.untyped.} =
@@ -263,7 +263,7 @@ func blockTangent*[E; N, M: static[int]; G](
 
 proc checkTangents*[E; N, M: static[int]; G; C](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   twice: typedesc[Matrix[Complex[D], M]];
   table: C;
   name: string;
@@ -272,7 +272,7 @@ proc checkTangents*[E; N, M: static[int]; G; C](
   ## expTangent against the block exponential, relative to its norm per
   ## unit norm of x, and expCotangent against the adjoint identity
   ## Re tr(σ† T(x, e)) = Re tr(C(x, σ)† e), relative to |σ| |T|
-  type T = Matrix[E, N, G]
+  type T = TaggedMatrix[E, N, G]
   var
     x = l.newField(T)
     e = l.newField(Matrix[E, N])
@@ -309,7 +309,7 @@ proc checkTangents*[E; N, M: static[int]; G; C](
       y = t.view(Read)
       z = c.view(Read)
     for q in 0..<2:
-      worst[q] = reduce(max) for n in l.sites(Dense):
+      worst[q].reduce(max) for n in l.sites(Dense):
         let site = l.globalLinear(n, UnsetParity)
         let scale = max(1.0, size(table[site mod table.len][0]))
         if q == 0:
@@ -329,7 +329,7 @@ proc checkTangents*[E; N, M: static[int]; G; C](
   print name, ": tangent ", worst[0], ", cotangent ", worst[1],
     " (relative, per unit norm); tolerance ", tolerance
 
-func repeatedPhase*[E; N: static[int]; G](u: Matrix[E, N, G]): bool {.
+func repeatedPhase*[E; N: static[int]; G](u: TaggedMatrix[E, N, G]): bool {.
   untyped
 .} =
   ## Whether two eigenvalues of the unitary u agree to 10⁻⁶
@@ -356,7 +356,7 @@ func complexReference*[K: static[int]](flat: array[K, float64]): bool =
 
 proc checkLogs*[E; N: static[int]; G; C](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   table: C;
   name: string;
   allowance, derivativeAllowance: float64
@@ -375,7 +375,7 @@ proc checkLogs*[E; N: static[int]; G; C](
   ## derivatives near there). Errors relative to the size of the reference,
   ## per unit of its norm.
   type
-    T = Matrix[E, N, G]
+    T = TaggedMatrix[E, N, G]
     X = typeof(log(default(T)))
   var
     a = l.newField(T)
@@ -398,7 +398,7 @@ proc checkLogs*[E; N: static[int]; G; C](
       when G is LieGroup:
         v[n] = trusted(T, caseMatrix(Matrix[E, N], flat[1]))
         let y = lieAlgebraProjection(
-          direction(Matrix[E, N], site, 1), Matrix[E, N, G]
+          direction(Matrix[E, N], site, 1), TaggedMatrix[E, N, G]
         )
         w[n] = general(v[n])*general(y)
       else:
@@ -437,7 +437,7 @@ proc checkLogs*[E; N: static[int]; G; C](
       b = back.view(Read)
       r = c.view(Read)
     for q in 0..<4:
-      worst[q] = reduce(max) for n in l.sites(Dense):
+      worst[q].reduce(max) for n in l.sites(Dense):
         let
           site = l.globalLinear(n, UnsetParity)
           flat = table[site mod table.len]
@@ -449,7 +449,7 @@ proc checkLogs*[E; N: static[int]; G; C](
         if not defined: return 0.0
         when G is LieGroup:
           let reference = lieAlgebraProjection(
-            caseMatrix(Matrix[E, N], flat[2]), Matrix[E, N, G]
+            caseMatrix(Matrix[E, N], flat[2]), TaggedMatrix[E, N, G]
           )
         else:
           let reference = caseMatrix(Matrix[E, N], flat[2])

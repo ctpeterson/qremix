@@ -147,7 +147,7 @@ proc addAxes[T; N: static[int]](x: Vector[T, N]; s: var SiteType) {.untyped.} =
   addAxes(x.data[0], s)
 
 proc addAxes[T; N: static[int]; G](
-  x: Matrix[T, N, G];
+  x: TaggedMatrix[T, N, G];
   s: var SiteType
 ) {.untyped.} =
   s.axes.add SiteAxis(extent: N, square: true)

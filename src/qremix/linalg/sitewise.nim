@@ -32,7 +32,7 @@ SOFTWARE.
 ##
 ## ```nim
 ## proc generalOf*[E; N, K: static[int]; G](
-##   x: Field[Vector[Matrix[E, N, G], K]]
+##   x: Field[Vector[TaggedMatrix[E, N, G], K]]
 ## ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
 ##   result = fieldLike(x, Vector[Matrix[E, N], K])
 ##   eachLink(result, x, general, K)       # result[n][k] = general(x[n][k])

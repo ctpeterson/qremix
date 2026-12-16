@@ -220,7 +220,8 @@ proc read*[T](
   record: int = 0
 ) {.untyped, raises.} =
   ## Read one record. After a wrong checksum the field's values are unusable.
-  readRecord(file, asArray(f), record, false)
+  var fields = asArray(f)
+  readRecord(file, fields, record, false)
 
 proc read*[T](
   file: FieldFile;

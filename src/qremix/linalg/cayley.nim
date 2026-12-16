@@ -58,75 +58,85 @@ from qremix/linalg/scalars import realTimesFlops, matrixProductFlops,
 
 {.push noinit.}
 
-func cayleyOf[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N] {.
+func cayleyOf[T; N: static[int]; G](x: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   inverse(1.0 - 0.5*general(x))*(1.0 + 0.5*general(x))
 
-func cayley*[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N] {.
+func cayley*[T; N: static[int]; G](x: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## cay(x), general for a matrix of no algebra of a quadratic group
   cayleyOf(x)
 
 func cayley*[T; N: static[int]](
-  x: Matrix[T, N, Algebra[Unitary[Fundamental]]]
-): Matrix[T, N, Unitary[Fundamental]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]]
+): TaggedMatrix[T, N, Unitary[Fundamental]] {.untyped, acceleratorInline.} =
   ## cay(x) in U(n)
-  trusted(Matrix[T, N, Unitary[Fundamental]], cayleyOf(x))
+  trusted(TaggedMatrix[T, N, Unitary[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
-  x: Matrix[T, N, Algebra[SpecialUnitary[Fundamental]]]
-): Matrix[T, N, Unitary[Fundamental]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[SpecialUnitary[Fundamental]]]
+): TaggedMatrix[T, N, Unitary[Fundamental]] {.untyped, acceleratorInline.} =
   ## cay(x) in U(n)
-  trusted(Matrix[T, N, Unitary[Fundamental]], cayleyOf(x))
+  trusted(TaggedMatrix[T, N, Unitary[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
-  x: Matrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]]
-): Matrix[T, N, SpecialOrthogonal[Fundamental]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]]
+): TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]] {.
+  untyped, acceleratorInline
+.} =
   ## cay(x) in SO(n)
-  trusted(Matrix[T, N, SpecialOrthogonal[Fundamental]], cayleyOf(x))
+  trusted(TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
-  x: Matrix[T, N, Algebra[Orthogonal[Fundamental]]]
-): Matrix[T, N, SpecialOrthogonal[Fundamental]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[Orthogonal[Fundamental]]]
+): TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]] {.
+  untyped, acceleratorInline
+.} =
   ## cay(x) in SO(n)
-  trusted(Matrix[T, N, SpecialOrthogonal[Fundamental]], cayleyOf(x))
+  trusted(TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
-  x: Matrix[T, N, Algebra[Symplectic[Fundamental]]]
-): Matrix[T, N, Symplectic[Fundamental]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]]
+): TaggedMatrix[T, N, Symplectic[Fundamental]] {.untyped, acceleratorInline.} =
   ## cay(x) in Sp(2n)
-  trusted(Matrix[T, N, Symplectic[Fundamental]], cayleyOf(x))
+  trusted(TaggedMatrix[T, N, Symplectic[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
-  x: Matrix[T, N, Algebra[SpecialSymplectic[Fundamental]]]
-): Matrix[T, N, SpecialSymplectic[Fundamental]] {.untyped, acceleratorInline.} =
+  x: TaggedMatrix[T, N, Algebra[SpecialSymplectic[Fundamental]]]
+): TaggedMatrix[T, N, SpecialSymplectic[Fundamental]] {.
+  untyped, acceleratorInline
+.} =
   ## cay(x) in Sp(2n)
-  trusted(Matrix[T, N, SpecialSymplectic[Fundamental]], cayleyOf(x))
+  trusted(TaggedMatrix[T, N, SpecialSymplectic[Fundamental]], cayleyOf(x))
 
 func cayleyTangent*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  dx: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  dx: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of cay at x along dx: q dx q with q = (1 - x/2)⁻¹
   let q = inverse(1.0 - 0.5*general(x))
   q*general(dx)*q
 
 func cayleyCotangent*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  sigma: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  sigma: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of cay at x of sigma: q† sigma q†
   let q = adj(inverse(1.0 - 0.5*general(x)))
   q*general(sigma)*q
 
-func cayleyInverseOf[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
+func cayleyInverseOf[T; N: static[int]; G](
+  u: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   2.0*((general(u) - 1.0)*inverse(general(u) + 1.0))
 
-func cayleyInverse*[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
+func cayleyInverse*[T; N: static[int]; G](
+  u: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## cay⁻¹(u) = 2 (u - 1)(u + 1)⁻¹, general for a matrix of no quadratic
@@ -134,54 +144,59 @@ func cayleyInverse*[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
   cayleyInverseOf(u)
 
 func cayleyInverse*[T; N: static[int]](
-  u: Matrix[T, N, Unitary[Fundamental]]
-): Matrix[T, N, Algebra[Unitary[Fundamental]]] {.untyped, acceleratorInline.} =
+  u: TaggedMatrix[T, N, Unitary[Fundamental]]
+): TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]] {.
+  untyped, acceleratorInline
+.} =
   ## cay⁻¹(u) in u(n)
-  trusted(Matrix[T, N, Algebra[Unitary[Fundamental]]], cayleyInverseOf(u))
+  trusted(TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]], cayleyInverseOf(u))
 
 func cayleyInverse*[T; N: static[int]](
-  u: Matrix[T, N, SpecialOrthogonal[Fundamental]]
-): Matrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]] {.untyped,
+  u: TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]]
+): TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]] {.untyped,
     acceleratorInline.} =
   ## cay⁻¹(u) in so(n)
   trusted(
-    Matrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]], cayleyInverseOf(u)
+    TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]],
+      cayleyInverseOf(u)
   )
 
 func cayleyInverse*[T; N: static[int]](
-  u: Matrix[T, N, Symplectic[Fundamental]]
-): Matrix[T, N, Algebra[Symplectic[Fundamental]]] {.untyped,
+  u: TaggedMatrix[T, N, Symplectic[Fundamental]]
+): TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]] {.untyped,
     acceleratorInline.} =
   ## cay⁻¹(u) in sp(2n)
-  trusted(Matrix[T, N, Algebra[Symplectic[Fundamental]]], cayleyInverseOf(u))
+  trusted(
+    TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]], cayleyInverseOf(u)
+  )
 
 func cayleyInverseTangent*[T; N: static[int]; G, H](
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, H]
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of cay⁻¹ at u along du: 4 p du p with p = (u + 1)⁻¹
   let p = inverse(general(u) + 1.0)
   4.0*(p*general(du)*p)
 
 func cayleyInverseCotangent*[T; N: static[int]; G, H](
-  u: Matrix[T, N, G];
-  sigma: Matrix[T, N, H]
+  u: TaggedMatrix[T, N, G];
+  sigma: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of cay⁻¹ at u of sigma: 4 p† sigma p†
   let p = adj(inverse(general(u) + 1.0))
   4.0*(p*general(sigma)*p)
 
 func dcay*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  e: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  e: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## dcay_x(e) = (1 - x/2)⁻¹ e (1 + x/2)⁻¹, with cayleyTangent(x, e) =
   ## dcay_x(e) cay(x)
   inverse(1.0 - 0.5*general(x))*general(e)*inverse(1.0 + 0.5*general(x))
 
 func dcayInverse*[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  e: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  e: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## dcay_x⁻¹(e) = (1 - x/2) e (1 + x/2)
   (1.0 - 0.5*general(x))*general(e)*(1.0 + 0.5*general(x))
@@ -196,52 +211,52 @@ func shiftFlops(n: int; complex: bool): int =
   n*n*realTimesFlops(complex) + n
 
 template cayleyFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## cay(x): two shifts, an inverse and a product
   inverseFlops(Matrix[T, N]) + matrixProductFlops(N, isComplexType(T)) +
     2*shiftFlops(N, isComplexType(T))
 
 template cayleyTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## q dx q: a shift, an inverse and two products
   inverseFlops(Matrix[T, N]) + 2*matrixProductFlops(N, isComplexType(T)) +
     shiftFlops(N, isComplexType(T))
 
 template cayleyCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   cayleyTangentFlops(m)
 
 template cayleyInverseFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## 2 (u - 1)(u + 1)⁻¹: two shifts by one, an inverse, a product, a scaling
   inverseFlops(Matrix[T, N]) + matrixProductFlops(N, isComplexType(T)) +
     N*N*realTimesFlops(isComplexType(T)) + 2*N
 
 template cayleyInverseTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## 4 p du p: a shift by one, an inverse, two products and a scaling
   inverseFlops(Matrix[T, N]) + 2*matrixProductFlops(N, isComplexType(T)) +
     N*N*realTimesFlops(isComplexType(T)) + N
 
 template cayleyInverseCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   cayleyInverseTangentFlops(m)
 
 template dcayFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## (1 - x/2)⁻¹ e (1 + x/2)⁻¹: two shifts, two inverses and two products
   2*inverseFlops(Matrix[T, N]) + 2*matrixProductFlops(N, isComplexType(T)) +
     2*shiftFlops(N, isComplexType(T))
 
 template dcayInverseFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## (1 - x/2) e (1 + x/2): two shifts and two products
   2*matrixProductFlops(N, isComplexType(T)) + 2*shiftFlops(N, isComplexType(T))

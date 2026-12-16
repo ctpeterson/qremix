@@ -247,7 +247,9 @@ proc stringArg(arg: NifCursor): string =
   let n = if arg.exprKind == SufX: firstChild(arg) else: arg
   if n.kind == StrLit: n.stringValue else: ""
 
-proc names(o: var NifBuilder; arg: NifCursor; module: string; validate: bool) =
+proc names(
+  o: var NifBuilder; arg: NifCursor; module: string; validate, shape: bool
+) =
   var
     labels: seq[Label] = @[]
     ordinal = 0
@@ -285,41 +287,58 @@ proc names(o: var NifBuilder; arg: NifCursor; module: string; validate: bool) =
     o.addStrLit stringArg(arg)
     return
 
-  # A value of a new type with a field for each label: a point, or a family
-  let typ = genSym()
-  o.withTree BlockS, arg.info:
-    o.addDotToken()
-    o.withTree StmtsS, arg.info:
-      o.withTree TypeS, arg.info:
-        o.addSymDef typ, arg.info
-        o.addEmptyNode3()
-        o.withTree ObjectT, arg.info:
-          o.addSymUse "NamedStencilView.0." & module, arg.info
-          for label in labels:
-            o.withTree FldU, arg.info:
-              o.addIdent label.name
-              o.addEmptyNode2()
-              if label.rows[0].keys.len == 0:
-                o.addSymUse "StencilPoint.0." & module, arg.info
-              else:
-                var mapping = ""
-                for row in label.rows:
-                  for key in row.keys: mapping.add $key & ","
-                  mapping.add $row.ordinal & ";"
-                o.openTree("at")
-                o.addSymUse "StencilFamily.0." & module
-                o.addStrLit mapping
-                o.closeTree()
-              o.addDotToken()
-      o.withTree OconstrX, arg.info:
-        o.addSymUse typ, arg.info
-        for label in labels:
-          if label.rows[0].keys.len == 0:
-            o.withTree KvX, arg.info:
-              o.addIdent label.name
-              o.call module, "stencilOrdinal", arg.info
-              o.addIntLit label.rows[0].ordinal
-              o.closeTree()
+  if shape:
+    o.openTree("tuple", arg.info)
+    o.openTree("kv")
+    o.addIdent "core"
+    o.addSymUse "StencilCore.0." & module, arg.info
+    o.closeTree()
+    for label in labels:
+      o.openTree("kv")
+      o.addIdent label.name
+      if label.rows[0].keys.len == 0:
+        o.addSymUse "StencilPoint.0." & module, arg.info
+      else:
+        var mapping = ""
+        for row in label.rows:
+          for key in row.keys: mapping.add $key & ","
+          mapping.add $row.ordinal & ";"
+        o.openTree("at", arg.info)
+        o.addSymUse "StencilFamily.0." & module
+        o.addStrLit mapping
+        o.closeTree()
+      o.closeTree()
+    o.closeTree()
+    return
+  o.openTree("tup", arg.info)
+  o.openTree("kv", arg.info)
+  o.addIdent "core"
+  o.openTree("call", arg.info)
+  o.addIdent "default"
+  o.addSymUse "StencilCore.0." & module, arg.info
+  o.closeTree()
+  o.closeTree()
+  for label in labels:
+    o.openTree("kv", arg.info)
+    o.addIdent label.name
+    if label.rows[0].keys.len == 0:
+      o.call module, "stencilOrdinal", arg.info
+      o.addIntLit label.rows[0].ordinal
+      o.closeTree()
+    else:
+      var mapping = ""
+      for row in label.rows:
+        for key in row.keys: mapping.add $key & ","
+        mapping.add $row.ordinal & ";"
+      o.openTree("call", arg.info)
+      o.addIdent "default"
+      o.openTree("at", arg.info)
+      o.addSymUse "StencilFamily.0." & module
+      o.addStrLit mapping
+      o.closeTree()
+      o.closeTree()
+    o.closeTree()
+  o.closeTree()
 
 proc dispatch(
   o: var NifBuilder;
@@ -455,8 +474,13 @@ proc main() =
   case pluginName(input)
   of "buildStencil": newStencil(o, input, module)
   of "describedStencil": described(o, arg, module, Pattern, input.info)
+  of "stencilShape":
+    if stringArg(arg).len == 0:
+      saveTree deferExpansion()
+      return
+    names(o, arg, module, false, true)
   of "checkedStencilSchema", "stencilNames":
-    names(o, arg, module, pluginName(input) == "checkedStencilSchema")
+    names(o, arg, module, pluginName(input) == "checkedStencilSchema", false)
   else: family(o, arg)
   saveTree o
 

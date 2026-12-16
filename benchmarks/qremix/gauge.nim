@@ -33,7 +33,7 @@ const
   Staples* = stapleStencil(4)
 
 type
-  Su3* = Matrix[Complex[D]]
+  Su3* = Matrix[Complex[D], nc]
   Gauge* = Field[Vector[Su3, 4]]
 
 proc newGauge*(l: Lattice[RemixLanes]): Gauge = l.newField(Vector[Su3, 4])
@@ -51,7 +51,7 @@ func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
     t = 0.5*trace(x2)
     d = (1.0/3.0)*trace(x2*x)
   var
-    c0 = 0.0*t + Complex[D](1)
+    c0 = 0.0*t + makeComplex[D](1)
     c1 = 0.0*t
     c2 = 0.0*t
   for i in 0..<16:
@@ -60,7 +60,7 @@ func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
       last = c2
     c2 = over*c1
     c1 = over*(c0 + last*t)
-    c0 = over*(last*d) + Complex[D](1)
+    c0 = over*(last*d) + makeComplex[D](1)
   c2*x2 + c1*x + c0
 
 proc plaquette*(u: Gauge; s: Stencil[Forward]): float64 =

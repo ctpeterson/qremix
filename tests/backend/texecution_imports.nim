@@ -26,7 +26,7 @@ SOFTWARE.
 
 ## Check kernel capture and name resolution with a selective public import.
 
-from qremix import Real, D, `==`, newLattice, newField, within, Host,
+from qremix import Real, makeReal, D, `==`, newLattice, newField, within, Host,
   Accelerator, view, WriteDiscard, Read, sites, Dense, parallel, require,
   remix, `[]`, `[]=`
 
@@ -55,14 +55,14 @@ proc check() =
     parallel for n in l.sites(Dense):
       let entry = Pair(outputView: other.outputView, exValue0: exValue0)
 
-      outputView[n] = Real[D](entry.outputView +
+      outputView[n] = makeReal[D](entry.outputView +
         float64(entry.exValue0 + exDomain + exSite + first + n.slot))
   within Host:
     let x = f.view(Read)
 
     for n in l.sites(Dense):
       require(
-        x[n] == Real[D](5 + 17 + 11 + 13 + 23 + n.slot),
+        x[n] == makeReal[D](5 + 17 + 11 + 13 + 23 + n.slot),
         "incorrect capture remap"
       )
 

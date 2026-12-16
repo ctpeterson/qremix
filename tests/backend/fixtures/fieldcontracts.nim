@@ -39,7 +39,7 @@ proc expired(): FieldView[Real[D], Read] =
   within Host:
     var w = f.view(WriteDiscard)
 
-    parallel for n in l.sites(Dense): w[n] = Real[D](1.0)
+    parallel for n in l.sites(Dense): w[n] = makeReal[D](1.0)
   within Host: return f.view(Read)
 
 proc main(which: string) =
@@ -57,7 +57,7 @@ proc main(which: string) =
     within Accelerator:
       var v = m.view(WriteDiscard)
 
-      parallel for n in l.sites(Dense): v[n][0, 0] = Complex[D](1.0)
+      parallel for n in l.sites(Dense): v[n][0, 0] = makeComplex[D](1.0)
     return
   if which == "stalecomponent":
     var
@@ -73,7 +73,7 @@ proc main(which: string) =
 
       parallel for n in l.sites(Dense): v[n] = default(Matrix[Real[D], 2])
       escaped = v[siteAt(domain(l, ScalarSite), 0)]
-    escaped[0, 1] = Real[D](5.0)
+    escaped[0, 1] = makeReal[D](5.0)
     return
   if which == "parity":
     let cb = l.newCheckerboardLattice()
@@ -86,7 +86,7 @@ proc main(which: string) =
     within Host:
       var w = e.view(WriteDiscard)
 
-      parallel for n in cb.sites(Dense): w[n] = Real[D](4.0)
+      parallel for n in cb.sites(Dense): w[n] = makeReal[D](4.0)
     within Accelerator:
       let r = e.view(Read)
       var w = o.view(WriteDiscard)
@@ -114,7 +114,7 @@ proc main(which: string) =
     within Accelerator:
       var w = a.view(WriteDiscard)
 
-      parallel for n in l.sites(Packed): w[n] = Real[D](1.0)
+      parallel for n in l.sites(Packed): w[n] = makeReal[D](1.0)
     return
   if which == "untagged":
     var a = l.newCheckerboardLattice().newField(Real[D])
@@ -124,7 +124,7 @@ proc main(which: string) =
   within Host:
     var w = f.view(WriteDiscard)
 
-    parallel for n in l.sites(Dense): w[n] = Real[D](1.0)
+    parallel for n in l.sites(Dense): w[n] = makeReal[D](1.0)
   if which == "alias":
     within Host:
       let
@@ -137,18 +137,18 @@ proc main(which: string) =
     within Accelerator:
       var w = f.view(Write)
 
-      parallel for n in other.sites(Dense): w[n] = Real[D](2.0)
+      parallel for n in other.sites(Dense): w[n] = makeReal[D](2.0)
   elif which == "context":
     within Host:
       var r = f.view(Write)
 
       within Host:
-        parallel for n in l.sites(Dense): r[n] = Real[D](3.0)
+        parallel for n in l.sites(Dense): r[n] = makeReal[D](3.0)
   elif which == "serialtoken":
     within Host:
       var w = f.view(Write)
 
-      for n in other.sites(Dense): w[n] = Real[D](3.0)
+      for n in other.sites(Dense): w[n] = makeReal[D](3.0)
   else: panic("unknown case")
 
 remix.init()

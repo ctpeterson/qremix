@@ -84,7 +84,7 @@ export algebraflops
 {.push noinit.}
 
 func squaredFrobenius[T; N: static[int]; G; R](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   real: typedesc[R]
 ): R {.untyped, acceleratorInline.} =
   result = default(R)
@@ -230,7 +230,7 @@ func bracketDefect2[T; N, K: static[int]; R; S](
       result = result + squaredFrobenius(z - (xa*xb - xb*xa), R)
 
 func groupDeviation2[T; N: static[int]; G; R](
-  u: Matrix[T, N, G];
+  u: TaggedMatrix[T, N, G];
   real: typedesc[R]
 ): R {.untyped, acceleratorInline.} =
   ## The squared deviation of u, of numbers of double precision
@@ -278,7 +278,7 @@ func groupDeviation2[T; N: static[int]; G; R](
         result = result + d*d
 
 func deviationOf*[T; N: static[int]; G; R](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   real: typedesc[R]
 ): R {.untyped, acceleratorInline.} =
   ## The deviation of m, as a number of type R. `deviation` computes R.
@@ -295,7 +295,7 @@ func deviationOf*[T; N: static[int]; G; R](
 {.pop.}
 
 template deviation*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## How far m is from the group or algebra of its tag, as above: a real
   ## number of m's precision and lanes. A General matrix has none.
@@ -334,7 +334,7 @@ func bracketDefectCount*(group: GroupKind; n, k: int; complex: bool): int =
   2*k*combination + k*(k - 1) div 2*pair
 
 template deviationFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of deviation of a site of type m, in
   ## the double precision it computes in, conversions not counted
@@ -342,7 +342,7 @@ template deviationFlops*[T; N: static[int]; G](
     group = groupKind(G)
     kind = representationKind(G)
     complex = isComplexType(T)
-    n = fundamentalSize(Matrix[T, N, G])
+    n = fundamentalSize(TaggedMatrix[T, N, G])
   let square = N*N*modulusSquaredFlops(complex)
   (when G is LieGroup:
      matrixProductFlops(N, complex) + N*N*addFlops(complex) + square +

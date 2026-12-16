@@ -68,8 +68,8 @@ import qremix/linalg/algebraprojections
 # Inner products
 
 template lieInnerProduct*[T; N: static[int]; G](
-  x: Matrix[T, N, Algebra[G]];
-  y: Matrix[T, N, Algebra[G]]
+  x: TaggedMatrix[T, N, Algebra[G]];
+  y: TaggedMatrix[T, N, Algebra[G]]
 ): untyped {.untyped.} =
   ## ⟨x, y⟩ = Σ_a x^a y^a, the invariant inner product of the algebra in the
   ## normalization of its generators: 2 Re tr(x† y) in the fundamental
@@ -81,8 +81,8 @@ template lieInnerProduct*[T; N: static[int]; G](
       dot(coordinates(x), coordinates(y))
 
 func innerProduct*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): T {.untyped, acceleratorInline.} =
   ## tr(a† b), complex for complex matrices: the Hermitian inner product of
   ## matrices, of a set or not
@@ -97,14 +97,14 @@ func innerProduct*[T; N: static[int]](
 # Norms of algebras and groups
 
 template lieNorm2*[T; N: static[int]; G](
-  x: Matrix[T, N, Algebra[G]]
+  x: TaggedMatrix[T, N, Algebra[G]]
 ): untyped {.untyped.} =
   ## ⟨x, x⟩ = Σ_a (x^a)², the squared norm of the algebra element x: 2 Re
   ## tr(x† x) in the fundamental representation
   lieInnerProduct(x, x)
 
 func groupDistance2Into*[T; N: static[int]; G: LieGroup; R](
-  u: Matrix[T, N, G];
+  u: TaggedMatrix[T, N, G];
   r: var R
 ) {.untyped, acceleratorInline.} =
   ## r = lieNorm2(u), in double precision
@@ -178,7 +178,7 @@ func groupDistance2Into*[T; N: static[int]; G: LieGroup; R](
   r = convertPrecision(R, d)
 
 template lieNorm2*[T; N: static[int]; G: LieGroup](
-  u: Matrix[T, N, G]
+  u: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## d(1, u)², the squared invariant distance of the group element u from
   ## the identity: |log u|² in the algebra's norm, 2 Σ θ_i² over the
@@ -204,7 +204,7 @@ template lieNorm*(x: untyped): untyped {.untyped.} =
 # The norms of General matrices
 
 template maxNorm*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The largest |a_ij|. Like the norms below, computed for a divided by
   ## its largest |re| or |im|, so that no square overflows or underflows.
@@ -219,7 +219,7 @@ template maxNorm*[T; N: static[int]; G](
     sqrt(s)*scale
 
 template oneNorm*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The largest sum of |a_ij| over a column, the operator norm of a on the
   ## 1-norm of vectors
@@ -237,7 +237,7 @@ template oneNorm*[T; N: static[int]; G](
     best*scale
 
 template infinityNorm*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The largest sum of |a_ij| over a row, the operator norm of a on the
   ## ∞-norm of vectors
@@ -255,7 +255,7 @@ template infinityNorm*[T; N: static[int]; G](
     best*scale
 
 template operatorNorm*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The largest singular value, the operator norm of a on the Euclidean
   ## norm of vectors (1 for a matrix of a group)
@@ -269,7 +269,7 @@ template operatorNorm*[T; N: static[int]; G](
 # Operation counts
 
 template innerProductFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of innerProduct of two sites of type m,
   ## and of lieInnerProduct and lieNorm2 of algebra elements, in the
@@ -277,7 +277,7 @@ template innerProductFlops*[T; N: static[int]; G](
   N*N*multiplyAddFlops(isComplexType(T)) + 1
 
 template lieNorm2Flops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of lieNorm2 of a site of type m: for a
   ## group element, by its eigenphases (the closed forms take far fewer)
@@ -285,7 +285,7 @@ template lieNorm2Flops*[T; N: static[int]; G](
   else: innerProductFlops(m)
 
 template operatorNormFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup: 0
   else: oneSidedJacobiFlops(N, isComplexType(T), false)

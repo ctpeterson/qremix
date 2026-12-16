@@ -20,7 +20,7 @@ proc main() =
 
     parallel for n in lattice.sites(Dense):
       let coords = lattice.globalCoords(n, UnsetParity)
-      output[n] = Real[D](coords[0])
+      output[n] = makeReal[D](coords[0])
 
   sequester Halo(stencil):
     ramp.exchange()

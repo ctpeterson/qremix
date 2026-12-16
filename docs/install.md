@@ -4,16 +4,16 @@
 
 QrEmiX needs Nim 2.2.12 or later, Git, an MPI installation and LLVM's clang. A GPU build also needs ROCm or the CUDA toolkit. The `remix` command and tests use Python 3. [Choosing compilers](build.md#choosing-compilers) describes how to use other compilers.
 
-Build the Nimony compiler once, from the QrEmiX source directory:
+QrEmiX uses the stock Nimony revision pinned in [remix.py](../src/qremix/compiler/remix.py). From the project directory, run
 
 ```sh
-nimble toolchain
-export PATH="${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony/bin:$PWD/src/qremix/compiler:$PATH"
+./remix toolchain
+export PATH="$(./remix toolchain --path)/bin:$PWD/src/qremix/compiler:$PATH"
 ```
 
-This clones the pinned Nimony revision, applies the fixes in `patches/`, and builds it in `${XDG_CACHE_HOME:-$HOME/.cache}/qremix/nimony` with the C compiler that `CC` names, clang unless it names another. The second directory on `PATH` holds `remixcc`, the compiler driver of QrEmiX. The `remix` script and the `nimble` tasks run this step themselves when it is needed, including after the pin or a patch changes. Set `NIMONY_URL` to clone from somewhere else, such as a local checkout.
+`nimble toolchain` runs the same installer. Builds and tests install the compiler on first use. The installer checks out the supported revision in a temporary directory, builds with `CC` (clang by default) and moves the completed tree into `${XDG_CACHE_HOME:-$HOME/.cache}/qremix/toolchains`. Each revision and choice of C compiler has a separate directory. Other installations and local edits stay intact. `--path` prints the selected directory without building it.
 
-To use a Nimony you built yourself with the same fixes, set `NIMONY_ROOT` to its source tree. If you call `nimony` directly, also put its `bin` directory on `PATH`.
+Set `NIMONY_URL` to clone from a local repository or mirror containing the pinned commit. Set `NIMONY_ROOT` to use an existing compiler tree as is. The installer never builds in that tree. The second directory on `PATH` holds `remixcc`, which direct Nimony commands need.
 
 ## MPICH on Ubuntu 24.04
 

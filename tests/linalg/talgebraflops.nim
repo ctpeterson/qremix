@@ -39,12 +39,12 @@ import qremix/linalg/deviation
 import algebracases
 
 proc checkCounts[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string
 ) {.untyped.} =
   ## Every count of a group type m, of its algebra and of its fundamental
   ## representation is positive
-  type A = Matrix[T, N, Algebra[G]]
+  type A = TaggedMatrix[T, N, Algebra[G]]
   let counts = [
     coordinatesFlops(A), coordinatesTangentFlops(A),
     coordinatesCotangentFlops(A), fromCoordinatesFlops(m),
@@ -91,7 +91,7 @@ proc run() =
   # The symmetric representation of SU(3): 9 permanents of 2 complex
   # multiplies and an add, 18 entries of a multiply and a scale, and 9
   # squares
-  expect(representationFlops(Su3, SpecialUnitaryMatrix[D, 6,
+  expect(representationFlops(Su3, SpecialUnitaryMatrixIn[D, 6,
            TwoIndexSymmetric]) == 126 + 144 + 54, "SU(3) symmetric")
   expect(representationFlops(Su3, Su3) == 0, "SU(3) fundamental")
   # Haar: SU(2) two moduli, a square root, an inverse and two scales;
@@ -105,10 +105,10 @@ proc run() =
   # Deviation of Ad of SU(3): r†r less one, squared (4352), the imaginary
   # parts (128), 20 extensions Φ of 414 each and 9 matrix units of 524
   # each (12996), the square root
-  expect(deviationFlops(SpecialUnitaryMatrix[D, 8, Adjoint]) == 17477,
+  expect(deviationFlops(SpecialUnitaryMatrixIn[D, 8, Adjoint]) == 17477,
          "SU(3) adjoint deviation")
-  expect(deviationFlops(SpecialOrthogonalMatrix[D, 6, Adjoint]) >
-         deviationFlops(OrthogonalMatrix[D, 6, Adjoint]),
+  expect(deviationFlops(SpecialOrthogonalMatrixIn[D, 6, Adjoint]) >
+         deviationFlops(OrthogonalMatrixIn[D, 6, Adjoint]),
          "SO(4) adjoint deviation has the determinant")
   expect(overrelaxationFlops(Su2) == 34, "overrelaxation")
   expect(reconstructedFlops(Vector[Real[D], 8]) > reconstructedFlops(
@@ -124,34 +124,34 @@ proc run() =
   checkCounts(OrthogonalMatrix[D, 4], "O(4)")
   checkCounts(Sp4, "Sp(4)")
   checkCounts(SymplecticMatrix[D, 6], "Sp(6)")
-  checkCounts(SpecialUnitaryMatrix[D, 8, Adjoint], "SU(3) adjoint")
-  checkCounts(SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric],
+  checkCounts(SpecialUnitaryMatrixIn[D, 8, Adjoint], "SU(3) adjoint")
+  checkCounts(SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric],
               "SU(3) symmetric")
-  checkCounts(SymplecticMatrix[D, 5, TwoIndexAntisymmetric],
+  checkCounts(SymplecticMatrixIn[D, 5, TwoIndexAntisymmetric],
               "Sp(4) antisymmetric")
-  checkCounts(SpecialOrthogonalMatrix[D, 3, Adjoint], "SO(3) adjoint")
+  checkCounts(SpecialOrthogonalMatrixIn[D, 3, Adjoint], "SO(3) adjoint")
   for (name, count) in [
       ("Ad tangent", adjointActionTangentFlops(Su3)),
       ("Ad cotangent", adjointActionCotangentFlops(Su3)),
       ("ad", adjointActionFlops(A3)),
       ("ad tangent", adjointActionTangentFlops(A3)),
       ("ad cotangent", adjointActionCotangentFlops(A3)),
-      ("adjoint", representationFlops(Su3, SpecialUnitaryMatrix[D, 8,
+      ("adjoint", representationFlops(Su3, SpecialUnitaryMatrixIn[D, 8,
                                                                 Adjoint])),
       ("adjoint tangent", representationTangentFlops(Su3,
-        SpecialUnitaryMatrix[D, 8, Adjoint])),
+        SpecialUnitaryMatrixIn[D, 8, Adjoint])),
       ("adjoint cotangent", representationCotangentFlops(Su3,
-        SpecialUnitaryMatrix[D, 8, Adjoint])),
-      ("antisymmetric", representationFlops(A3, SpecialUnitaryMatrix[D, 3,
+        SpecialUnitaryMatrixIn[D, 8, Adjoint])),
+      ("antisymmetric", representationFlops(A3, SpecialUnitaryMatrixIn[D, 3,
         TwoIndexAntisymmetric])),
       ("antisymmetric tangent", representationTangentFlops(A3,
-        SpecialUnitaryMatrix[D, 3, TwoIndexAntisymmetric])),
+        SpecialUnitaryMatrixIn[D, 3, TwoIndexAntisymmetric])),
       ("antisymmetric cotangent", representationCotangentFlops(A3,
-        SpecialUnitaryMatrix[D, 3, TwoIndexAntisymmetric])),
+        SpecialUnitaryMatrixIn[D, 3, TwoIndexAntisymmetric])),
       ("symmetric tangent", representationTangentFlops(Su3,
-        SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric])),
+        SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric])),
       ("symmetric cotangent", representationCotangentFlops(Su3,
-        SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric]))]:
+        SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric]))]:
     expect(count > 0, "SU(3) " & name & " is " & $count)
 
 remix.init()

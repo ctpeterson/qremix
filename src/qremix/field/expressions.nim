@@ -177,7 +177,7 @@ template `*`*[T; B: SomeNumber|Real|Complex](
   remixMultiply(a, b, ExpressionLibrary, operationLocation())
 
 proc remixMultiply[T, U; N: static[int]; G](
-  a: Field[Matrix[T, N, G]];
+  a: Field[TaggedMatrix[T, N, G]];
   b: Field[Vector[U, N]];
   library: typedesc[ExpressionLibrary];
   target: Location
@@ -186,7 +186,7 @@ proc remixMultiply[T, U; N: static[int]; G](
   eagerBody(`*`, a, b, result, target)
 
 template `*`*[T, U; N: static[int]; G](
-  a: Field[Matrix[T, N, G]];
+  a: Field[TaggedMatrix[T, N, G]];
   b: Field[Vector[U, N]]
 ): untyped {.untyped.} =
   remixMultiply(a, b, ExpressionLibrary, operationLocation())
@@ -292,7 +292,7 @@ template conj*[T](src: Field[T]): untyped {.untyped.} =
   remixConj(src, ExpressionLibrary, operationLocation())
 
 proc remixTrace[T; N: static[int]; G](
-  src: Field[Matrix[T, N, G]];
+  src: Field[TaggedMatrix[T, N, G]];
   library: typedesc[ExpressionLibrary];
   target: Location
 ): Field[T] {.untyped.} =
@@ -300,7 +300,7 @@ proc remixTrace[T; N: static[int]; G](
   unaryBody(trace, src, result, target)
 
 template trace*[T; N: static[int]; G](
-  src: Field[Matrix[T, N, G]]
+  src: Field[TaggedMatrix[T, N, G]]
 ): untyped {.untyped.} =
   remixTrace(src, ExpressionLibrary, operationLocation())
 

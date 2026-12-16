@@ -82,8 +82,17 @@ proc elementUpdate(n: NifCursor): bool =
   skip c
   element(c)
 
+proc flatShift(n: NifCursor): bool =
+  ## A flat stencil selector in n -> s[k]. Families use s.name[k].
+  if n.exprKind != InfixX: return false
+  var c = firstChild(n)
+  if operatorName(c) != "->": return false
+  skip c
+  skip c
+  c.exprKind == AtX and firstChild(c).kind in {Ident, Symbol}
+
 proc hasElementUpdate(n: NifCursor): bool =
-  if elementUpdate(n): return true
+  if elementUpdate(n) or flatShift(n): return true
   if n.kind == TagLit:
     var c = firstChild(n)
     while c.hasMore:
@@ -1176,20 +1185,24 @@ proc updateElement(o: var NifBuilder; n: NifCursor; p: var Pass) =
   o.closeTree()
   o.closeTree()
 
-# In `reduce(max) for n in l.sites(Packed)` the loop is another argument. The
-# parser takes it for that of what reduce(max) returns.
-
+# A method-style reduction is a command with a dot or a call as its head.
+# Only a for statement in the trailing position belongs to this syntax.
 proc reducesWith(n: NifCursor): bool =
-  if n.exprKind != CmdX: return false
-  var c = firstChild(n)
-  if c.exprKind != CallX or operatorName(firstChild(c)) != "reduce":
-    return false
-  skip c
-  c.stmtKind == ForS
+  if n.exprKind notin {CmdX, CallX}: return false
+  var
+    head = firstChild(n)
+    loop = head
+  skip loop
+  if loop.stmtKind != ForS: return false
+  if head.exprKind == CallX: head = firstChild(head)
+  if head.exprKind != DotX: return false
+  var name = firstChild(head)
+  skip name
+  operatorName(name) == "reduce"
 
 proc reduces(n: NifCursor): bool =
   ## Whether there is a reduction in an expression
-  if n.exprKind == CmdX:
+  if n.exprKind in {CallX, CmdX}:
     var c = firstChild(n)
     if operatorName(c) == "reduce" or reducesWith(n): return true
   if n.kind == TagLit:
@@ -1207,17 +1220,51 @@ proc addStatements(o: var NifBuilder; n: NifCursor; p: var Pass; used: bool) =
     if used: o.addValueDispatch(n, p)
     else: o.addStatementDispatch(n, p, false)
   elif elementUpdate(n): updateElement(o, n, p)
+  elif flatShift(n):
+    # Both a named view and an unnamed stencil have a core. Indexing the
+    # tuple of names directly would select a field by its tuple position.
+    var c = firstChild(n)
+    o.openTree(n.tagId, n.info)
+    o.takeTree c
+    o.takeTree c
+    o.openTree("at", c.info)
+    var point = firstChild(c)
+    o.openTree("dot", c.info)
+    o.takeTree point
+    o.addIdent "core"
+    o.closeTree()
+    while point.hasMore: o.takeTree point
+    o.closeTree()
+    o.closeTree()
   elif reducesWith(n):
     var
-      c = firstChild(n)
-      part = firstChild(c)
-    o.openTree("call", n.info)
-    while part.hasMore:
-      o.addSubtree part
-      skip part
-    skip c
-    addStatements(o, c, p, false)
+      methodCall = firstChild(n)
+      loop = methodCall
+      how = methodCall
+    skip loop
+    if methodCall.exprKind == CallX:
+      methodCall = firstChild(methodCall)
+      how = methodCall
+    skip how
+    let
+      dest = firstChild(methodCall)
+      byBlock = how.hasMore and how.stmtKind != ForS and
+        operatorName(how) notin ["sum", "min", "max"]
+    if byBlock:
+      o.openTree("call", n.info)
+      o.addIdent "remixReduceInto"
+      o.addSubtree dest
+    else:
+      o.openTree("asgn", n.info)
+      o.addSubtree dest
+      o.openTree("call", n.info)
+      o.addSymUse "reduction.0." & p.module, n.info
+      if not how.hasMore or how.stmtKind == ForS: o.addIdent "sum"
+    while how.hasMore and how.stmtKind != ForS:
+      o.takeTree how
+    o.addStatements(loop, p, false)
     o.closeTree()
+    if not byBlock: o.closeTree()
   elif hasElementUpdate(n) or reduces(n) or hasBranching(n):
     # A statement in statements is a value only if it is the last of a value.
     let nested = routine(n)

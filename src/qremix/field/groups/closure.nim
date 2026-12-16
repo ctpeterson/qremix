@@ -35,28 +35,28 @@ import qremix/field/groups/sets
 {.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
 
 func trusted*[T, U; N: static[int]; G, H](
-  target: typedesc[Matrix[U, N, G]];
-  m: Matrix[T, N, H]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  target: typedesc[TaggedMatrix[U, N, G]];
+  m: TaggedMatrix[T, N, H]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## m, taken to be in the set of target, with the numbers of m: no check is
   ## made and nothing is projected. `lieGroupProjection` and
   ## `lieAlgebraProjection` put a matrix in a set.
-  Matrix[T, N, G](data: m.data)
+  TaggedMatrix[T, N, G](data: m.data)
 
 func unit[T: SomeFloat](t: typedesc[T]): T {.acceleratorInline.} = T(1)
 func unit[P: static[int]](
   t: typedesc[Real[P]]
 ): Real[P] {.acceleratorInline.} =
-  Real[P](1.0)
+  makeReal[P](1.0)
 func unit[P: static[int]](
   t: typedesc[Complex[P]]
 ): Complex[P] {.acceleratorInline.} =
-  Complex[P](1.0, 0.0)
+  makeComplex[P](1.0, 0.0)
 
 func unit[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]]
 ): PackedComplex[P, L] {.untyped, acceleratorInline.} =
-  broadcast(Complex[P](1.0, 0.0), L)
+  broadcast(makeComplex[P](1.0, 0.0), L)
 
 func unit[T; L: static[int]](
   t: typedesc[Word[T, L]]
@@ -64,57 +64,62 @@ func unit[T; L: static[int]](
   broadcast(unit(T), L)
 
 func identity*[T; N: static[int]; G](
-  target: typedesc[Matrix[T, N, G]]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  target: typedesc[TaggedMatrix[T, N, G]]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## The unit matrix of the type of target, which is in every group
-  result = default(Matrix[T, N, G])
+  result = default(TaggedMatrix[T, N, G])
   for i in 0..<N: result.data[i][i] = unit(T)
 
 func `*`*[T; N: static[int]; G: LieGroup](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
-  Matrix[T, N, G](data: (general(a)*general(b)).data)
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, G](data: (general(a)*general(b)).data)
 
-func `*`*[P, L, N: static[int]; G: LieGroup](
-  a: Matrix[PackedComplex[P, L], N, G];
-  b: Matrix[PackedComplex[P, L], N, G]
-): Matrix[PackedComplex[P, L], N, G] {.
-  untyped, semantics: "remix.packedMatrixProduct", acceleratorInline
-.} =
-  Matrix[PackedComplex[P, L], N, G](data: (general(a)*general(b)).data)
+func remixPackedProduct[P, L, N: static[int]; G: LieGroup](
+  a: TaggedMatrix[PackedComplex[P, L], N, G];
+  b: TaggedMatrix[PackedComplex[P, L], N, G]
+): TaggedMatrix[PackedComplex[P, L], N, G] {.untyped, acceleratorInline.} =
+  TaggedMatrix[PackedComplex[P, L], N, G](data: (general(a)*general(b)).data)
+
+# Keep the packed overload visible in the typed loop before outlining.
+template `*`*[P, L, N: static[int]; G: LieGroup](
+  a: TaggedMatrix[PackedComplex[P, L], N, G];
+  b: TaggedMatrix[PackedComplex[P, L], N, G]
+): TaggedMatrix[PackedComplex[P, L], N, G] {.untyped.} =
+  remixPackedProduct(a, b)
 
 func `+`*[T; N: static[int]; G](
-  a: Matrix[T, N, Algebra[G]];
-  b: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  Matrix[T, N, Algebra[G]](data: (general(a) + general(b)).data)
+  a: TaggedMatrix[T, N, Algebra[G]];
+  b: TaggedMatrix[T, N, Algebra[G]]
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, Algebra[G]](data: (general(a) + general(b)).data)
 
 func `-`*[T; N: static[int]; G](
-  a: Matrix[T, N, Algebra[G]];
-  b: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  Matrix[T, N, Algebra[G]](data: (general(a) - general(b)).data)
+  a: TaggedMatrix[T, N, Algebra[G]];
+  b: TaggedMatrix[T, N, Algebra[G]]
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, Algebra[G]](data: (general(a) - general(b)).data)
 
 func `-`*[T; N: static[int]; G](
-  a: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  Matrix[T, N, Algebra[G]](data: (-general(a)).data)
+  a: TaggedMatrix[T, N, Algebra[G]]
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, Algebra[G]](data: (-general(a)).data)
 
 func `*`*[T; A: SomeNumber|Real|Word; N: static[int]; G](
-  a: Matrix[T, N, Algebra[G]];
+  a: TaggedMatrix[T, N, Algebra[G]];
   b: A
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  Matrix[T, N, Algebra[G]](data: (general(a)*b).data)
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, Algebra[G]](data: (general(a)*b).data)
 
 func `*`*[T; A: SomeNumber|Real|Word; N: static[int]; G](
   b: A;
-  a: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  Matrix[T, N, Algebra[G]](data: (b*general(a)).data)
+  a: TaggedMatrix[T, N, Algebra[G]]
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, Algebra[G]](data: (b*general(a)).data)
 
 func `/`*[T; A: SomeNumber|Real|Word; N: static[int]; G](
-  a: Matrix[T, N, Algebra[G]];
+  a: TaggedMatrix[T, N, Algebra[G]];
   b: A
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  Matrix[T, N, Algebra[G]](data: (general(a)/b).data)
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  TaggedMatrix[T, N, Algebra[G]](data: (general(a)/b).data)

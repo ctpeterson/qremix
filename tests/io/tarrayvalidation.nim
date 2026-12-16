@@ -80,7 +80,7 @@ proc checkFields() {.raises.} =
       for n in l.sites(Dense):
         let x = l.globalCoords(n, UnsetParity)
 
-        v[n] = Real[D](x[2] + 8*(x[1] + 8*(x[0] + 4*i)))
+        v[n] = makeReal[D](x[2] + 8*(x[1] + 8*(x[0] + 4*i)))
   saveFields(fields, dir, spec)
   if worldRank() == 0:
     let data = readArray[float64](dir, spec)
@@ -91,7 +91,7 @@ proc checkFields() {.raises.} =
     writeArray(dir, maskSpec, mask)
   barrier()
 
-  for i in 0..1: fields[i].fill(Real[D](-1))
+  for i in 0..1: fields[i].fill(makeReal[D](-1))
   loadFields(fields, dir, spec)
   let mask = readMask(l, dir, maskSpec)
 
@@ -106,8 +106,10 @@ proc checkFields() {.raises.} =
         x = l.globalCoords(n, UnsetParity)
         i = x[2] + 8*(x[1] + 8*x[0])
 
-      require(a[n] == Real[D](i) and b[n] == Real[D](256 + i), "field values")
-      require(m[n] == Real[S](ord(i mod 3 == 0)), "mask values")
+      require(
+        a[n] == makeReal[D](i) and b[n] == makeReal[D](256 + i), "field values"
+      )
+      require(m[n] == makeReal[S](ord(i mod 3 == 0)), "mask values")
 
   invalid: loadFields(fields, dir, other)
   invalid: loadFields(fields, dir, maskSpec)

@@ -53,8 +53,8 @@ type
   ConditionCheck = object
 
 func product[E, F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): Matrix[Complex[D], N] {.untyped.} =
   ## a b in double precision
   result = default(Matrix[Complex[D], N])
@@ -169,7 +169,7 @@ func errorOf[E; N, K: static[int]](
   if usable(E, N, site, 32, N):
     let
       reference = row(casesDeterminant(Size[N]), site)
-      r = Complex[D](reference[0], reference[1])
+      r = makeComplex[D](reference[0], reference[1])
       d = widened(y[3*N*N])
     if d != r:
       e = max(e, sqrt(norm2(d - r).toDouble)/pow(size, float64(N)))
@@ -377,7 +377,7 @@ func errorOf[E; N: static[int]](
     sx += norm2(widened(y[i])).toDouble
     sb += norm2(widened(b[i])).toDouble
   for i in 0..<N:
-    var s = Complex[D](0, 0)
+    var s = makeComplex[D](0, 0)
     for k in 0..<N: s = s + conj(a[k, i])*residual[k]
     e += norm2(s).toDouble
   let size = max(largest(N, site), 1e-300)

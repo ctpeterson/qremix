@@ -26,8 +26,8 @@ SOFTWARE.
 
 ## Compiler-generated operations keep their bindings under a selective import.
 
-from qremix import Real, D, toDouble, newLattice, newField, Lexicographic,
-  fieldLayout, Host, within, `+`, `*`, sum, fill, remix
+from qremix import Real, makeReal, D, toDouble, newLattice, newField,
+  Lexicographic, fieldLayout, Host, within, `+`, `*`, sum, fill, remix
 
 import std/assertions
 
@@ -37,7 +37,7 @@ proc run() =
     x = grid.newField(Real[D])
     y = grid.newField(Real[D], layout = Lexicographic)
 
-  x.fill(Real[D](3))
+  x.fill(makeReal[D](3))
   within Host:
     y = 2.0*x + x
     assert sum(y).toDouble == 1152.0

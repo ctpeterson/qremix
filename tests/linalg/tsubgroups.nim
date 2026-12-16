@@ -41,28 +41,28 @@ import qremix/linalg/deviation
 import algebracases
 
 func retrace[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): float64 {.untyped.} =
   ## Re tr(a b)
   toDouble(realComponent(trace(general(a)*general(b))))
 
 proc checkSubgroups[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string
 ) {.untyped.} =
-  type Su2 = Matrix[T, 2, SpecialUnitary[Fundamental]]
+  type Su2 = TaggedMatrix[T, 2, SpecialUnitary[Fundamental]]
   let
-    w = randomGeneral(Matrix[T, N, G], 1)
-    u = randomGroup(Matrix[T, N, G], 2)
+    w = randomGeneral(TaggedMatrix[T, N, G], 1)
+    u = randomGroup(TaggedMatrix[T, N, G], 2)
     tol = tolerance(T)
-  for k in 0..<subgroupCount(Matrix[T, N, G]):
+  for k in 0..<subgroupCount(TaggedMatrix[T, N, G]):
     let
       a = randomGroup(Su2, 10 + k)
       b = randomGroup(Su2, 20 + k)
-      ea = embedSubgroup(a, k, Matrix[T, N, G])
-      eb = embedSubgroup(b, k, Matrix[T, N, G])
-      q = extractSubgroup(w, k, Matrix[T, N, G])
+      ea = embedSubgroup(a, k, TaggedMatrix[T, N, G])
+      eb = embedSubgroup(b, k, TaggedMatrix[T, N, G])
+      q = extractSubgroup(w, k, TaggedMatrix[T, N, G])
       label = name & " subgroup " & $k
     expect(toDouble(deviation(ea)) <= 10.0*sqrt(tol), label & ": embedded")
     expect(near(applySubgroup(a, k, u), general(ea)*general(u)),
@@ -76,17 +76,17 @@ proc checkSubgroups[T; N: static[int]; G](
            label & ": in the span of SU(2)")
     let
       r = overrelaxation(q)
-      v = applySubgroup(r, k, trusted(Matrix[T, N, G], general(identity(
+      v = applySubgroup(r, k, trusted(TaggedMatrix[T, N, G], general(identity(
         Matrix[T, N]))))
-      moved = general(embedSubgroup(r, k, Matrix[T, N, G]))*w
-      back = extractSubgroup(moved, k, Matrix[T, N, G])
+      moved = general(embedSubgroup(r, k, TaggedMatrix[T, N, G]))*w
+      back = extractSubgroup(moved, k, TaggedMatrix[T, N, G])
       undone = overrelaxation(back)
     expect(toDouble(deviation(r)) <= 10.0*sqrt(tol), label & ": SU(2)")
     expect(near(retrace(r, q), retrace(identity(Su2), q), retrace(r, q), tol),
            label & ": overrelaxation keeps the action")
     expect(near(general(undone)*general(r), identity(Matrix[T, 2])),
            label & ": overrelaxation undoes itself")
-    expect(near(v, embedSubgroup(r, k, Matrix[T, N, G])),
+    expect(near(v, embedSubgroup(r, k, TaggedMatrix[T, N, G])),
            label & ": applied to the unit")
   let zero = overrelaxation(default(Matrix[T, 2]))
   expect(near(zero, identity(Matrix[T, 2])), name & ": unit for zero")

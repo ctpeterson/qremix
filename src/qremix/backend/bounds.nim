@@ -25,8 +25,8 @@ SOFTWARE.
 ]#
 
 ## Checks inside kernels. One that fails stops the kernel, and a device
-## reports that when its context waits. Nimony's own checks of indices print a
-## message, so the link driver puts the last four here in their place on a
+## reports that when its context waits. Nimony's own runtime checks print a
+## message, so the link driver puts the checks below in their place on a
 ## device.
 
 {.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
@@ -76,3 +76,7 @@ func nimUcheckB(i, b: uint): uint {.exportc: "remix_nimUcheckB".} =
 func nimUcheckAB(i, a, b: uint): uint {.exportc: "remix_nimUcheckAB".} =
   if i - a > b: trap()
   i - a
+
+func nimCheckDiv(d: int64): int64 {.exportc: "remix_nimCheckDiv".} =
+  if d == 0: trap()
+  d

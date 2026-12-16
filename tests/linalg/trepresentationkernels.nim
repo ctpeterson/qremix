@@ -41,15 +41,15 @@ import qremix/linalg/algebraprojections
 import algebracases
 
 proc compareAdjoint[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string
 ) {.untyped.} =
-  const k = algebraDimension(Matrix[T, N, G])
+  const k = algebraDimension(TaggedMatrix[T, N, G])
   type R = typeof(realComponent(default(T)))
   let
-    u = randomGeneral(Matrix[T, N, G], 1)
-    du = randomGeneral(Matrix[T, N, G], 2)
-    x = randomGeneral(Matrix[T, N, G], 3)
+    u = randomGeneral(TaggedMatrix[T, N, G], 1)
+    du = randomGeneral(TaggedMatrix[T, N, G], 2)
+    x = randomGeneral(TaggedMatrix[T, N, G], 3)
   var
     a = default(Matrix[R, k])
     b = default(Matrix[R, k])
@@ -73,7 +73,7 @@ proc compareAdjoint[T; N: static[int]; G](
     expect(near(c, d), name & ": ad, complex " & $antihermitian)
   when groupKind(G) == SpecialUnitaryGroup and N <= 3:
     # On the algebra, as the structure constants see only its coordinates
-    let y = lieAlgebraProjection(x, Matrix[T, N, G])
+    let y = lieAlgebraProjection(x, TaggedMatrix[T, N, G])
     for antihermitian in [true, false]:
       let z = if antihermitian: general(y) else: general(x)
       adjointAlgebraSparseInto(a, G, z, antihermitian)
@@ -84,15 +84,15 @@ proc compareAdjoint[T; N: static[int]; G](
       expect(near(c, d), name & ": ad by f, complex " & $antihermitian)
 
 proc compareTwoIndex[T; N: static[int]; G; H](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   tag: typedesc[H];
   name: string
 ) {.untyped.} =
   const k = representationSize(groupKind(G), representationKind(H), N)
   let
-    u = randomGeneral(Matrix[T, N, G], 4)
-    du = randomGeneral(Matrix[T, N, G], 5)
-    x = randomGeneral(Matrix[T, N, G], 6)
+    u = randomGeneral(TaggedMatrix[T, N, G], 4)
+    du = randomGeneral(TaggedMatrix[T, N, G], 5)
+    x = randomGeneral(TaggedMatrix[T, N, G], 6)
   var
     a = default(Matrix[T, k])
     b = default(Matrix[T, k])
@@ -107,7 +107,7 @@ proc compareTwoIndex[T; N: static[int]; G; H](
   expect(near(a, b), name & ": algebra")
 
 proc compareUnitary[T; N: static[int]; G; A, B](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   symmetric: typedesc[A];
   antisymmetric: typedesc[B];
   name: string

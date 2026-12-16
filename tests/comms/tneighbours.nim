@@ -68,8 +68,8 @@ proc checkShift(
         let x = l.globalCoords(n, tag)
         var value = default(Vector[Real[D], 2])
 
-        value[0] = Real[D](x[0] + width*x[1] + 100000*epoch)
-        value[1] = -value[0] - Real[D](1)
+        value[0] = makeReal[D](x[0] + width*x[1] + 100000*epoch)
+        value[1] = -value[0] - makeReal[D](1)
         v[n] = value
 
     # Reuse the stencil after changing the source. This displacement
@@ -91,10 +91,10 @@ proc checkShift(
           x = l.globalCoords(n, tag)
           a = (x[0] + width - 3) mod width
           b = (x[1] + 1) mod height
-          expected = Real[D](a + width*b + 100000*epoch)
+          expected = makeReal[D](a + width*b + 100000*epoch)
 
         require(
-          view[n][0] == expected and view[n][1] == -expected - Real[D](1),
+          view[n][0] == expected and view[n][1] == -expected - makeReal[D](1),
           "diagonal stencil mismatch"
         )
 
@@ -109,10 +109,12 @@ proc checkShift(
       for n in l.sites(Dense):
         let
           x = l.globalCoords(n, axialParity)
-          expected = Real[D]((x[0] + 1) mod width + width*x[1] + 100000*epoch)
+          expected = makeReal[D](
+            (x[0] + 1) mod width + width*x[1] + 100000*epoch
+          )
 
         require(
-          view[n] == -expected - Real[D](1),
+          view[n] == -expected - makeReal[D](1),
           "point-dependent projection mismatch"
         )
 
@@ -126,10 +128,10 @@ proc checkShift(
         let
           x = l.globalCoords(n, expectedTag)
           a = (x[0] + 1) mod width
-          expected = Real[D](a + width*x[1] + 100000*epoch)
+          expected = makeReal[D](a + width*x[1] + 100000*epoch)
 
         require(
-          view[n][0] == expected and view[n][1] == -expected - Real[D](1),
+          view[n][0] == expected and view[n][1] == -expected - makeReal[D](1),
           "Cshift mismatch"
         )
 
@@ -153,7 +155,7 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
         var init = src.view(WriteDiscard)
 
         parallel for n in l.sites(Dense):
-          init[n] = Real[D](l.globalLinear(n, UnsetParity) + 10000*epoch)
+          init[n] = makeReal[D](l.globalLinear(n, UnsetParity) + 10000*epoch)
 
       sequester Halo(stencil):
         src.exchange()
@@ -175,7 +177,9 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
         let x = l.globalCoords(n, UnsetParity)
 
         require(
-          outp[n] == Real[D]((x[0] + 1) mod width + width*x[1] + 10000*epoch),
+          outp[n] == makeReal[D](
+            (x[0] + 1) mod width + width*x[1] + 10000*epoch
+          ),
           "rebound halo mismatch"
         )
 
@@ -212,7 +216,7 @@ if expectedRoute == "mixed":
     var v = source.view(WriteDiscard)
 
     for n in grid.sites(Dense):
-      v[n] = Real[D](grid.globalLinear(n, UnsetParity))
+      v[n] = makeReal[D](grid.globalLinear(n, UnsetParity))
 
   let
     stencil = grid.newStencil:
@@ -238,7 +242,7 @@ if expectedRoute == "mixed":
       let x = grid.globalCoords(n, UnsetParity)
 
       require(
-        v[n] == Real[D]((x[0] + 15) mod 16 + 16*((x[1] + 1) mod 16)),
+        v[n] == makeReal[D]((x[0] + 15) mod 16 + 16*((x[1] + 1) mod 16)),
         "mixed route site mismatch"
       )
 

@@ -41,20 +41,20 @@ import algebracases
 export algebracases
 
 proc checkAlgebra*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   name: string
 ) {.untyped.} =
-  const d = algebraDimension(Matrix[T, N, G])
+  const d = algebraDimension(TaggedMatrix[T, N, G])
   type
-    A = Matrix[T, N, Algebra[G]]
+    A = TaggedMatrix[T, N, Algebra[G]]
     R = typeof(realComponent(default(T)))
   let
-    t = generators(Matrix[T, N, G])
-    f = structureConstants(Matrix[T, N, G])
+    t = generators(TaggedMatrix[T, N, G])
+    f = structureConstants(TaggedMatrix[T, N, G])
     tol = tolerance(T)
   var kappa = default(array[d, float64])
 
-  for a in 0..<d: kappa[a] = generatorNormalization(Matrix[T, N, G], a)
+  for a in 0..<d: kappa[a] = generatorNormalization(TaggedMatrix[T, N, G], a)
 
   # Orthogonal, with the norms of the representation
   var worst = 0.0
@@ -97,7 +97,7 @@ proc checkAlgebra*[T; N: static[int]; G](
   for a in 0..<d:
     if kappa[a] == 0.0: v.data[a] = default(R)
   let
-    x = fromCoordinates(Matrix[T, N, G], v)
+    x = fromCoordinates(TaggedMatrix[T, N, G], v)
     y = coordinates(x)
   var z = default(Matrix[T, N])
   for a in 0..<d: z = z + toDouble(v.data[a])*general(t[a])
@@ -110,11 +110,11 @@ proc checkAlgebra*[T; N: static[int]; G](
 
   # The projection: onto the algebra, idempotent, orthogonal
   let
-    g = randomGeneral(Matrix[T, N, G], 5)
-    p = lieAlgebraProjection(g, Matrix[T, N, G])
+    g = randomGeneral(TaggedMatrix[T, N, G], 5)
+    p = lieAlgebraProjection(g, TaggedMatrix[T, N, G])
     q = lieAlgebraProjection(p)
   expect(near(p, q), name & ": projection idempotent")
-  expect(near(p, fromCoordinates(Matrix[T, N, G], coordinates(p))),
+  expect(near(p, fromCoordinates(TaggedMatrix[T, N, G], coordinates(p))),
          name & ": projection in the span of the generators")
   worst = 0.0
   for a in 0..<d:
@@ -126,7 +126,7 @@ proc checkAlgebra*[T; N: static[int]; G](
 
   # Tangents and cotangents
   let
-    dg = randomGeneral(Matrix[T, N, G], 7)
+    dg = randomGeneral(TaggedMatrix[T, N, G], 7)
     sigma = randomVector(Vector[R, d], 9)
     dx = coordinatesTangent(x, dg)
     c = coordinatesCotangent(x, sigma)
@@ -137,16 +137,16 @@ proc checkAlgebra*[T; N: static[int]; G](
 
   let
     dv = randomVector(Vector[R, d], 13)
-    s = randomGeneral(Matrix[T, N, G], 15)
-    w = fromCoordinatesTangent(Matrix[T, N, G], v, dv)
-    cv = fromCoordinatesCotangent(Matrix[T, N, G], v, s)
+    s = randomGeneral(TaggedMatrix[T, N, G], 15)
+    w = fromCoordinatesTangent(TaggedMatrix[T, N, G], v, dv)
+    cv = fromCoordinatesCotangent(TaggedMatrix[T, N, G], v, s)
   var right = 0.0
   for a in 0..<d: right += toDouble(cv.data[a])*toDouble(dv.data[a])
   expect(near(right, realProduct(s, w), right, tol),
          name & ": fromCoordinates cotangent")
 
   let
-    pt = lieAlgebraProjectionTangent(g, dg, Matrix[T, N, G])
-    pc = lieAlgebraProjectionCotangent(g, s, Matrix[T, N, G])
+    pt = lieAlgebraProjectionTangent(g, dg, TaggedMatrix[T, N, G])
+    pc = lieAlgebraProjectionCotangent(g, s, TaggedMatrix[T, N, G])
   expect(near(realProduct(s, pt), realProduct(pc, dg), realProduct(s, pt),
               tol), name & ": projection cotangent")

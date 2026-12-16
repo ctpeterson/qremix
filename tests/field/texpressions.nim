@@ -36,9 +36,9 @@ type State = object
 
 proc updateSource(f: var Field[Real[D]]; calls: var int): Field[Real[D]] =
   inc calls
-  f.fill(Real[D](9.0))
+  f.fill(makeReal[D](9.0))
   result = f.newLike()
-  result.fill(Real[D](5.0))
+  result.fill(makeReal[D](5.0))
 
 proc main() =
   let grid = newLattice([16, 8])
@@ -53,8 +53,8 @@ proc main() =
       y = b.view(WriteDiscard)
 
     parallel for i in grid.sites(Dense):
-      x[i] = Real[D](grid.globalLinear(i, UnsetParity))
-      y[i] = Real[D](1)
+      x[i] = makeReal[D](grid.globalLinear(i, UnsetParity))
+      y[i] = makeReal[D](1)
 
   within Accelerator:
     state.x = 2.0*state.x + b
@@ -69,14 +69,14 @@ proc main() =
     for i in grid.sites(Dense):
       let v = 2.0*float64(grid.globalLinear(i, UnsetParity)) + 1.0
 
-      assert x[i] == Real[D](v)
-      assert y[i] == Real[D](v*v)
+      assert x[i] == makeReal[D](v)
+      assert y[i] == makeReal[D](v*v)
 
   within Accelerator:
     var calls = 0
 
     assigned = b
-    b = Real[D](3)
+    b = makeReal[D](3)
     # Cshift reads the old source at all sites before the destination changes.
     b = b + Cshift(b, 0, 1)
     assert sum(b).toDouble == float64(grid.globalSites)*6.0
@@ -106,9 +106,9 @@ proc testUnary() =
       let k = float64(grid.globalLinear(n, UnsetParity))
       var m = default(M)
 
-      m[0, 0] = Complex[D](k, 1.0)
-      m[1, 1] = Complex[D](1.0, -2.0)
-      m[0, 1] = Complex[D](2.0, 3.0)
+      m[0, 0] = makeComplex[D](k, 1.0)
+      m[1, 1] = makeComplex[D](1.0, -2.0)
+      m[0, 1] = makeComplex[D](2.0, 3.0)
       writer[n] = m
 
   within Accelerator:
@@ -121,7 +121,7 @@ proc testUnary() =
     for n in grid.sites(Dense):
       let k = float64(grid.globalLinear(n, UnsetParity))
 
-      assert v[n] == Complex[D](k + 1.0 - (k*k + 19.0), -1.0)
+      assert v[n] == makeComplex[D](k + 1.0 - (k*k + 19.0), -1.0)
 
 # Fields and execution contexts draw their identities from one counter.
 proc update(x: var Field[Real[D]]; y: Field[Real[D]]): int =
@@ -143,8 +143,8 @@ proc testGeneric() =
     x = grid.newField(Real[D])
     y = grid.newField(Real[D])
 
-  x.fill(Real[D](3.0))
-  y.fill(Real[D](5.0))
+  x.fill(makeReal[D](3.0))
+  y.fill(makeReal[D](5.0))
 
   let made = update(x, y)
 
@@ -177,12 +177,12 @@ proc testDivision() =
     parallel for n in l.sites(Dense):
       let k = float64(l.globalLinear(n, UnsetParity))
 
-      a[n] = Real[D](k + 3.0)
-      a2[n] = Real[D](k + 7.0)
-      b[n] = Complex[D](k + 2.0, 1.0 - k)
+      a[n] = makeReal[D](k + 3.0)
+      a2[n] = makeReal[D](k + 7.0)
+      b[n] = makeComplex[D](k + 2.0, 1.0 - k)
       for i in 0..<3:
-        c[n][i] = Complex[D](k, float64(i))
-        for j in 0..<3: d[n][i, j] = Complex[D](k - float64(j), float64(i))
+        c[n][i] = makeComplex[D](k, float64(i))
+        for j in 0..<3: d[n][i, j] = makeComplex[D](k - float64(j), float64(i))
 
   within Accelerator:
     let
@@ -195,13 +195,13 @@ proc testDivision() =
       p7 = w*r
       s3 = v/w
       q = z/3.0
-      q2 = z/Complex[D](1, 2)
+      q2 = z/makeComplex[D](1, 2)
       q3 = z/z
       q4 = 1.0/z
       s = v/7.0
-      s2 = v/Complex[D](1, 2)
+      s2 = v/makeComplex[D](1, 2)
       t = m/7.0
-      t2 = m/Real[D](7.0)
+      t2 = m/makeReal[D](7.0)
     r2 = r2/4.0
     within Host:
       let
@@ -230,24 +230,24 @@ proc testDivision() =
       for n in l.sites(Dense):
         let k = float64(l.globalLinear(n, UnsetParity))
 
-        assert f1[n] == Real[D]((k + 3.0)/3.0)
-        assert f2[n] == Real[D]((k + 7.0)/3.0)
-        assert f3[n] == Real[D]((k + 3.0)/(k + 7.0))
-        assert f4[n] == Real[D](1.0/(k + 3.0))
-        assert f5[n] == Real[D](2.0*(k + 3.0)/((k + 7.0) + (k + 3.0)))
-        assert f6[n] == Real[D]((k + 3.0)/2.0)
-        assert f7[n] == Real[D](2.0*(k + 3.0))
-        assert h3[n][1] == Complex[D](k/2.0, 0.5)
-        assert e[n] == Real[D]((k + 7.0)/4.0)
-        assert g1[n] == Complex[D]((k + 2.0)/3.0, (1.0 - k)/3.0)
-        assert near(g2[n]*Complex[D](1, 2), b[n])
-        assert near(g3[n], Complex[D](1))
-        assert near(g4[n]*b[n], Complex[D](1))
+        assert f1[n] == makeReal[D]((k + 3.0)/3.0)
+        assert f2[n] == makeReal[D]((k + 7.0)/3.0)
+        assert f3[n] == makeReal[D]((k + 3.0)/(k + 7.0))
+        assert f4[n] == makeReal[D](1.0/(k + 3.0))
+        assert f5[n] == makeReal[D](2.0*(k + 3.0)/((k + 7.0) + (k + 3.0)))
+        assert f6[n] == makeReal[D]((k + 3.0)/2.0)
+        assert f7[n] == makeReal[D](2.0*(k + 3.0))
+        assert h3[n][1] == makeComplex[D](k/2.0, 0.5)
+        assert e[n] == makeReal[D]((k + 7.0)/4.0)
+        assert g1[n] == makeComplex[D]((k + 2.0)/3.0, (1.0 - k)/3.0)
+        assert near(g2[n]*makeComplex[D](1, 2), b[n])
+        assert near(g3[n], makeComplex[D](1))
+        assert near(g4[n]*b[n], makeComplex[D](1))
         for i in 0..<3:
-          assert h1[n][i] == Complex[D](k/7.0, float64(i)/7.0)
-          assert near(h2[n][i]*Complex[D](1, 2), c[n][i])
+          assert h1[n][i] == makeComplex[D](k/7.0, float64(i)/7.0)
+          assert near(h2[n][i]*makeComplex[D](1, 2), c[n][i])
           for j in 0..<3:
-            let part = Complex[D]((k - float64(j))/7.0, float64(i)/7.0)
+            let part = makeComplex[D]((k - float64(j))/7.0, float64(i)/7.0)
             assert i1[n][i, j] == part
             assert i2[n][i, j] == i1[n][i, j]
 
@@ -266,8 +266,8 @@ proc testPreciseDivision[P: static[int]]() {.untyped.} =
     parallel for n in l.sites(Dense):
       let k = float64(l.globalLinear(n, UnsetParity) mod 64)
 
-      a[n] = Real[P](k + 1.0)
-      for i in 0..<3: b[n][i] = Complex[P](k + 1.0, float64(i) - k)
+      a[n] = makeReal[P](k + 1.0)
+      for i in 0..<3: b[n][i] = makeComplex[P](k + 1.0, float64(i) - k)
 
   within Accelerator:
     let
@@ -285,10 +285,10 @@ proc testPreciseDivision[P: static[int]]() {.untyped.} =
         f = part.view(Read)
 
       for n in l.sites(Dense):
-        assert c[n] == a[n]/Real[P](3.0)
-        assert d[n] == Real[P](2.0)/a[n]
-        assert e[n] == Real[P](1.0)
-        for i in 0..<3: assert f[n][i] == b[n][i]/Real[P](3.0)
+        assert c[n] == a[n]/makeReal[P](3.0)
+        assert d[n] == makeReal[P](2.0)/a[n]
+        assert e[n] == makeReal[P](1.0)
+        for i in 0..<3: assert f[n][i] == b[n][i]/makeReal[P](3.0)
 
 remix.init()
 main()

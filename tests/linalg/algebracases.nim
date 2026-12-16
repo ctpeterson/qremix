@@ -66,7 +66,7 @@ func tolerance*[T](t: typedesc[T]): float64 {.untyped.} =
   else: 1e-24
 
 func randomGeneral*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   seed: int
 ): Matrix[T, N] {.untyped.} =
   ## A general matrix of fixed numbers
@@ -117,9 +117,9 @@ func phase*[T; N: static[int]](
   for k in 0..<N: m.data[k][i] = m.data[k][i]*z
 
 func randomGroup*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   seed: int
-): Matrix[T, N, G] {.untyped.} =
+): TaggedMatrix[T, N, G] {.untyped.} =
   ## An element of the group of m, of its fundamental representation: a
   ## product of rotations in planes of two axes, and phases where the group
   ## has them
@@ -157,11 +157,11 @@ func randomGroup*[T; N: static[int]; G](
     if group == UnitaryGroup: phase(u, 0, 0.3 + noise(1, 1, seed))
     if group == OrthogonalGroup:
       for k in 0..<N: u.data[k][0] = -u.data[k][0]
-  trusted(Matrix[T, N, G], u)
+  trusted(TaggedMatrix[T, N, G], u)
 
 func realProduct*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): float64 {.untyped.} =
   ## Re tr(a† b)
   result = 0.0
@@ -170,20 +170,20 @@ func realProduct*[T; N: static[int]; G, H](
       result += toDouble(realComponent(conj(a.data[i][j])*b.data[i][j]))
 
 func squaredDistance*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): float64 {.untyped.} =
   let d = general(a) - general(b)
   realProduct(d, d)
 
 func squaredSize*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): float64 {.untyped.} =
   realProduct(a, a)
 
 func near*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): bool {.untyped.} =
   ## Whether a and b agree to rounding
   squaredDistance(a, b) <=

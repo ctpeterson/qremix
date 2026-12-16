@@ -52,8 +52,8 @@ type
   EigenphasesCheck = object
 
 func product[E, F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): Matrix[Complex[D], N] {.untyped.} =
   ## a b in double precision
   result = default(Matrix[Complex[D], N])
@@ -335,7 +335,7 @@ func errorOf[E; N: static[int]](
     reference = row(casesGeneralEigenvalues(Size[N]), site)
   var
     backward = 0.0
-    sum = Complex[D](0, 0)
+    sum = makeComplex[D](0, 0)
     matched = 0.0
   for i in 0..<N:
     let lambda = widened(y[i])
@@ -345,7 +345,7 @@ func errorOf[E; N: static[int]](
     sum = sum + lambda - a[i, i]
     var nearest = Inf
     for j in 0..<N:
-      let r = Complex[D](reference[2*j], reference[2*j + 1])
+      let r = makeComplex[D](reference[2*j], reference[2*j + 1])
       nearest = min(nearest, sqrt(norm2(lambda - r).toDouble))
     matched = max(matched, nearest/size)
   # Ascending by real part, to rounding: eigenvalues sorted in double
@@ -379,12 +379,12 @@ func errorOf[E; N: static[int]](
   if not usable(E, N, site, 2): return 0.0
   let reference = row(casesEigenphases(Size[N]), site)
   var
-    sum = Complex[D](0, 0)
+    sum = makeComplex[D](0, 0)
     matched = 0.0
     range = 0.0
   for i in 0..<N:
     let theta = widened(y[i]).re
-    sum = sum + Complex[D](cos(theta), sin(theta)) - widened(x[i, i])
+    sum = sum + makeComplex[D](cos(theta), sin(theta)) - widened(x[i, i])
     range = max(range, max(theta - PI, -PI - theta))
     var nearest = Inf
     for j in 0..<N:
@@ -420,10 +420,10 @@ func errorOf[E; N, K: static[int]](
     size = max(matrixSize(a), 1e-300)
   var
     backward = 0.0
-    sum = Complex[D](0, 0)
+    sum = makeComplex[D](0, 0)
     conjugates = 0.0
   for i in 0..<N:
-    let lambda = Complex[D](widened(y[i]).re, widened(y[N + i]).re)
+    let lambda = makeComplex[D](widened(y[i]).re, widened(y[N + i]).re)
     var shifted = a
     for k in 0..<N: shifted[k, k] = shifted[k, k] - lambda
     backward = max(backward, singularValues(shifted)[N - 1].toDouble/size)
@@ -431,7 +431,7 @@ func errorOf[E; N, K: static[int]](
     # Complex eigenvalues of a real matrix come in conjugate pairs
     var nearest = Inf
     for j in 0..<N:
-      let mu = Complex[D](widened(y[j]).re, -widened(y[N + j]).re)
+      let mu = makeComplex[D](widened(y[j]).re, -widened(y[N + j]).re)
       nearest = min(nearest, sqrt(norm2(lambda - mu).toDouble))
     conjugates = max(conjugates, nearest/size)
   max(max(backward, sqrt(norm2(sum).toDouble)/(float64(N)*size)),

@@ -58,7 +58,7 @@ func operand(
     row = if form == Plain: i else: j
     column = if form == Plain: j else: i
     value =
-      if zero and column == n - 1: Complex[D](0, 0)
+      if zero and column == n - 1: makeComplex[D](0, 0)
       else: entry(r, row, column)
   if form == Adjoined: conj(value) else: value
 
@@ -78,7 +78,8 @@ proc checkProduct[E; N: static[int]](
 
   within Accelerator:
     let z = c.view(Read)
-    let worst = reduce(max) for n in l.sites(Dense):
+    var worst: float64
+    worst.reduce(max) for n in l.sites(Dense):
       let
         site = l.globalLinear(n, UnsetParity)
         ra = reflected(site, 1, 2, Phases, N, complex, false)
@@ -87,7 +88,7 @@ proc checkProduct[E; N: static[int]](
       var error = 0.0
       for i in 0..<N:
         for j in 0..<N:
-          var sum = Complex[D](0, 0)
+          var sum = makeComplex[D](0, 0)
           for k in 0..<N:
             sum = sum + operand(ra, formA, i, k, N, zero)*
               operand(rb, formB, k, j, N, false)
@@ -148,19 +149,19 @@ proc checkInverse[E; N: static[int]](
           e1 = 0.0
           e2 = 0.0
         for i in 0..<N:
-          var sum = Complex[D](0, 0)
+          var sum = makeComplex[D](0, 0)
           for j in 0..<N:
             let w = entry(inverted, i, j)
             e0 = max(e0, norm2(widened(p[n][i, j]) - w).toDouble)
             sum = sum + w*vectorEntry(site, 5, j, complex)
-            var product = Complex[D](0, 0)
+            var product = makeComplex[D](0, 0)
             for k in 0..<N:
               product = product + entry(inverted, i, k)*entry(rm, k, j)
             e2 = max(e2, norm2(widened(s[n][i, j]) - product).toDouble)
           e1 = max(e1, norm2(widened(q[n][i]) - sum).toDouble)
-        found[0] = Real[D](e0)
-        found[1] = Real[D](e1)
-        found[2] = Real[D](e2)
+        found[0] = makeReal[D](e0)
+        found[1] = makeReal[D](e1)
+        found[2] = makeReal[D](e2)
         found[3] = norm2(widened(t[n]) - exact)/norm2(exact)
       e[n] = found
 
@@ -168,7 +169,8 @@ proc checkInverse[E; N: static[int]](
   for k in 0..<5:
     within Accelerator:
       let e = errors.view(Read)
-      worst[k] = sqrt(reduce(max) for n in l.sites(Dense): return e[n][k])
+      worst[k].reduce(max) for n in l.sites(Dense): return e[n][k]
+      worst[k] = sqrt(worst[k])
   expect(worst[0] <= tolerance, $N & " inverse: " & $worst[0])
   expect(worst[1] <= tolerance, $N & " solution: " & $worst[1])
   expect(worst[2] <= tolerance, $N & " matrix solution: " & $worst[2])

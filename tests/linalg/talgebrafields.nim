@@ -82,21 +82,23 @@ template apply(c: typedesc[AdjointCotangentCheck]; x: untyped): untyped =
   adjointActionCotangent(x, adjointAction(x))
 
 template apply(c: typedesc[SymmetricCheck]; x: untyped): untyped =
-  general(representation(x, SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric]))
+  general(representation(x, SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric]))
 
 template apply(c: typedesc[SymmetricTangentCheck]; x: untyped): untyped =
   representationTangent(x, general(x)*general(x),
-                        SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric])
+                        SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric])
 
 template apply(c: typedesc[AlgebraAdjointCheck]; x: untyped): untyped =
   general(representation(lieAlgebraProjection(x),
-                         SpecialUnitaryMatrix[D, 8, Adjoint]))
+                         SpecialUnitaryMatrixIn[D, 8, Adjoint]))
 
-func overrelaxed[T; N: static[int]; G](x: Matrix[T, N, G]): Matrix[T, N] {.
+func overrelaxed[T; N: static[int]; G](
+  x: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped
 , acceleratorInline.} =
   var u = x
-  for k in 0..<subgroupCount(Matrix[T, N, G]):
+  for k in 0..<subgroupCount(TaggedMatrix[T, N, G]):
     u = applySubgroup(overrelaxation(extractSubgroup(u, k)), k, u)
   general(u)
 
@@ -114,14 +116,14 @@ template apply(c: typedesc[DeviationCheck]; x: untyped): untyped =
   deviation(x)
 
 func sparseMaps[T; N: static[int]; G; H](
-  w: Matrix[T, N, G];
+  w: TaggedMatrix[T, N, G];
   target: typedesc[H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangents of Ad and ad, and the two-index map of target with its
   ## tangent and cotangent, of w and of its projection onto the algebra, in
   ## one site function
   let
-    z = lieAlgebraProjection(general(w), Matrix[T, N, G])
+    z = lieAlgebraProjection(general(w), TaggedMatrix[T, N, G])
     a = adjointAction(w) + adjointActionTangent(w, general(w)*general(w))
     q = general(representation(w, H)) + representationTangent(w, general(w), H)
     r = general(representation(z, H))
@@ -130,19 +132,19 @@ func sparseMaps[T; N: static[int]; G; H](
     representationCotangent(w, q, H) + representationCotangent(z, r, H)
 
 template apply(c: typedesc[SparseSu3Check]; x: untyped): untyped =
-  sparseMaps(x, SpecialUnitaryMatrix[D, 6, TwoIndexSymmetric])
+  sparseMaps(x, SpecialUnitaryMatrixIn[D, 6, TwoIndexSymmetric])
 
 template apply(c: typedesc[SparseSp4Check]; x: untyped): untyped =
-  sparseMaps(x, SymplecticMatrix[D, 5, TwoIndexAntisymmetric])
+  sparseMaps(x, SymplecticMatrixIn[D, 5, TwoIndexAntisymmetric])
 
 template apply(c: typedesc[SparseO4Check]; x: untyped): untyped =
-  sparseMaps(x, OrthogonalMatrix[D, 9, TwoIndexSymmetric])
+  sparseMaps(x, OrthogonalMatrixIn[D, 9, TwoIndexSymmetric])
 
 template apply(c: typedesc[AdjointDeviationCheck]; x: untyped): untyped =
-  deviation(representation(x, SpecialUnitaryMatrix[D, 8, Adjoint]))
+  deviation(representation(x, SpecialUnitaryMatrixIn[D, 8, Adjoint]))
 
 template apply(c: typedesc[SymplecticDeviationCheck]; x: untyped): untyped =
-  deviation(representation(x, SymplecticMatrix[D, 10, Adjoint]))
+  deviation(representation(x, SymplecticMatrixIn[D, 10, Adjoint]))
 
 # Differences in double precision
 
@@ -158,7 +160,7 @@ func difference2[T; N: static[int]](a, b: Vector[T, N]): float64 {.untyped.} =
   for i in 0..<N: result += difference2(a.data[i], b.data[i])
 
 func difference2[T; N: static[int]; G](
-  a, b: Matrix[T, N, G]
+  a, b: TaggedMatrix[T, N, G]
 ): float64 {.untyped.} =
   result = 0.0
   for i in 0..<N:
@@ -195,7 +197,7 @@ proc checkSites[M, R, F](
       b = packed.view(Read)
       c = dense.view(Read)
 
-    worst = reduce(max) for n in l.sites(Dense):
+    worst.reduce(max) for n in l.sites(Dense):
       let
         x: M = a[n]
         expected: R = apply(F, x)
@@ -206,13 +208,13 @@ proc checkSites[M, R, F](
 
 proc fillGroup[T; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[T, N, G]]
-): Field[Matrix[T, N, G]] {.untyped.} =
-  var x = l.newField(Matrix[T, N, G])
+  m: typedesc[TaggedMatrix[T, N, G]]
+): Field[TaggedMatrix[T, N, G]] {.untyped.} =
+  var x = l.newField(TaggedMatrix[T, N, G])
   within Host:
     var v = x.view(WriteDiscard)
     parallel for n in l.sites(Dense):
-      v[n] = randomGroup(Matrix[T, N, G], l.globalLinear(n, UnsetParity))
+      v[n] = randomGroup(TaggedMatrix[T, N, G], l.globalLinear(n, UnsetParity))
   x
 
 proc fillCoordinates[R; K: static[int]](

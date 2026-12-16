@@ -79,7 +79,7 @@ func subgroupAxes(
                  doubled: false)
 
 template subgroupCount*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## The number of SU(2) subgroups of the group of M, matrices of a
   ## fundamental representation of SU(n), U(n) or Sp(2n): n(n - 1)/2, or
@@ -89,7 +89,7 @@ template subgroupCount*[T; N: static[int]; G](
 {.push noinit.}
 
 func extractSubgroupOf[T; N: static[int]; G; S](
-  w: Matrix[T, N, G];
+  w: TaggedMatrix[T, N, G];
   k: int;
   tag: typedesc[S]
 ): Matrix[T, 2] {.untyped, acceleratorInline.} =
@@ -126,9 +126,9 @@ func extractSubgroupOf[T; N: static[int]; G; S](
   result.data[1][1] = conj(alpha)
 
 func extractSubgroup*[T; N: static[int]; G; U; H: LieGroup](
-  w: Matrix[T, N, G];
+  w: TaggedMatrix[T, N, G];
   k: int;
-  target: typedesc[Matrix[U, N, H]]
+  target: typedesc[TaggedMatrix[U, N, H]]
 ): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## q, the projection onto the real span of SU(2) of the part of w that
   ## subgroup k of the group of target sees: for a in that span,
@@ -138,17 +138,17 @@ func extractSubgroup*[T; N: static[int]; G; U; H: LieGroup](
   extractSubgroupOf(w, k, H)
 
 func extractSubgroup*[T; N: static[int]; G: LieGroup](
-  w: Matrix[T, N, G];
+  w: TaggedMatrix[T, N, G];
   k: int
 ): Matrix[T, 2] {.untyped, acceleratorInline.} =
   ## The same for w of the group itself
   extractSubgroupOf(w, k, G)
 
 func embedSubgroup*[T; N: static[int]; G: LieGroup; U; H](
-  r: Matrix[U, 2, H];
+  r: TaggedMatrix[U, 2, H];
   k: int;
-  target: typedesc[Matrix[T, N, G]]
-): Matrix[U, N, G] {.untyped, acceleratorInline.} =
+  target: typedesc[TaggedMatrix[T, N, G]]
+): TaggedMatrix[U, N, G] {.untyped, acceleratorInline.} =
   ## The matrix of target's group that acts as r, of SU(2), in subgroup k:
   ## the unit matrix with r in the rows and columns of the subgroup's axes,
   ## and for the second kind of subgroup of Sp(2n), r̄ in those n further on.
@@ -163,7 +163,7 @@ func embedSubgroup*[T; N: static[int]; G: LieGroup; U; H](
     i = axes.first
     j = axes.second
 
-  result = identity(Matrix[U, N, G])
+  result = identity(TaggedMatrix[U, N, G])
   result.data[i][i] = r.data[0][0]
   result.data[i][j] = r.data[0][1]
   result.data[j][i] = r.data[1][0]
@@ -177,10 +177,10 @@ func embedSubgroup*[T; N: static[int]; G: LieGroup; U; H](
       result.data[j + h][j + h] = conj(r.data[1][1])
 
 func applySubgroup*[T; N: static[int]; G: LieGroup; H](
-  r: Matrix[T, 2, H];
+  r: TaggedMatrix[T, 2, H];
   k: int;
-  u: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  u: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## embedSubgroup(r, k, typeof(u))*u, of u's group for r of SU(2),
   ## computed on the rows that change: 4 complex multiply-adds per column
   ## rather than a product of matrices
@@ -212,8 +212,10 @@ func applySubgroup*[T; N: static[int]; G: LieGroup; H](
         result.data[j + h][c] = conj(r.data[1][0])*x + conj(r.data[1][1])*y
 
 func overrelaxation*[T; G](
-  q: Matrix[T, 2, G]
-): Matrix[T, 2, SpecialUnitary[Fundamental]] {.untyped, acceleratorInline.} =
+  q: TaggedMatrix[T, 2, G]
+): TaggedMatrix[T, 2, SpecialUnitary[Fundamental]] {.
+  untyped, acceleratorInline
+.} =
   ## The overrelaxation step of a subgroup with extracted part q, of the
   ## real span of SU(2): r = (q†)²/det(q), the element of SU(2) that leaves
   ## Re tr(r q) unchanged and is farthest from the unit (Creutz, Phys. Rev.
@@ -241,7 +243,7 @@ func overrelaxation*[T; G](
 # operations per site
 
 template extractSubgroupFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Two complex adds and two real-complex multiplies, and four complex adds
   ## more for the second kind of subgroup of Sp(2n), the most a subgroup of
@@ -249,20 +251,20 @@ template extractSubgroupFlops*[T; N: static[int]; G](
   when groupKind(G) == SymplecticGroup: 16 else: 8
 
 template embedSubgroupFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Only copies
   0
 
 template applySubgroupFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Four complex multiplies and two complex adds per column, twice for the
   ## second kind of subgroup of Sp(2n)
   when groupKind(G) == SymplecticGroup: 2*N*(4*6 + 2*2) else: N*(4*6 + 2*2)
 
 template overrelaxationFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## |β|² and |α|² (3 each) and their sum, its inverse, 2 Re α times it
   ## (2), two complex squares less |β|² and scaled (10 each), and β and β̄

@@ -54,8 +54,8 @@ import qremix/linalg/generators
 import exponentialchecks
 
 func series[T; N: static[int]; G, H](
-  x: Matrix[T, N, G];
-  y: Matrix[T, N, H]
+  x: TaggedMatrix[T, N, G];
+  y: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## Σ_k ad_x^k(y)/(k + 1)! to 40 terms
   var
@@ -69,11 +69,11 @@ func series[T; N: static[int]; G, H](
 
 proc checkDerivatives[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string;
   allowance, differences: float64
 ) {.untyped.} =
-  type X = Matrix[E, N, Algebra[G]]
+  type X = TaggedMatrix[E, N, Algebra[G]]
   var
     xs = l.newField(X)
     ys = l.newField(X)
@@ -89,10 +89,10 @@ proc checkDerivatives[E; N: static[int]; G](
     parallel for n in l.sites(Dense):
       let site = l.globalLinear(n, UnsetParity)
       x[n] = lieAlgebraProjection(
-        direction(Matrix[E, N], site, 0), Matrix[E, N, G]
+        direction(Matrix[E, N], site, 0), TaggedMatrix[E, N, G]
       )
       y[n] = lieAlgebraProjection(
-        direction(Matrix[E, N], site, 1), Matrix[E, N, G]
+        direction(Matrix[E, N], site, 1), TaggedMatrix[E, N, G]
       )
       a[n] = direction(Matrix[E, N], site, 2)
       b[n] = direction(Matrix[E, N], site, 3)
@@ -111,7 +111,7 @@ proc checkDerivatives[E; N: static[int]; G](
         dexpError = norm2(z - reference)/norm2(reference)
         inverted = norm2(dexpInverse(x[n], z) - general(y[n]))/norm2(y[n])
         cy = coordinates(y[n])
-        cz = coordinates(lieAlgebraProjection(z, Matrix[E, N, G]))
+        cz = coordinates(lieAlgebraProjection(z, TaggedMatrix[E, N, G]))
         forward = norm2(dexpCoordinates(x[n])*cy - cz)/norm2(cz)
         backward = norm2(dexpInverseCoordinates(x[n])*cz - cy)/norm2(cy)
         second = expSecondTangent(x[n], a[n], b[n])
@@ -129,7 +129,7 @@ proc checkDerivatives[E; N: static[int]; G](
   within Host:
     let r = errors.view(Read)
     for k in 0..<5:
-      worst[k] = reduce(max) for n in l.sites(Dense):
+      worst[k].reduce(max) for n in l.sites(Dense):
         return sqrt(widened(r[n][k]).re)
   let
     tolerance = allowance*roundoff(E)
@@ -176,14 +176,14 @@ func phiSeries[T; K: static[int]](
   (p, dp)
 
 proc squareForm[E; N: static[int]; G](
-  target: typedesc[Matrix[E, N, G]];
+  target: typedesc[TaggedMatrix[E, N, G]];
   mm, dm: Matrix[E, N];
   sigma: float64
 ): (float64, float64, Matrix[E, N], float64) {.untyped.} =
   ## ln |det J|, its tangent along dm, its cotangent of sigma and the 1-norm
   ## condition of J, in the k × k form
   type
-    U = Matrix[E, N, G]
+    U = TaggedMatrix[E, N, G]
     R = realOf(E)
   const k = algebraDimension(U)
   let
@@ -233,7 +233,7 @@ proc squareForm[E; N: static[int]; G](
 
 proc fillPoints[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  us: var Field[Matrix[E, N, G]];
+  us: var Field[TaggedMatrix[E, N, G]];
   ss, ds: var Field[Matrix[E, N]];
   kind: int
 ) {.untyped.} =
@@ -250,7 +250,7 @@ proc fillPoints[E; N: static[int]; G](
       let
         site = l.globalLinear(n, UnsetParity)
         x = exp(lieAlgebraProjection(
-          direction(Matrix[E, N], site, 0), Matrix[E, N, G]
+          direction(Matrix[E, N], site, 0), TaggedMatrix[E, N, G]
         ))
         a = direction(Matrix[E, N], site, 1)
       var h = a + adj(a)
@@ -272,7 +272,7 @@ proc largest[T; K: static[int]](
   ## The largest of entry q of errors
   within Host:
     let r = errors.view(Read)
-    result = reduce(max) for n in l.sites(Dense):
+    result.reduce(max) for n in l.sites(Dense):
       return widened(r[n][q]).re
 
 const kinds = ["m = u s", "F = 0", "equal eigenvalues",
@@ -280,8 +280,8 @@ const kinds = ["m = u s", "F = 0", "equal eigenvalues",
 
 proc jacobianOnAccelerator[E; N: static[int]; G; R](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
-  us: Field[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
+  us: Field[TaggedMatrix[E, N, G]];
   ss, ds: Field[Matrix[E, N]];
   values: var Field[Vector[R, 4]];
   tangents: var Field[Vector[R, 1]];
@@ -292,7 +292,7 @@ proc jacobianOnAccelerator[E; N: static[int]; G; R](
   ## with its central differences along d of the site's step h and half of
   ## it, and h, step/(1 + 10 step |tangent|); and its cotangent of 0.7, each
   ## in a launch of its own to keep launches short
-  type U = Matrix[E, N, G]
+  type U = TaggedMatrix[E, N, G]
   within Accelerator:
     let
       u = us.view(Read)
@@ -337,7 +337,7 @@ proc jacobianOnAccelerator[E; N: static[int]; G; R](
 
 proc checkJacobian[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string;
   step, allowance: float64;
   kind: int
@@ -357,7 +357,7 @@ proc checkJacobian[E; N: static[int]; G](
   ## is therefore step/(1 + 10 step |t|), less than a tenth of it. With
   ## steps of 10⁻⁵ and 5 × 10⁻⁶ instead, at an SU(8) site where cond₁(J) is
   ## 1.5 × 10⁷ and t is -4.1 × 10⁵, the differences are off by 94 % and 74 %
-  type U = Matrix[E, N, G]
+  type U = TaggedMatrix[E, N, G]
   var
     us = l.newField(U)
     ss = l.newField(Matrix[E, N])
@@ -429,7 +429,7 @@ proc checkJacobian[E; N: static[int]; G](
 
 proc checkJacobianGroupMap[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string;
   differences: float64;
   kind: int
@@ -437,7 +437,7 @@ proc checkJacobianGroupMap[E; N: static[int]; G](
   ## The log-Jacobian against the determinant of the Jacobian of
   ## Φ(u) = e^(P(u s)) u by central differences of log(Φ(e^(±h t_c) u) Φ(u)†)
   ## at the points of fillPoints
-  type U = Matrix[E, N, G]
+  type U = TaggedMatrix[E, N, G]
   const k = algebraDimension(U)
   var
     us = l.newField(U)
@@ -454,16 +454,16 @@ proc checkJacobianGroupMap[E; N: static[int]; G](
       let
         h = 1e-5
         mm = general(u[n])*s[n]
-        t = generators(Matrix[typeof(mm.data[0][0]), N, G])
+        t = generators(TaggedMatrix[typeof(mm.data[0][0]), N, G])
         value = expProjectionLogJacobian(mm, U)
         image = general(exp(lieAlgebraProjection(mm, U)))*general(u[n])
-      var jacobian = default(Matrix[typeof(value), k, General])
+      var jacobian = default(Matrix[typeof(value), k])
       for c in 0..<k:
         let
           shift = h*general(t[c])
-          up = general(exp(trusted(Matrix[E, N, Algebra[G]], shift)))*
+          up = general(exp(trusted(TaggedMatrix[E, N, Algebra[G]], shift)))*
                general(u[n])
-          down = general(exp(trusted(Matrix[E, N, Algebra[G]], -shift)))*
+          down = general(exp(trusted(TaggedMatrix[E, N, Algebra[G]], -shift)))*
                  general(u[n])
           iu = general(exp(lieAlgebraProjection(up*s[n], U)))*up
           id = general(exp(lieAlgebraProjection(down*s[n], U)))*down
@@ -484,7 +484,7 @@ proc checkJacobianGroupMap[E; N: static[int]; G](
 
 proc checkJacobianOnHost[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string;
   step, condition, allowance: float64
 ) {.untyped.} =
@@ -494,7 +494,7 @@ proc checkJacobianOnHost[E; N: static[int]; G](
   ## condition ε, with condition a bound of cond₁(J), in a loop on the host:
   ## a matrix this large takes too long in one site for a short launch on
   ## an accelerator
-  type U = Matrix[E, N, G]
+  type U = TaggedMatrix[E, N, G]
   var errors = l.newField(Vector[realOf(E), 2])
   let epsilon = roundoff(E)
   within Host:
@@ -503,7 +503,7 @@ proc checkJacobianOnHost[E; N: static[int]; G](
       let
         site = l.globalLinear(n, UnsetParity)
         u = exp(lieAlgebraProjection(
-          direction(Matrix[E, N], site, 0), Matrix[E, N, G]
+          direction(Matrix[E, N], site, 0), TaggedMatrix[E, N, G]
         ))
         mm = general(u)*direction(Matrix[E, N], site, 1)
         d = direction(Matrix[E, N], site, 2)
@@ -515,7 +515,7 @@ proc checkJacobianOnHost[E; N: static[int]; G](
         twice = (1.0/h)*(
           expProjectionLogJacobian(mm + (0.5*h)*d, U).value -
           expProjectionLogJacobian(mm - (0.5*h)*d, U).value)
-        c = expProjectionLogJacobianCotangent(mm, Real[D](0.7), U)
+        c = expProjectionLogJacobianCotangent(mm, makeReal[D](0.7), U)
         scale = condition*epsilon
         rounding = 10.0*scale*(1.0 + abs(value))/(0.5*h)
         normC = sqrt(pairing(c, c))

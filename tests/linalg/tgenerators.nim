@@ -46,31 +46,31 @@ proc checkPrecisions[P: static[int]]() {.untyped.} =
   checkAlgebra(SymplecticMatrix[P, 2], "Sp(2) " & p)
   checkAlgebra(SymplecticMatrix[P, 4], "Sp(4) " & p)
   checkAlgebra(SymplecticMatrix[P, 6], "Sp(6) " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 8, Adjoint], "SU(3) adjoint " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 15, Adjoint], "SU(4) adjoint " & p)
-  checkAlgebra(UnitaryMatrix[P, 4, Adjoint], "U(2) adjoint " & p)
-  checkAlgebra(SpecialOrthogonalMatrix[P, 3, Adjoint], "SO(3) adjoint " & p)
-  checkAlgebra(SpecialOrthogonalMatrix[P, 6, Adjoint], "SO(4) adjoint " & p)
-  checkAlgebra(SymplecticMatrix[P, 10, Adjoint], "Sp(4) adjoint " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 3, TwoIndexSymmetric],
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 8, Adjoint], "SU(3) adjoint " & p)
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 15, Adjoint], "SU(4) adjoint " & p)
+  checkAlgebra(UnitaryMatrixIn[P, 4, Adjoint], "U(2) adjoint " & p)
+  checkAlgebra(SpecialOrthogonalMatrixIn[P, 3, Adjoint], "SO(3) adjoint " & p)
+  checkAlgebra(SpecialOrthogonalMatrixIn[P, 6, Adjoint], "SO(4) adjoint " & p)
+  checkAlgebra(SymplecticMatrixIn[P, 10, Adjoint], "Sp(4) adjoint " & p)
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 3, TwoIndexSymmetric],
                "SU(2) symmetric " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 6, TwoIndexSymmetric],
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 6, TwoIndexSymmetric],
                "SU(3) symmetric " & p)
-  checkAlgebra(SpecialUnitaryMatrix[P, 6, TwoIndexAntisymmetric],
+  checkAlgebra(SpecialUnitaryMatrixIn[P, 6, TwoIndexAntisymmetric],
                "SU(4) antisymmetric " & p)
-  checkAlgebra(UnitaryMatrix[P, 3, TwoIndexAntisymmetric],
+  checkAlgebra(UnitaryMatrixIn[P, 3, TwoIndexAntisymmetric],
                "U(3) antisymmetric " & p)
-  checkAlgebra(UnitaryMatrix[P, 6, TwoIndexSymmetric],
+  checkAlgebra(UnitaryMatrixIn[P, 6, TwoIndexSymmetric],
                "U(3) symmetric " & p)
-  checkAlgebra(SpecialOrthogonalMatrix[P, 5, TwoIndexSymmetric],
+  checkAlgebra(SpecialOrthogonalMatrixIn[P, 5, TwoIndexSymmetric],
                "SO(3) symmetric " & p)
-  checkAlgebra(OrthogonalMatrix[P, 6, TwoIndexAntisymmetric],
+  checkAlgebra(OrthogonalMatrixIn[P, 6, TwoIndexAntisymmetric],
                "O(4) antisymmetric " & p)
-  checkAlgebra(SymplecticMatrix[P, 5, TwoIndexAntisymmetric],
+  checkAlgebra(SymplecticMatrixIn[P, 5, TwoIndexAntisymmetric],
                "Sp(4) antisymmetric " & p)
-  checkAlgebra(SymplecticMatrix[P, 14, TwoIndexAntisymmetric],
+  checkAlgebra(SymplecticMatrixIn[P, 14, TwoIndexAntisymmetric],
                "Sp(6) antisymmetric " & p)
-  checkAlgebra(SymplecticMatrix[P, 10, TwoIndexSymmetric],
+  checkAlgebra(SymplecticMatrixIn[P, 10, TwoIndexSymmetric],
                "Sp(4) symmetric " & p)
 
 remix.init()

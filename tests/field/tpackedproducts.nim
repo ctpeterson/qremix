@@ -34,7 +34,7 @@ func makeMatrix(k: int): Site =
   result = default(Site)
   for i in 0..<2:
     for j in 0..<2:
-      result.data[i][j] = Complex[S](
+      result.data[i][j] = makeComplex[S](
         float64(1 + k + 2*i - j),
         float64(k + i + j)
       )

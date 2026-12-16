@@ -124,8 +124,8 @@ proc checkTimeslice() {.raises.} =
     var output = src.view(WriteDiscard)
 
     parallel for n in lattice.sites(Dense):
-      output[n] = Real[D](lattice.globalLinear(n, UnsetParity))
-  dst.fill(Real[D](-1))
+      output[n] = makeReal[D](lattice.globalLinear(n, UnsetParity))
+  dst.fill(makeReal[D](-1))
   if worldRank() == 0:
     let
       writer = newModFileWriter(filename, "indexed timeslice")
@@ -147,8 +147,8 @@ proc checkTimeslice() {.raises.} =
     for n in lattice.sites(Dense):
       let c = lattice.globalCoords(n, UnsetParity)
 
-      if c[1] == 1: assert input[n] == Real[D](c[0] + 8)
-      else: assert input[n] == Real[D](-1)
+      if c[1] == 1: assert input[n] == makeReal[D](c[0] + 8)
+      else: assert input[n] == makeReal[D](-1)
   barrier()
   if worldRank() == 0: removeFile(path(filename))
 

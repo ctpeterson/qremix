@@ -58,7 +58,7 @@ proc check(
     var v = src.view(WriteDiscard)
 
     for n in l.sites(Dense):
-      v[n] = Real[D](l.globalLinear(n, source) + 1)
+      v[n] = makeReal[D](l.globalLinear(n, source) + 1)
 
   let before = receivedBytes()
   sequester Halo(stencil):
@@ -97,7 +97,7 @@ proc check(
             x[mu] = periodicShift(x[mu], delta[d], g.globalDims[mu])
           for d in countdown(g.rank - 1, 0):
             value = value*g.globalDims[d] + x[d]
-          require(v[n] == Real[D](value + 1), "wrong stencil neighbour")
+          require(v[n] == makeReal[D](value + 1), "wrong stencil neighbour")
           let owner = l.ownerRank(x)
           if owner != rank:
             let i = owner*l.localSites + l.localSlot(x)

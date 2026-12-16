@@ -40,7 +40,8 @@ import std/tables
 import std/strutils
 import std/algorithm
 
-const BoundRoutines = ["nimIcheckB", "nimIcheckAB", "nimUcheckB", "nimUcheckAB"]
+const BoundRoutines = ["nimIcheckB", "nimIcheckAB", "nimUcheckB", "nimUcheckAB",
+                       "nimCheckDiv"]
 
 type
   Closure = object

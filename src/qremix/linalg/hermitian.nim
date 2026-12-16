@@ -232,7 +232,7 @@ func spectralTangent[T; N: static[int]; F](
   productAdjointOf(productOf(v, y), v)
 
 func hermitianFunction*[T; N: static[int]; G; F](
-  h: Matrix[T, N, G];
+  h: TaggedMatrix[T, N, G];
   f: F
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## f(h) = v diag(f(λ)) v† for the eigensystem λ, v of the Hermitian part
@@ -245,8 +245,8 @@ func hermitianFunction*[T; N: static[int]; G; F](
                                  epsilonOf(T)))
 
 func hermitianFunctionTangent*[T; N: static[int]; G, H; F](
-  h: Matrix[T, N, G];
-  dh: Matrix[T, N, H];
+  h: TaggedMatrix[T, N, G];
+  dh: TaggedMatrix[T, N, H];
   f: F
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianFunction at h along the Hermitian part of dh:
@@ -261,8 +261,8 @@ func hermitianFunctionTangent*[T; N: static[int]; G, H; F](
                                    epsilonOf(T)))
 
 func hermitianFunctionCotangent*[T; N: static[int]; G, H; F](
-  h: Matrix[T, N, G];
-  g: Matrix[T, N, H];
+  h: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H];
   f: F
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianFunction at h for the cotangent g of its
@@ -412,7 +412,9 @@ func inverseSqrtOf*[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
 
 # Public functions
 
-func hermitianSqrt*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
+func hermitianSqrt*[T; N: static[int]; G](
+  h: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The positive semidefinite square root of the Hermitian positive
@@ -425,22 +427,22 @@ func hermitianSqrt*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
                    sqrtWithin(hermitianPart(general(widen(h))), epsilonOf(T)))
 
 func hermitianSqrtTangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  dh: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  dh: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianSqrt, by the Daleckii-Krein formula with the
   ## divided differences 1/(√λ_i + √λ_j)
   hermitianFunctionTangent(h, dh, SquareRoot())
 
 func hermitianSqrtCotangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  g: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianSqrt
   hermitianFunctionTangent(h, g, SquareRoot())
 
 func hermitianInverseSqrt*[T; N: static[int]; G](
-  h: Matrix[T, N, G]
+  h: TaggedMatrix[T, N, G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## h^(-1/2) for a Hermitian positive definite h: up to N = 3 the
   ## Cayley-Hamilton polynomial (Bazavov et al., Phys. Rev. D 82 (2010)
@@ -450,21 +452,21 @@ func hermitianInverseSqrt*[T; N: static[int]; G](
                    inverseSqrtOf(hermitianPart(general(widen(h)))))
 
 func hermitianInverseSqrtTangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  dh: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  dh: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianInverseSqrt, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, InverseSquareRoot())
 
 func hermitianInverseSqrtCotangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  g: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianInverseSqrt
   hermitianFunctionTangent(h, g, InverseSquareRoot())
 
 func hermitianPower*[T; N: static[int]; G](
-  h: Matrix[T, N, G];
+  h: TaggedMatrix[T, N, G];
   exponent: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## h^exponent for a Hermitian positive semidefinite h (definite for a
@@ -472,22 +474,24 @@ func hermitianPower*[T; N: static[int]; G](
   hermitianFunction(h, Power(exponent: exponent))
 
 func hermitianPowerTangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  dh: Matrix[T, N, H];
+  h: TaggedMatrix[T, N, G];
+  dh: TaggedMatrix[T, N, H];
   exponent: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianPower, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, Power(exponent: exponent))
 
 func hermitianPowerCotangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  g: Matrix[T, N, H];
+  h: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H];
   exponent: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianPower
   hermitianFunctionTangent(h, g, Power(exponent: exponent))
 
-func hermitianLog*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
+func hermitianLog*[T; N: static[int]; G](
+  h: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The Hermitian logarithm of a Hermitian positive definite h, through its
@@ -495,20 +499,22 @@ func hermitianLog*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
   hermitianFunction(h, Logarithm())
 
 func hermitianLogTangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  dh: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  dh: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianLog, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, Logarithm())
 
 func hermitianLogCotangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  g: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianLog
   hermitianFunctionTangent(h, g, Logarithm())
 
-func hermitianExp*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
+func hermitianExp*[T; N: static[int]; G](
+  h: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## e^h for a Hermitian h, through its eigensystem: exactly Hermitian and
@@ -516,15 +522,15 @@ func hermitianExp*[T; N: static[int]; G](h: Matrix[T, N, G]): Matrix[T, N] {.
   hermitianFunction(h, Exponential())
 
 func hermitianExpTangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  dh: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  dh: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of hermitianExp, by the Daleckii-Krein formula
   hermitianFunctionTangent(h, dh, Exponential())
 
 func hermitianExpCotangent*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  g: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of hermitianExp
   hermitianFunctionTangent(h, g, Exponential())
@@ -572,7 +578,7 @@ func closedSqrtCheckFlops(n: int; complex: bool): int =
     2*n*n*modulusSquaredFlops(complex) + 2
 
 template hermitianSqrtFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of hermitianSqrt for one site of type m
   when N <= 3:
@@ -583,7 +589,7 @@ template hermitianSqrtFlops*[T; N: static[int]; G](
   else: hermitianFunctionFlops(N, isComplexType(T))
 
 template hermitianInverseSqrtFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when N <= 3:
     hermitianEigenvaluesFlops(N, isComplexType(T)) +
@@ -594,13 +600,13 @@ template hermitianInverseSqrtFlops*[T; N: static[int]; G](
   else: hermitianFunctionFlops(N, isComplexType(T))
 
 template hermitianFunctionFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## hermitianFunction, hermitianPower, hermitianLog and hermitianExp
   hermitianFunctionFlops(N, isComplexType(T))
 
 template hermitianFunctionTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Every tangent and cotangent of this module
   hermitianFunctionTangentFlops(N, isComplexType(T)) +

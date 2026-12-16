@@ -37,7 +37,7 @@ proc main() =
   within Host:
     var v = a.view(WriteDiscard)
 
-    for n in l.sites(Dense): v[n] = Real[D](n.slot)
+    for n in l.sites(Dense): v[n] = makeReal[D](n.slot)
   within Accelerator:
     let v = a.view(Read)
     var w = b.view(WriteDiscard)
@@ -47,7 +47,9 @@ proc main() =
     let v = b.view(Read)
 
     for n in l.sites(Dense):
-      require(v[n] == 2.0*Real[D](n.slot), "packed accelerator result mismatch")
+      require(
+        v[n] == 2.0*makeReal[D](n.slot), "packed accelerator result mismatch"
+      )
 
 remix.init()
 main()

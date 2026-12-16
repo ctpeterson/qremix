@@ -294,7 +294,7 @@ func hermitianEigenvalues*[T; N: static[int]; R](
     jacobiEigensystem(h, e, v, WithoutVectors)
 
 func eigenvaluesInto*[T; N: static[int]; G; R](
-  h: Matrix[T, N, G];
+  h: TaggedMatrix[T, N, G];
   e: var Vector[R, N]
 ) {.untyped, acceleratorInline.} =
   ## e = eigenvalues(h), for a known type of e
@@ -307,7 +307,7 @@ func eigenvaluesInto*[T; N: static[int]; G; R](
   e = convertPrecision(Vector[R, N], w)
 
 template eigenvalues*[T; N: static[int]; G](
-  h: Matrix[T, N, G]
+  h: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The eigenvalues of the Hermitian matrix h (symmetric if real), in
   ## ascending order, as a vector of real numbers: Real[P] at one site and
@@ -325,7 +325,7 @@ template eigenvalues*[T; N: static[int]; G](
     e
 
 func eigensystemInto*[T; N: static[int]; G; R](
-  h: Matrix[T, N, G];
+  h: TaggedMatrix[T, N, G];
   r: var HermitianEigensystem[T, R, N]
 ) {.untyped, acceleratorInline.} =
   ## r = eigensystem(h), for a known type of r
@@ -341,7 +341,7 @@ func eigensystemInto*[T; N: static[int]; G; R](
   r.vectors = convertPrecision(Matrix[T, N], v)
 
 template eigensystem*[T; N: static[int]; G](
-  h: Matrix[T, N, G]
+  h: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The eigenvalues and orthonormal eigenvectors of the Hermitian part of
   ## h, as a HermitianEigensystem: h = vectors diag(values) vectors†, values
@@ -456,7 +456,7 @@ func oneSidedJacobi*[T; N: static[int]; R; V](
     u = q
 
 func singularValuesInto*[T; N: static[int]; G; R](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   s: var Vector[R, N]
 ) {.untyped, acceleratorInline.} =
   ## s = singularValues(a), for a known type of s
@@ -472,7 +472,7 @@ func singularValuesInto*[T; N: static[int]; G; R](
     s = convertPrecision(Vector[R, N], w)
 
 template singularValues*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The singular values of a, descending, as a vector of real numbers. One
   ## of a group is unitary and has all its singular values 1. Others are
@@ -487,7 +487,7 @@ template singularValues*[T; N: static[int]; G](
     s
 
 func singularValueDecompositionInto*[T; N: static[int]; G; R](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   d: var SingularValueDecomposition[T, R, N]
 ) {.untyped, acceleratorInline.} =
   ## d = singularValueDecomposition(a), for a known type of d
@@ -507,7 +507,7 @@ func singularValueDecompositionInto*[T; N: static[int]; G; R](
     d.v = convertPrecision(Matrix[T, N], v)
 
 template singularValueDecomposition*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## a = u diag(values) v†, as a SingularValueDecomposition, with u and v
   ## unitary and the singular values descending: by one-sided Jacobi
@@ -606,8 +606,8 @@ func sylvesterOf*[T; N: static[int]](
   else: result = sylvesterGeneral(h, c)
 
 func sylvester*[T; N: static[int]; G, H](
-  h: Matrix[T, N, G];
-  c: Matrix[T, N, H]
+  h: TaggedMatrix[T, N, G];
+  c: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The x with h x + x h = c, for a Hermitian h (of which only the
   ## Hermitian part is read) with no two eigenvalues adding to zero, as a
@@ -777,7 +777,7 @@ func shiftedQrEigenvalues*[T; N: static[int]](
       exchange(e.data[i], e.data[i + 1], pick)
 
 template complexifiedMatrix*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## a as a General matrix of complex numbers
   block:
@@ -789,7 +789,7 @@ template complexifiedMatrix*[T; N: static[int]; G](
     r
 
 func generalEigenvaluesInto*[T; N: static[int]; G; C](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   e: var Vector[C, N]
 ) {.untyped, acceleratorInline.} =
   ## e = generalEigenvalues(a), for a known type of e
@@ -800,7 +800,7 @@ func generalEigenvaluesInto*[T; N: static[int]; G; C](
   e = convertPrecision(Vector[C, N], w)
 
 template generalEigenvalues*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The eigenvalues of any matrix, complex (also for a real a), ascending
   ## by real part and then by imaginary part: Hessenberg reduction and the
@@ -819,7 +819,7 @@ template generalEigenvalues*[T; N: static[int]; G](
     e
 
 func eigenphasesInto*[T; N: static[int]; G; R](
-  u: Matrix[T, N, G];
+  u: TaggedMatrix[T, N, G];
   e: var Vector[R, N]
 ) {.untyped, acceleratorInline.} =
   ## e = eigenphases(u), for a known type of e
@@ -835,7 +835,7 @@ func eigenphasesInto*[T; N: static[int]; G; R](
   e = convertPrecision(Vector[R, N], phases)
 
 template eigenphases*[T; N: static[int]; G](
-  u: Matrix[T, N, G]
+  u: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The phases θ of the eigenvalues e^{iθ} of a unitary (or orthogonal) u,
   ## in (-π, π] and ascending, as for Polyakov loops: the arguments of its
@@ -948,32 +948,32 @@ func sylvesterGeneralFlops*(n: int; complex: bool): int =
     4*matrixProductFlops(n, complex) + n*n*(2 + realTimesFlops(complex))
 
 template eigenvaluesFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of eigenvalues for one site of type m
   hermitianEigenvaluesFlops(N, isComplexType(T)) +
     N*N*addFlops(isComplexType(T))
 
 template eigensystemFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   jacobiEigensystemFlops(N, isComplexType(T), true) +
     N*N*addFlops(isComplexType(T))
 
 template singularValuesFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup: 0
   else: oneSidedJacobiFlops(N, isComplexType(T), false)
 
 template singularValueDecompositionFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup: 0
   else: oneSidedJacobiFlops(N, isComplexType(T), true)
 
 template sylvesterFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when N <= 3:
     sylvesterClosedFlops(N, isComplexType(T)) + 1 +
@@ -981,11 +981,11 @@ template sylvesterFlops*[T; N: static[int]; G](
   else: sylvesterGeneralFlops(N, isComplexType(T))
 
 template generalEigenvaluesFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   shiftedQrFlops(N, isComplexType(T))
 
 template eigenphasesFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   shiftedQrFlops(N, isComplexType(T)) + N

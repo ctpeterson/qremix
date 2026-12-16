@@ -161,7 +161,7 @@ func converted[P, L, Q: static[int]](
   x
 
 template numbersLike*[T; N: static[int]; G; U](
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   target: typedesc[U]
 ): untyped {.untyped.} =
   ## m as a General matrix of numbers of the kind of U, real or complex, at
@@ -176,7 +176,7 @@ template numbersLike*[T; N: static[int]; G; U](
     r
 
 func quaternionicPart*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## (m + Ω m̄ Ωᵀ)/2, with Ω = [[0, 1], [-1, 0]] in N/2 by N/2 blocks: the
   ## part of m that commutes with the quaternionic structure of Sp(N), and
@@ -584,7 +584,7 @@ template requireProjection(G, size: untyped) =
       "fundamental matrix and map it with representation(u, target)".}
 
 template hasLieGroupProjection*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): bool {.untyped.} =
   ## Whether lieGroupProjection onto the group of m compiles: for every
   ## fundamental representation, and for the representations of the module
@@ -713,8 +713,8 @@ func representedDerivativeOf[T; N: static[int]; G; V](
 # Public functions
 
 func lieGroupProjectionInto*[T; N: static[int]; G; E; H: LieGroup](
-  r: var Matrix[E, N, H];
-  m: Matrix[T, N, G]
+  r: var TaggedMatrix[E, N, H];
+  m: TaggedMatrix[T, N, G]
 ) {.untyped, acceleratorInline.} =
   ## r = lieGroupProjection(m, typeof(r))
   # Every projection is the same for m and for m divided by its largest
@@ -723,12 +723,12 @@ func lieGroupProjectionInto*[T; N: static[int]; G; E; H: LieGroup](
     w = numbersLike(general(widen(m)), laneType(E))
     x = w*inv(scaleOf(w))
 
-  r = trusted(Matrix[E, N, H], convertPrecision(Matrix[E, N],
+  r = trusted(TaggedMatrix[E, N, H], convertPrecision(Matrix[E, N],
                                                 representedOf(x, H)))
 
 template lieGroupProjection*[T; N: static[int]; G; U; K: static[int]; H](
-  m: Matrix[T, N, G];
-  target: typedesc[Matrix[U, K, H]]
+  m: TaggedMatrix[T, N, G];
+  target: typedesc[TaggedMatrix[U, K, H]]
 ): untyped {.untyped.} =
   ## The element of the group of target nearest to m, with the precision and
   ## lanes of m and the numbers of target, real for orthogonal groups (the
@@ -744,22 +744,24 @@ template lieGroupProjection*[T; N: static[int]; G; U; K: static[int]; H](
     when H isnot LieGroup: {.error: "target is not a matrix of a group".}
     requireProjection(H, N)
     let x = m
-    var r = default(Matrix[typeof(converted(x.data[0][0], laneType(U))), N, H])
+    var r = default(
+      TaggedMatrix[typeof(converted(x.data[0][0], laneType(U))), N, H]
+    )
 
     lieGroupProjectionInto(r, x)
     r
 
 func lieGroupProjection*[T; N: static[int]; G: LieGroup](
-  u: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  u: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## u projected back on its own group, after rounding has moved it off:
   ## lieGroupProjection(u, typeof(u))
   lieGroupProjectionInto(result, u)
 
 func lieGroupProjectionTangentInto*[T; N: static[int]; G, H; E; I: LieGroup](
   r: var Matrix[E, N];
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H];
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H];
   group: typedesc[I]
 ) {.untyped, acceleratorInline.} =
   ## r = the tangent of the projection on the group I at m along dm
@@ -775,9 +777,9 @@ func lieGroupProjectionTangentInto*[T; N: static[int]; G, H; E; I: LieGroup](
 
 template lieGroupProjectionTangent*[T; N: static[int]; G, H; U; K: static[int];
                                     I](
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H];
-  target: typedesc[Matrix[U, K, I]]
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H];
+  target: typedesc[TaggedMatrix[U, K, I]]
 ): untyped {.untyped.} =
   ## The tangent of lieGroupProjection(m, target) along dm, a General matrix
   ## with the numbers of target, by the derivatives of the polar
@@ -797,15 +799,15 @@ template lieGroupProjectionTangent*[T; N: static[int]; G, H; U; K: static[int];
     r
 
 func lieGroupProjectionTangent*[T; N: static[int]; G: LieGroup; H](
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, H]
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of lieGroupProjection(u) along du
   lieGroupProjectionTangentInto(result, u, du, G)
 
 func lieGroupProjectionCotangentInto*[T; N: static[int]; G; E; I: LieGroup](
   r: var Matrix[T, N];
-  m: Matrix[T, N, G];
+  m: TaggedMatrix[T, N, G];
   g: Matrix[E, N];
   group: typedesc[I]
 ) {.untyped, acceleratorInline.} =
@@ -825,9 +827,9 @@ func lieGroupProjectionCotangentInto*[T; N: static[int]; G; E; I: LieGroup](
 
 template lieGroupProjectionCotangent*[T; N: static[int]; G, H; E; U;
                                       K: static[int]; I](
-  m: Matrix[T, N, G];
-  g: Matrix[E, N, H];
-  target: typedesc[Matrix[U, K, I]]
+  m: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[E, N, H];
+  target: typedesc[TaggedMatrix[U, K, I]]
 ): untyped {.untyped.} =
   ## The cotangent of lieGroupProjection(m, target) for the cotangent g of
   ## its value, under Re tr(a† b): a General matrix with the numbers of m.
@@ -842,8 +844,8 @@ template lieGroupProjectionCotangent*[T; N: static[int]; G, H; E; U;
     r
 
 func lieGroupProjectionCotangent*[T; N: static[int]; G: LieGroup; H](
-  u: Matrix[T, N, G];
-  g: Matrix[T, N, H]
+  u: TaggedMatrix[T, N, G];
+  g: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of lieGroupProjection(u) for the cotangent g
   lieGroupProjectionCotangentInto(result, u, general(g), G)
@@ -931,7 +933,7 @@ template projectionNameOf(G, size: untyped): string =
    else: "SO")
 
 template lieGroupProjectionFlops*[T; N: static[int]; G: LieGroup](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of lieGroupProjection onto the group of
   ## m, for one site
@@ -941,7 +943,7 @@ template lieGroupProjectionFlops*[T; N: static[int]; G: LieGroup](
                     isComplexType(T) and projectionNameOf(G, N) != "SO")
 
 template lieGroupProjectionTangentFlops*[T; N: static[int]; G: LieGroup](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Also of lieGroupProjectionCotangent
   block:
@@ -951,6 +953,6 @@ template lieGroupProjectionTangentFlops*[T; N: static[int]; G: LieGroup](
                                 projectionNameOf(G, N) != "SO")
 
 template lieGroupProjectionCotangentFlops*[T; N: static[int]; G: LieGroup](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   lieGroupProjectionTangentFlops(m)

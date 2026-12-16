@@ -43,7 +43,7 @@ proc action(phi: Scalar; coupling {.fixed.}: float64): float64 {.smooth.} =
     let p = phi.view(Read)
     var f = force.view(WriteDiscard)
 
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       let square = p[n]*p[n]
       f[n] = p[n] + 4.0*coupling*square*p[n]
       return 0.5*square + coupling*square*square
@@ -103,7 +103,7 @@ proc main() =
         if derived: reverse.run energy(phi, coupling)
         else: reverse.run action(phi, coupling)
     reverse.seed 1.0
-    stash gradient := reverse.cotangent(phi)
+    let gradient {.copy.} = reverse.cotangent(phi)
     within Accelerator: paired = inner(gradient, t)
     for i in 0..<4:
       let shifted = moved(phi, t, steps[i])

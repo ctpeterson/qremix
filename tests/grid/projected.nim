@@ -32,7 +32,7 @@ import qremix
 func projector(x: SpinorSite[D, 4]; point: int): SpinorSite[D, 2] =
   result = default(SpinorSite[D, 2])
   if point == 0:
-    let i = Complex[D](0.0, 1.0)
+    let i = makeComplex[D](0.0, 1.0)
     result[0] = x[0] + i*x[3]
     result[1] = x[1] + i*x[2]
   else:
@@ -56,7 +56,7 @@ proc run() =
 
       for spin in 0..<4:
         for color in 0..<nc:
-          site[spin][color] = Complex[D](
+          site[spin][color] = makeComplex[D](
             float64((g + 2*spin + 3*color) mod 19),
             float64((3*g + spin - color + 7) mod 11 - 5)
           )

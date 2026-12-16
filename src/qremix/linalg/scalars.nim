@@ -142,50 +142,50 @@ func constant*[P: static[int]](
   x: float64
 ): Real[P] {.untyped, acceleratorInline.} =
   ## x as a number of type t
-  Real[P](x)
+  makeReal[P](x)
 
 func constant*[P: static[int]](
   t: typedesc[Complex[P]];
   x: float64
 ): Complex[P] {.untyped, acceleratorInline.} =
-  Complex[P](x)
+  makeComplex[P](x)
 
 func constant*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   x: float64
 ): Word[Real[P], L] {.untyped, acceleratorInline.} =
-  splat(Word[Real[P], L], Real[P](x))
+  splat(Word[Real[P], L], makeReal[P](x))
 
 func constant*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   x: float64
 ): PackedComplex[P, L] {.untyped, acceleratorInline.} =
-  broadcast(Complex[P](x), L)
+  broadcast(makeComplex[P](x), L)
 
 func realConstant*[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
 ): Real[P] {.untyped, acceleratorInline.} =
   ## x as the real counterpart of the numbers of type t
-  Real[P](x)
+  makeReal[P](x)
 
 func realConstant*[P: static[int]](
   t: typedesc[Complex[P]];
   x: float64
 ): Real[P] {.untyped, acceleratorInline.} =
-  Real[P](x)
+  makeReal[P](x)
 
 func realConstant*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   x: float64
 ): Word[Real[P], L] {.untyped, acceleratorInline.} =
-  splat(Word[Real[P], L], Real[P](x))
+  splat(Word[Real[P], L], makeReal[P](x))
 
 func realConstant*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   x: float64
 ): Word[Real[P], L] {.untyped, acceleratorInline.} =
-  splat(Word[Real[P], L], Real[P](x))
+  splat(Word[Real[P], L], makeReal[P](x))
 
 func complexified*[P: static[int]](
   x: Real[P]

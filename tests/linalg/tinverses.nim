@@ -75,7 +75,7 @@ func errorOf[E; N: static[int]](
   if not usable(E, N, site, 32, N): return 0.0
   let
     reference = row(casesDeterminant(Size[N]), site)
-    r = Complex[D](reference[0], reference[1])
+    r = makeComplex[D](reference[0], reference[1])
     d = widened(y[0])
   if d == r: 0.0
   else: sqrt(norm2(d - r).toDouble)/pow(largest(N, site), float64(N))
@@ -99,7 +99,7 @@ func errorOf[E; N: static[int]](
   if not usable(E, N, site, 17): return 0.0
   let
     reference = row(casesLogDeterminant(Size[N]), site)
-    r = Complex[D](reference[0], reference[1])
+    r = makeComplex[D](reference[0], reference[1])
   # ln of the scale contributes its own rounding, of the size of ln det
   sqrt(norm2(wrapped(widened(y[0]) - r)).toDouble)/
     (float64(N)*condition(N, site) + abs(reference[0]))
@@ -122,7 +122,7 @@ func errorOf[E; N: static[int]](
   var e = 0.0
   for i in 0..<N:
     for j in 0..<N:
-      var s = Complex[D](if i == j: -1.0 else: 0.0, 0.0)
+      var s = makeComplex[D](if i == j: -1.0 else: 0.0, 0.0)
       for q in 0..<N: s = s + widened(x[i, q])*widened(y[q, j])
       e += norm2(s).toDouble
   sqrt(e)/condition(N, site)
@@ -144,11 +144,11 @@ func errorOf[E; N: static[int]](
   if not usable(E, N, site, 32, N): return 0.0
   let
     reference = row(casesDeterminant(Size[N]), site)
-    d = Complex[D](reference[0], reference[1])
+    d = makeComplex[D](reference[0], reference[1])
   var e = 0.0
   for i in 0..<N:
     for j in 0..<N:
-      var s = if i == j: -d else: Complex[D](0, 0)
+      var s = if i == j: -d else: makeComplex[D](0, 0)
       for q in 0..<N: s = s + widened(y[i, q])*widened(x[q, j])
       e += norm2(s).toDouble
   if e == 0.0: 0.0 else: sqrt(e)/pow(largest(N, site), float64(N))
@@ -218,7 +218,7 @@ func errorOf[E; N, K: static[int]](
   result = 0.0
   for j in 0..N:
     let
-      r = Complex[D](reference[2*j], reference[2*j + 1])
+      r = makeComplex[D](reference[2*j], reference[2*j + 1])
       bound = binomial(N, j)*pow(largest(N, site), float64(N - j))
       d = sqrt(norm2(widened(y[j]) - r).toDouble)
     if d > 0.0: result = max(result, d/bound)

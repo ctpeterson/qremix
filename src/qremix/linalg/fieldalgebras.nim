@@ -45,7 +45,7 @@ SOFTWARE.
 ##   f = lieAlgebraProjection(g, SpecialUnitaryMatrix[D, 3]) # g of general
 ##   c = coordinates(p)          # Vector[Vector[Real[D], 8], 4] on each site
 ##   a = adjointAction(u)        # Vector[Matrix[Real[D], 8], 4]
-##   v = representation(u, SpecialUnitaryMatrix[D, 8, Adjoint])
+##   v = representation(u, SpecialUnitaryMatrixIn[D, 8, Adjoint])
 ## ```
 ##
 ## The fields of coordinates and of the adjoint action are of real numbers,
@@ -97,25 +97,25 @@ template fromCoordinatesCotangentOf(v, sigma, target: untyped): untyped {.
 # Projections onto an algebra
 
 proc projectionTangentOf[E; N: static[int]; G, H; U; I](
-  m: Field[Matrix[E, N, G]];
-  dm: Field[Matrix[E, N, H]];
-  target: typedesc[Matrix[U, N, I]]
+  m: Field[TaggedMatrix[E, N, G]];
+  dm: Field[TaggedMatrix[E, N, H]];
+  target: typedesc[TaggedMatrix[U, N, I]]
 ): Field[Matrix[E, N]] {.untyped.} =
   result = fieldLike(m, Matrix[E, N])
-  eachSiteWith(result, dm, projectedGeneral, Matrix[U, N, I])
+  eachSiteWith(result, dm, projectedGeneral, TaggedMatrix[U, N, I])
 
 proc projectionTangentOf[E; N, K: static[int]; G, H; U; I](
-  m: Field[Vector[Matrix[E, N, G], K]];
-  dm: Field[Vector[Matrix[E, N, H], K]];
-  target: typedesc[Matrix[U, N, I]]
+  m: Field[Vector[TaggedMatrix[E, N, G], K]];
+  dm: Field[Vector[TaggedMatrix[E, N, H], K]];
+  target: typedesc[TaggedMatrix[U, N, I]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(m, Vector[Matrix[E, N], K])
-  eachLinkWith(result, dm, projectedGeneral, Matrix[U, N, I], K)
+  eachLinkWith(result, dm, projectedGeneral, TaggedMatrix[U, N, I], K)
 
 proc lieAlgebraProjectionTangent*[E; N: static[int]; G, H; U; I](
-  m: Field[Matrix[E, N, G]];
-  dm: Field[Matrix[E, N, H]];
-  target: typedesc[Matrix[U, N, I]]
+  m: Field[TaggedMatrix[E, N, G]];
+  dm: Field[TaggedMatrix[E, N, H]];
+  target: typedesc[TaggedMatrix[U, N, I]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The tangent of the projection of m onto the algebra of target's group
   ## along dm, at every site; it is the projection of dm, as the map is
@@ -123,16 +123,16 @@ proc lieAlgebraProjectionTangent*[E; N: static[int]; G, H; U; I](
   projectionTangentOf(m, dm, target)
 
 proc lieAlgebraProjectionTangent*[E; N, K: static[int]; G, H; U; I](
-  m: Field[Vector[Matrix[E, N, G], K]];
-  dm: Field[Vector[Matrix[E, N, H], K]];
-  target: typedesc[Matrix[U, N, I]]
+  m: Field[Vector[TaggedMatrix[E, N, G], K]];
+  dm: Field[Vector[TaggedMatrix[E, N, H], K]];
+  target: typedesc[TaggedMatrix[U, N, I]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   projectionTangentOf(m, dm, target)
 
 proc lieAlgebraProjectionCotangent*[E; N: static[int]; G, H; U; I](
-  m: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[E, N, H]];
-  target: typedesc[Matrix[U, N, I]]
+  m: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[E, N, H]];
+  target: typedesc[TaggedMatrix[U, N, I]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of the projection of m onto the algebra of target's group
   ## of sigma, at every site; the projection is self-adjoint, so this is
@@ -140,86 +140,88 @@ proc lieAlgebraProjectionCotangent*[E; N: static[int]; G, H; U; I](
   projectionTangentOf(m, sigma, target)
 
 proc lieAlgebraProjectionCotangent*[E; N, K: static[int]; G, H; U; I](
-  m: Field[Vector[Matrix[E, N, G], K]];
-  sigma: Field[Vector[Matrix[E, N, H], K]];
-  target: typedesc[Matrix[U, N, I]]
+  m: Field[Vector[TaggedMatrix[E, N, G], K]];
+  sigma: Field[Vector[TaggedMatrix[E, N, H], K]];
+  target: typedesc[TaggedMatrix[U, N, I]]
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   projectionTangentOf(m, sigma, target)
 
 proc lieAlgebraProjection*[E; N: static[int]; H; U; G: LieGroup](
-  m: Field[Matrix[E, N, H]];
-  target: typedesc[Matrix[U, N, G]]
-): Field[Matrix[E, N, Algebra[G]]] {.untyped, smooth.} =
+  m: Field[TaggedMatrix[E, N, H]];
+  target: typedesc[TaggedMatrix[U, N, G]]
+): Field[TaggedMatrix[E, N, Algebra[G]]] {.untyped, smooth.} =
   ## The element of the algebra of target's group nearest to m, at every
   ## site, such as a force from a field of general matrices
-  result = fieldLike(m, Matrix[E, N, Algebra[G]])
-  eachSiteWith(result, m, lieAlgebraProjection, Matrix[U, N, G])
+  result = fieldLike(m, TaggedMatrix[E, N, Algebra[G]])
+  eachSiteWith(result, m, lieAlgebraProjection, TaggedMatrix[U, N, G])
   tangent = projectionTangentOf(m, m.tangent, target)
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
-    let g = projectionTangentOf(m, sigma, Matrix[U, N, G])
+    let g = projectionTangentOf(m, sigma, TaggedMatrix[U, N, G])
     within Accelerator: m.cotangent += g
 
 proc lieAlgebraProjection*[E; N: static[int]; H; U; G](
-  m: Field[Matrix[E, N, H]];
-  target: typedesc[Matrix[U, N, Algebra[G]]]
-): Field[Matrix[E, N, Algebra[G]]] {.untyped, smooth.} =
-  result = fieldLike(m, Matrix[E, N, Algebra[G]])
-  eachSiteWith(result, m, lieAlgebraProjection, Matrix[U, N, Algebra[G]])
+  m: Field[TaggedMatrix[E, N, H]];
+  target: typedesc[TaggedMatrix[U, N, Algebra[G]]]
+): Field[TaggedMatrix[E, N, Algebra[G]]] {.untyped, smooth.} =
+  result = fieldLike(m, TaggedMatrix[E, N, Algebra[G]])
+  eachSiteWith(result, m, lieAlgebraProjection, TaggedMatrix[U, N, Algebra[G]])
   tangent = projectionTangentOf(m, m.tangent, target)
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
-    let g = projectionTangentOf(m, sigma, Matrix[U, N, Algebra[G]])
+    let g = projectionTangentOf(m, sigma, TaggedMatrix[U, N, Algebra[G]])
     within Accelerator: m.cotangent += g
 
 proc lieAlgebraProjection*[E; N, K: static[int]; H; U; G: LieGroup](
-  m: Field[Vector[Matrix[E, N, H], K]];
-  target: typedesc[Matrix[U, N, G]]
-): Field[Vector[Matrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
+  m: Field[Vector[TaggedMatrix[E, N, H], K]];
+  target: typedesc[TaggedMatrix[U, N, G]]
+): Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
   ## The element of the algebra of target's group nearest to m on every link
-  result = fieldLike(m, Vector[Matrix[E, N, Algebra[G]], K])
-  eachLinkWith(result, m, lieAlgebraProjection, Matrix[U, N, G], K)
+  result = fieldLike(m, Vector[TaggedMatrix[E, N, Algebra[G]], K])
+  eachLinkWith(result, m, lieAlgebraProjection, TaggedMatrix[U, N, G], K)
   tangent = projectionTangentOf(m, m.tangent, target)
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =
-    let g = projectionTangentOf(m, sigma, Matrix[U, N, G])
+    let g = projectionTangentOf(m, sigma, TaggedMatrix[U, N, G])
     within Accelerator: m.cotangent += g
 
 proc lieAlgebraProjection*[E; N, K: static[int]; H; U; G](
-  m: Field[Vector[Matrix[E, N, H], K]];
-  target: typedesc[Matrix[U, N, Algebra[G]]]
-): Field[Vector[Matrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
-  result = fieldLike(m, Vector[Matrix[E, N, Algebra[G]], K])
-  eachLinkWith(result, m, lieAlgebraProjection, Matrix[U, N, Algebra[G]], K)
+  m: Field[Vector[TaggedMatrix[E, N, H], K]];
+  target: typedesc[TaggedMatrix[U, N, Algebra[G]]]
+): Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
+  result = fieldLike(m, Vector[TaggedMatrix[E, N, Algebra[G]], K])
+  eachLinkWith(
+    result, m, lieAlgebraProjection, TaggedMatrix[U, N, Algebra[G]], K
+  )
   tangent = projectionTangentOf(m, m.tangent, target)
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =
-    let g = projectionTangentOf(m, sigma, Matrix[U, N, Algebra[G]])
+    let g = projectionTangentOf(m, sigma, TaggedMatrix[U, N, Algebra[G]])
     within Accelerator: m.cotangent += g
 
 proc lieAlgebraProjection*[E; N: static[int]; G: LieGroup](
-  u: Field[Matrix[E, N, G]]
-): Field[Matrix[E, N, Algebra[G]]] {.untyped, smooth.} =
+  u: Field[TaggedMatrix[E, N, G]]
+): Field[TaggedMatrix[E, N, Algebra[G]]] {.untyped, smooth.} =
   ## The element of the algebra of u's group nearest to u, at every site
-  result = fieldLike(u, Matrix[E, N, Algebra[G]])
-  eachSiteWith(result, u, lieAlgebraProjection, Matrix[E, N, G])
-  tangent = projectionTangentOf(u, u.tangent, Matrix[E, N, G])
+  result = fieldLike(u, TaggedMatrix[E, N, Algebra[G]])
+  eachSiteWith(result, u, lieAlgebraProjection, TaggedMatrix[E, N, G])
+  tangent = projectionTangentOf(u, u.tangent, TaggedMatrix[E, N, G])
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
-    let g = projectionTangentOf(u, sigma, Matrix[E, N, G])
+    let g = projectionTangentOf(u, sigma, TaggedMatrix[E, N, G])
     within Accelerator: u.cotangent += g
 
 proc lieAlgebraProjection*[E; N, K: static[int]; G: LieGroup](
-  u: Field[Vector[Matrix[E, N, G], K]]
-): Field[Vector[Matrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
+  u: Field[Vector[TaggedMatrix[E, N, G], K]]
+): Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]] {.untyped, smooth.} =
   ## The element of the algebra of u's group nearest to u on every link
-  result = fieldLike(u, Vector[Matrix[E, N, Algebra[G]], K])
-  eachLinkWith(result, u, lieAlgebraProjection, Matrix[E, N, G], K)
-  tangent = projectionTangentOf(u, u.tangent, Matrix[E, N, G])
+  result = fieldLike(u, Vector[TaggedMatrix[E, N, Algebra[G]], K])
+  eachLinkWith(result, u, lieAlgebraProjection, TaggedMatrix[E, N, G], K)
+  tangent = projectionTangentOf(u, u.tangent, TaggedMatrix[E, N, G])
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =
-    let g = projectionTangentOf(u, sigma, Matrix[E, N, G])
+    let g = projectionTangentOf(u, sigma, TaggedMatrix[E, N, G])
     within Accelerator: u.cotangent += g
 
 # Coordinates and back
 
 proc coordinatesTangentOf*[E; N: static[int]; G, H; K: static[int]; R](
-  x: Field[Matrix[E, N, Algebra[G]]];
-  dx: Field[Matrix[E, N, H]];
+  x: Field[TaggedMatrix[E, N, Algebra[G]]];
+  dx: Field[TaggedMatrix[E, N, H]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Vector[R, K]] {.untyped.} =
@@ -228,8 +230,8 @@ proc coordinatesTangentOf*[E; N: static[int]; G, H; K: static[int]; R](
   eachSite(result, x, dx, coordinatesOfGeneral)
 
 proc coordinatesTangentOf*[E; N, L: static[int]; G, H; K: static[int]; R](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], L]];
-  dx: Field[Vector[Matrix[E, N, H], L]];
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], L]];
+  dx: Field[Vector[TaggedMatrix[E, N, H], L]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Vector[Vector[R, K], L]] {.untyped.} =
@@ -237,7 +239,7 @@ proc coordinatesTangentOf*[E; N, L: static[int]; G, H; K: static[int]; R](
   eachLink(result, x, dx, coordinatesOfGeneral, L)
 
 proc coordinatesCotangent*[E; N: static[int]; G; R; K: static[int]](
-  x: Field[Matrix[E, N, Algebra[G]]];
+  x: Field[TaggedMatrix[E, N, Algebra[G]]];
   sigma: Field[Vector[R, K]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of the coordinates of x of sigma, at every site
@@ -245,14 +247,14 @@ proc coordinatesCotangent*[E; N: static[int]; G; R; K: static[int]](
   eachSite(result, x, sigma, coordinatesCotangent)
 
 proc coordinatesCotangent*[E; N, L: static[int]; G; R; K: static[int]](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], L]];
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], L]];
   sigma: Field[Vector[Vector[R, K], L]]
 ): Field[Vector[Matrix[E, N], L]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], L])
   eachLink(result, x, sigma, coordinatesCotangent, L)
 
 proc coordinatesOf*[E; N: static[int]; G; K: static[int]; R](
-  x: Field[Matrix[E, N, Algebra[G]]];
+  x: Field[TaggedMatrix[E, N, Algebra[G]]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Vector[R, K]] {.untyped, smooth.} =
@@ -265,7 +267,7 @@ proc coordinatesOf*[E; N: static[int]; G; K: static[int]; R](
     within Accelerator: x.cotangent += g
 
 proc coordinatesOf*[E; N, L: static[int]; G; K: static[int]; R](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], L]];
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], L]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Vector[Vector[R, K], L]] {.untyped, smooth.} =
@@ -277,59 +279,63 @@ proc coordinatesOf*[E; N, L: static[int]; G; K: static[int]; R](
     within Accelerator: x.cotangent += g
 
 template coordinates*[E; N: static[int]; G](
-  x: Field[Matrix[E, N, Algebra[G]]]
+  x: Field[TaggedMatrix[E, N, Algebra[G]]]
 ): untyped {.untyped.} =
   ## The coordinates of x in the orthonormal basis of its algebra, at every
   ## site: a field of real vectors
   block:
-    const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
-    coordinatesOf(x, Dimension[dimension], typeof(realComponent(default(E))))
+    const dimension = algebraDimension(TaggedMatrix[E, N, Algebra[G]])
+    coordinatesOf(
+      x, Dimension[tensorExtent(dimension)], typeof(realComponent(default(E)))
+    )
 
 template coordinates*[E; N, L: static[int]; G](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], L]]
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], L]]
 ): untyped {.untyped.} =
   ## The coordinates of x on every link
   block:
-    const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
-    coordinatesOf(x, Dimension[dimension], typeof(realComponent(default(E))))
+    const dimension = algebraDimension(TaggedMatrix[E, N, Algebra[G]])
+    coordinatesOf(
+      x, Dimension[tensorExtent(dimension)], typeof(realComponent(default(E)))
+    )
 
 template coordinatesTangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, Algebra[G]]];
-  dx: Field[Matrix[E, N, H]]
+  x: Field[TaggedMatrix[E, N, Algebra[G]]];
+  dx: Field[TaggedMatrix[E, N, H]]
 ): untyped {.untyped.} =
   ## The tangent of the coordinates of x along dx, at every site
   block:
-    const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
-    coordinatesTangentOf(x, dx, Dimension[dimension],
+    const dimension = algebraDimension(TaggedMatrix[E, N, Algebra[G]])
+    coordinatesTangentOf(x, dx, Dimension[tensorExtent(dimension)],
                          typeof(realComponent(default(E))))
 
 template coordinatesTangent*[E; N, L: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], L]];
-  dx: Field[Vector[Matrix[E, N, H], L]]
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], L]];
+  dx: Field[Vector[TaggedMatrix[E, N, H], L]]
 ): untyped {.untyped.} =
   block:
-    const dimension = algebraDimension(Matrix[E, N, Algebra[G]])
-    coordinatesTangentOf(x, dx, Dimension[dimension],
+    const dimension = algebraDimension(TaggedMatrix[E, N, Algebra[G]])
+    coordinatesTangentOf(x, dx, Dimension[tensorExtent(dimension)],
                          typeof(realComponent(default(E))))
 
 proc fromCoordinatesTangentOf[U; N: static[int]; G; R; K: static[int]](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[R, K]];
   dv: Field[Vector[R, K]]
 ): Field[Matrix[U, N]] {.untyped.} =
   result = fieldLike(v, Matrix[U, N])
-  eachSiteWith(result, dv, fromCoordinatesGeneral, Matrix[U, N, G])
+  eachSiteWith(result, dv, fromCoordinatesGeneral, TaggedMatrix[U, N, G])
 
 proc fromCoordinatesTangentOf[U; N: static[int]; G; R; K, L: static[int]](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[Vector[R, K], L]];
   dv: Field[Vector[Vector[R, K], L]]
 ): Field[Vector[Matrix[U, N], L]] {.untyped.} =
   result = fieldLike(v, Vector[Matrix[U, N], L])
-  eachLinkWith(result, dv, fromCoordinatesGeneral, Matrix[U, N, G], L)
+  eachLinkWith(result, dv, fromCoordinatesGeneral, TaggedMatrix[U, N, G], L)
 
 proc fromCoordinatesTangent*[U; N: static[int]; G; R; K: static[int]](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[R, K]];
   dv: Field[Vector[R, K]]
 ): Field[Matrix[U, N]] {.untyped.} =
@@ -338,81 +344,85 @@ proc fromCoordinatesTangent*[U; N: static[int]; G; R; K: static[int]](
   fromCoordinatesTangentOf(target, v, dv)
 
 proc fromCoordinatesTangent*[U; N: static[int]; G; R; K, L: static[int]](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[Vector[R, K], L]];
   dv: Field[Vector[Vector[R, K], L]]
 ): Field[Vector[Matrix[U, N], L]] {.untyped.} =
   fromCoordinatesTangentOf(target, v, dv)
 
 proc fromCoordinatesCotangent*[U; N: static[int]; G; R; K: static[int]; H](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[R, K]];
-  sigma: Field[Matrix[U, N, H]]
+  sigma: Field[TaggedMatrix[U, N, H]]
 ): Field[Vector[R, K]] {.untyped.} =
   ## The cotangent of fromCoordinates of sigma, at every site
   result = fieldLike(v, Vector[R, K])
-  eachSiteWith(result, v, sigma, fromCoordinatesCotangentOf, Matrix[U, N, G])
+  eachSiteWith(
+    result, v, sigma, fromCoordinatesCotangentOf, TaggedMatrix[U, N, G]
+  )
 
 proc fromCoordinatesCotangent*[U; N: static[int]; G; R; K, L: static[int]; H](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[Vector[R, K], L]];
-  sigma: Field[Vector[Matrix[U, N, H], L]]
+  sigma: Field[Vector[TaggedMatrix[U, N, H], L]]
 ): Field[Vector[Vector[R, K], L]] {.untyped.} =
   result = fieldLike(v, Vector[Vector[R, K], L])
-  eachLinkWith(result, v, sigma, fromCoordinatesCotangentOf, Matrix[U, N, G], L)
+  eachLinkWith(
+    result, v, sigma, fromCoordinatesCotangentOf, TaggedMatrix[U, N, G], L
+  )
 
 proc fromCoordinates*[U; N: static[int]; G: LieGroup; R; K: static[int]](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[R, K]]
-): Field[Matrix[U, N, Algebra[G]]] {.untyped, smooth.} =
+): Field[TaggedMatrix[U, N, Algebra[G]]] {.untyped, smooth.} =
   ## The element of the algebra of target's group with coordinates v, at
   ## every site
-  result = fieldLike(v, Matrix[U, N, Algebra[G]])
-  eachSiteWith(result, v, fromCoordinatesAt, Matrix[U, N, G])
+  result = fieldLike(v, TaggedMatrix[U, N, Algebra[G]])
+  eachSiteWith(result, v, fromCoordinatesAt, TaggedMatrix[U, N, G])
   tangent = fromCoordinatesTangentOf(target, v, v.tangent)
   cotangent = proc (sigma: Field[Matrix[U, N]]) =
-    let g = fromCoordinatesCotangent(Matrix[U, N, G], v, sigma)
+    let g = fromCoordinatesCotangent(TaggedMatrix[U, N, G], v, sigma)
     within Accelerator: v.cotangent += g
 
 proc fromCoordinates*[U; N: static[int]; G; R; K: static[int]](
-  target: typedesc[Matrix[U, N, Algebra[G]]];
+  target: typedesc[TaggedMatrix[U, N, Algebra[G]]];
   v: Field[Vector[R, K]]
-): Field[Matrix[U, N, Algebra[G]]] {.untyped, smooth.} =
-  result = fieldLike(v, Matrix[U, N, Algebra[G]])
-  eachSiteWith(result, v, fromCoordinatesAt, Matrix[U, N, Algebra[G]])
+): Field[TaggedMatrix[U, N, Algebra[G]]] {.untyped, smooth.} =
+  result = fieldLike(v, TaggedMatrix[U, N, Algebra[G]])
+  eachSiteWith(result, v, fromCoordinatesAt, TaggedMatrix[U, N, Algebra[G]])
   tangent = fromCoordinatesTangentOf(target, v, v.tangent)
   cotangent = proc (sigma: Field[Matrix[U, N]]) =
-    let g = fromCoordinatesCotangent(Matrix[U, N, Algebra[G]], v, sigma)
+    let g = fromCoordinatesCotangent(TaggedMatrix[U, N, Algebra[G]], v, sigma)
     within Accelerator: v.cotangent += g
 
 proc fromCoordinates*[U; N: static[int]; G: LieGroup; R; K, L: static[int]](
-  target: typedesc[Matrix[U, N, G]];
+  target: typedesc[TaggedMatrix[U, N, G]];
   v: Field[Vector[Vector[R, K], L]]
-): Field[Vector[Matrix[U, N, Algebra[G]], L]] {.untyped, smooth.} =
+): Field[Vector[TaggedMatrix[U, N, Algebra[G]], L]] {.untyped, smooth.} =
   ## The elements of the algebra with coordinates v on every link
-  result = fieldLike(v, Vector[Matrix[U, N, Algebra[G]], L])
-  eachLinkWith(result, v, fromCoordinatesAt, Matrix[U, N, G], L)
+  result = fieldLike(v, Vector[TaggedMatrix[U, N, Algebra[G]], L])
+  eachLinkWith(result, v, fromCoordinatesAt, TaggedMatrix[U, N, G], L)
   tangent = fromCoordinatesTangentOf(target, v, v.tangent)
   cotangent = proc (sigma: Field[Vector[Matrix[U, N], L]]) =
-    let g = fromCoordinatesCotangent(Matrix[U, N, G], v, sigma)
+    let g = fromCoordinatesCotangent(TaggedMatrix[U, N, G], v, sigma)
     within Accelerator: v.cotangent += g
 
 proc fromCoordinates*[U; N: static[int]; G; R; K, L: static[int]](
-  target: typedesc[Matrix[U, N, Algebra[G]]];
+  target: typedesc[TaggedMatrix[U, N, Algebra[G]]];
   v: Field[Vector[Vector[R, K], L]]
-): Field[Vector[Matrix[U, N, Algebra[G]], L]] {.untyped, smooth.} =
-  result = fieldLike(v, Vector[Matrix[U, N, Algebra[G]], L])
-  eachLinkWith(result, v, fromCoordinatesAt, Matrix[U, N, Algebra[G]], L)
+): Field[Vector[TaggedMatrix[U, N, Algebra[G]], L]] {.untyped, smooth.} =
+  result = fieldLike(v, Vector[TaggedMatrix[U, N, Algebra[G]], L])
+  eachLinkWith(result, v, fromCoordinatesAt, TaggedMatrix[U, N, Algebra[G]], L)
   tangent = fromCoordinatesTangentOf(target, v, v.tangent)
   cotangent = proc (sigma: Field[Vector[Matrix[U, N], L]]) =
-    let g = fromCoordinatesCotangent(Matrix[U, N, Algebra[G]], v, sigma)
+    let g = fromCoordinatesCotangent(TaggedMatrix[U, N, Algebra[G]], v, sigma)
     within Accelerator: v.cotangent += g
 
 # The adjoint action
 
 proc adjointActionTangentOf*[E; N: static[int]; G, H; K: static[int]; R](
-  u: Field[Matrix[E, N, G]];
-  du: Field[Matrix[E, N, H]];
+  u: Field[TaggedMatrix[E, N, G]];
+  du: Field[TaggedMatrix[E, N, H]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Matrix[R, K]] {.untyped.} =
@@ -421,8 +431,8 @@ proc adjointActionTangentOf*[E; N: static[int]; G, H; K: static[int]; R](
   eachSite(result, u, du, adjointActionTangent)
 
 proc adjointActionTangentOf*[E; N, L: static[int]; G, H; K: static[int]; R](
-  u: Field[Vector[Matrix[E, N, G], L]];
-  du: Field[Vector[Matrix[E, N, H], L]];
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
+  du: Field[Vector[TaggedMatrix[E, N, H], L]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Vector[Matrix[R, K], L]] {.untyped.} =
@@ -430,22 +440,22 @@ proc adjointActionTangentOf*[E; N, L: static[int]; G, H; K: static[int]; R](
   eachLink(result, u, du, adjointActionTangent, L)
 
 proc adjointActionCotangent*[E; N: static[int]; G; R; K: static[int]; H](
-  u: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[R, K, H]]
+  u: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[R, K, H]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of the adjoint action of u of sigma, at every site
   result = fieldLike(u, Matrix[E, N])
   eachSite(result, u, sigma, adjointActionCotangent)
 
 proc adjointActionCotangent*[E; N, L: static[int]; G; R; K: static[int]; H](
-  u: Field[Vector[Matrix[E, N, G], L]];
-  sigma: Field[Vector[Matrix[R, K, H], L]]
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
+  sigma: Field[Vector[TaggedMatrix[R, K, H], L]]
 ): Field[Vector[Matrix[E, N], L]] {.untyped.} =
   result = fieldLike(u, Vector[Matrix[E, N], L])
   eachLink(result, u, sigma, adjointActionCotangent, L)
 
 proc adjointActionOf*[E; N: static[int]; G; K: static[int]; R](
-  u: Field[Matrix[E, N, G]];
+  u: Field[TaggedMatrix[E, N, G]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Matrix[R, K]] {.untyped, smooth.} =
@@ -458,7 +468,7 @@ proc adjointActionOf*[E; N: static[int]; G; K: static[int]; R](
     within Accelerator: u.cotangent += g
 
 proc adjointActionOf*[E; N, L: static[int]; G; K: static[int]; R](
-  u: Field[Vector[Matrix[E, N, G], L]];
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
 ): Field[Vector[Matrix[R, K], L]] {.untyped, smooth.} =
@@ -470,124 +480,130 @@ proc adjointActionOf*[E; N, L: static[int]; G; K: static[int]; R](
     within Accelerator: u.cotangent += g
 
 template adjointAction*[E; N: static[int]; G](
-  u: Field[Matrix[E, N, G]]
+  u: Field[TaggedMatrix[E, N, G]]
 ): untyped {.untyped.} =
   ## The real matrix of the adjoint action of u, or of ad u for u of an
   ## algebra, on the coordinates of the algebra, at every site
   block:
-    const dimension = algebraDimension(Matrix[E, N, G])
-    adjointActionOf(u, Dimension[dimension], typeof(realComponent(default(E))))
+    const dimension = algebraDimension(TaggedMatrix[E, N, G])
+    adjointActionOf(
+      u, Dimension[tensorExtent(dimension)], typeof(realComponent(default(E)))
+    )
 
 template adjointAction*[E; N, L: static[int]; G](
-  u: Field[Vector[Matrix[E, N, G], L]]
+  u: Field[Vector[TaggedMatrix[E, N, G], L]]
 ): untyped {.untyped.} =
   ## The adjoint action of u on every link
   block:
-    const dimension = algebraDimension(Matrix[E, N, G])
-    adjointActionOf(u, Dimension[dimension], typeof(realComponent(default(E))))
+    const dimension = algebraDimension(TaggedMatrix[E, N, G])
+    adjointActionOf(
+      u, Dimension[tensorExtent(dimension)], typeof(realComponent(default(E)))
+    )
 
 template adjointActionTangent*[E; N: static[int]; G, H](
-  u: Field[Matrix[E, N, G]];
-  du: Field[Matrix[E, N, H]]
+  u: Field[TaggedMatrix[E, N, G]];
+  du: Field[TaggedMatrix[E, N, H]]
 ): untyped {.untyped.} =
   ## The tangent of the adjoint action of u along du, at every site
   block:
-    const dimension = algebraDimension(Matrix[E, N, G])
-    adjointActionTangentOf(u, du, Dimension[dimension],
+    const dimension = algebraDimension(TaggedMatrix[E, N, G])
+    adjointActionTangentOf(u, du, Dimension[tensorExtent(dimension)],
                            typeof(realComponent(default(E))))
 
 template adjointActionTangent*[E; N, L: static[int]; G, H](
-  u: Field[Vector[Matrix[E, N, G], L]];
-  du: Field[Vector[Matrix[E, N, H], L]]
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
+  du: Field[Vector[TaggedMatrix[E, N, H], L]]
 ): untyped {.untyped.} =
   block:
-    const dimension = algebraDimension(Matrix[E, N, G])
-    adjointActionTangentOf(u, du, Dimension[dimension],
+    const dimension = algebraDimension(TaggedMatrix[E, N, G])
+    adjointActionTangentOf(u, du, Dimension[tensorExtent(dimension)],
                            typeof(realComponent(default(E))))
 
 # Other representations
 
 proc representationTangent*[E; N: static[int]; G, H; U; K: static[int]; I](
-  u: Field[Matrix[E, N, G]];
-  du: Field[Matrix[E, N, H]];
-  target: typedesc[Matrix[U, K, I]]
+  u: Field[TaggedMatrix[E, N, G]];
+  du: Field[TaggedMatrix[E, N, H]];
+  target: typedesc[TaggedMatrix[U, K, I]]
 ): Field[Matrix[E, K]] {.untyped.} =
   ## The tangent of the representation of u along du, at every site
   result = fieldLike(u, Matrix[E, K])
-  eachSiteWith(result, u, du, representationTangent, Matrix[U, K, I])
+  eachSiteWith(result, u, du, representationTangent, TaggedMatrix[U, K, I])
 
 proc representationTangent*[E; N, L: static[int]; G, H; U; K: static[int]; I](
-  u: Field[Vector[Matrix[E, N, G], L]];
-  du: Field[Vector[Matrix[E, N, H], L]];
-  target: typedesc[Matrix[U, K, I]]
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
+  du: Field[Vector[TaggedMatrix[E, N, H], L]];
+  target: typedesc[TaggedMatrix[U, K, I]]
 ): Field[Vector[Matrix[E, K], L]] {.untyped.} =
   result = fieldLike(u, Vector[Matrix[E, K], L])
-  eachLinkWith(result, u, du, representationTangent, Matrix[U, K, I], L)
+  eachLinkWith(result, u, du, representationTangent, TaggedMatrix[U, K, I], L)
 
 proc representationCotangent*[E; N, K: static[int]; G, H; U; I](
-  u: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[E, K, H]];
-  target: typedesc[Matrix[U, K, I]]
+  u: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[E, K, H]];
+  target: typedesc[TaggedMatrix[U, K, I]]
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of the representation of u of sigma, at every site
   result = fieldLike(u, Matrix[E, N])
-  eachSiteWith(result, u, sigma, representationCotangent, Matrix[U, K, I])
+  eachSiteWith(result, u, sigma, representationCotangent, TaggedMatrix[U, K, I])
 
 proc representationCotangent*[E; N, K, L: static[int]; G, H; U; I](
-  u: Field[Vector[Matrix[E, N, G], L]];
-  sigma: Field[Vector[Matrix[E, K, H], L]];
-  target: typedesc[Matrix[U, K, I]]
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
+  sigma: Field[Vector[TaggedMatrix[E, K, H], L]];
+  target: typedesc[TaggedMatrix[U, K, I]]
 ): Field[Vector[Matrix[E, N], L]] {.untyped.} =
   result = fieldLike(u, Vector[Matrix[E, N], L])
-  eachLinkWith(result, u, sigma, representationCotangent, Matrix[U, K, I], L)
+  eachLinkWith(
+    result, u, sigma, representationCotangent, TaggedMatrix[U, K, I], L
+  )
 
 proc representation*[E; N: static[int]; G: LieGroup; U; K: static[int];
                        H: LieGroup](
-  u: Field[Matrix[E, N, G]];
-  target: typedesc[Matrix[U, K, H]]
-): Field[Matrix[E, K, H]] {.untyped, smooth.} =
+  u: Field[TaggedMatrix[E, N, G]];
+  target: typedesc[TaggedMatrix[U, K, H]]
+): Field[TaggedMatrix[E, K, H]] {.untyped, smooth.} =
   ## u in the representation of target, at every site
-  result = fieldLike(u, Matrix[E, K, H])
-  eachSiteWith(result, u, representation, Matrix[U, K, H])
+  result = fieldLike(u, TaggedMatrix[E, K, H])
+  eachSiteWith(result, u, representation, TaggedMatrix[U, K, H])
   tangent = representationTangent(u, u.tangent, target)
   cotangent = proc (sigma: Field[Matrix[E, K]]) =
-    let g = representationCotangent(u, sigma, Matrix[U, K, H])
+    let g = representationCotangent(u, sigma, TaggedMatrix[U, K, H])
     within Accelerator: u.cotangent += g
 
 proc representation*[E; N, L: static[int]; G: LieGroup; U; K: static[int];
                        H: LieGroup](
-  u: Field[Vector[Matrix[E, N, G], L]];
-  target: typedesc[Matrix[U, K, H]]
-): Field[Vector[Matrix[E, K, H], L]] {.untyped, smooth.} =
+  u: Field[Vector[TaggedMatrix[E, N, G], L]];
+  target: typedesc[TaggedMatrix[U, K, H]]
+): Field[Vector[TaggedMatrix[E, K, H], L]] {.untyped, smooth.} =
   ## u in the representation of target on every link
-  result = fieldLike(u, Vector[Matrix[E, K, H], L])
-  eachLinkWith(result, u, representation, Matrix[U, K, H], L)
+  result = fieldLike(u, Vector[TaggedMatrix[E, K, H], L])
+  eachLinkWith(result, u, representation, TaggedMatrix[U, K, H], L)
   tangent = representationTangent(u, u.tangent, target)
   cotangent = proc (sigma: Field[Vector[Matrix[E, K], L]]) =
-    let g = representationCotangent(u, sigma, Matrix[U, K, H])
+    let g = representationCotangent(u, sigma, TaggedMatrix[U, K, H])
     within Accelerator: u.cotangent += g
 
 proc representation*[E; N: static[int]; G; U; K: static[int]; H](
-  x: Field[Matrix[E, N, Algebra[G]]];
-  target: typedesc[Matrix[U, K, Algebra[H]]]
-): Field[Matrix[E, K, Algebra[H]]] {.untyped, smooth.} =
+  x: Field[TaggedMatrix[E, N, Algebra[G]]];
+  target: typedesc[TaggedMatrix[U, K, Algebra[H]]]
+): Field[TaggedMatrix[E, K, Algebra[H]]] {.untyped, smooth.} =
   ## x of an algebra in the representation of target, at every site
-  result = fieldLike(x, Matrix[E, K, Algebra[H]])
-  eachSiteWith(result, x, representation, Matrix[U, K, Algebra[H]])
+  result = fieldLike(x, TaggedMatrix[E, K, Algebra[H]])
+  eachSiteWith(result, x, representation, TaggedMatrix[U, K, Algebra[H]])
   tangent = representationTangent(x, x.tangent, target)
   cotangent = proc (sigma: Field[Matrix[E, K]]) =
-    let g = representationCotangent(x, sigma, Matrix[U, K, Algebra[H]])
+    let g = representationCotangent(x, sigma, TaggedMatrix[U, K, Algebra[H]])
     within Accelerator: x.cotangent += g
 
 proc representation*[E; N, L: static[int]; G; U; K: static[int]; H](
-  x: Field[Vector[Matrix[E, N, Algebra[G]], L]];
-  target: typedesc[Matrix[U, K, Algebra[H]]]
-): Field[Vector[Matrix[E, K, Algebra[H]], L]] {.untyped, smooth.} =
-  result = fieldLike(x, Vector[Matrix[E, K, Algebra[H]], L])
-  eachLinkWith(result, x, representation, Matrix[U, K, Algebra[H]], L)
+  x: Field[Vector[TaggedMatrix[E, N, Algebra[G]], L]];
+  target: typedesc[TaggedMatrix[U, K, Algebra[H]]]
+): Field[Vector[TaggedMatrix[E, K, Algebra[H]], L]] {.untyped, smooth.} =
+  result = fieldLike(x, Vector[TaggedMatrix[E, K, Algebra[H]], L])
+  eachLinkWith(result, x, representation, TaggedMatrix[U, K, Algebra[H]], L)
   tangent = representationTangent(x, x.tangent, target)
   cotangent = proc (sigma: Field[Vector[Matrix[E, K], L]]) =
-    let g = representationCotangent(x, sigma, Matrix[U, K, Algebra[H]])
+    let g = representationCotangent(x, sigma, TaggedMatrix[U, K, Algebra[H]])
     within Accelerator: x.cotangent += g
 
 # Random fields
@@ -624,42 +640,48 @@ proc fillRandom[R, T, M; links: static[int]; algebra: static[bool]](
 
 proc haar*[R, E; N: static[int]; G: LieGroup](
   rng: var Field[R];
-  dst: var Field[Matrix[E, N, G]]
+  dst: var Field[TaggedMatrix[E, N, G]]
 ) {.untyped.} =
   ## Fills dst with Haar-distributed elements of its group, independent at
   ## every site. Collective.
-  fillRandom[R, Matrix[E, N, G], Matrix[E, N, G], 0, false](rng, dst)
+  fillRandom[
+    R, TaggedMatrix[E, N, G], TaggedMatrix[E, N, G], 0, false
+  ](rng, dst)
 
 proc haar*[R, E; N, K: static[int]; G: LieGroup](
   rng: var Field[R];
-  dst: var Field[Vector[Matrix[E, N, G], K]]
+  dst: var Field[Vector[TaggedMatrix[E, N, G], K]]
 ) {.untyped.} =
   ## Fills every link of dst with Haar-distributed elements of its group
-  fillRandom[R, Vector[Matrix[E, N, G], K], Matrix[E, N, G], K, false](
+  fillRandom[
+    R, Vector[TaggedMatrix[E, N, G], K], TaggedMatrix[E, N, G], K, false
+  ](
     rng, dst
   )
 
 proc gaussianAlgebra*[R, E; N: static[int]; G](
   rng: var Field[R];
-  dst: var Field[Matrix[E, N, Algebra[G]]]
+  dst: var Field[TaggedMatrix[E, N, Algebra[G]]]
 ) {.untyped.} =
   ## Fills dst with elements of its algebra whose coordinates are
   ## independent standard normal numbers, density ∝ exp(-|x|²/2) with
   ## |x|² = -2 tr x², at every site. Collective.
-  fillRandom[R, Matrix[E, N, Algebra[G]], Matrix[E, N, Algebra[G]], 0, true](
+  fillRandom[
+    R, TaggedMatrix[E, N, Algebra[G]], TaggedMatrix[E, N, Algebra[G]], 0, true
+  ](
     rng, dst
   )
 
 proc gaussianAlgebra*[R, E; N, K: static[int]; G](
   rng: var Field[R];
-  dst: var Field[Vector[Matrix[E, N, Algebra[G]], K]]
+  dst: var Field[Vector[TaggedMatrix[E, N, Algebra[G]], K]]
 ) {.untyped.} =
   ## Fills every link of dst with Gaussian elements of its algebra, such as
   ## the momenta of hybrid Monte Carlo
   fillRandom[
     R,
-    Vector[Matrix[E, N, Algebra[G]], K],
-    Matrix[E, N, Algebra[G]],
+    Vector[TaggedMatrix[E, N, Algebra[G]], K],
+    TaggedMatrix[E, N, Algebra[G]],
     K,
     true
   ](rng, dst)

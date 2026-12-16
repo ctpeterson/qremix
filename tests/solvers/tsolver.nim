@@ -55,7 +55,7 @@ proc main() =
     parallel for n in grid.sites(Dense):
       let x = grid.globalCoords(n, UnsetParity)
 
-      v[n] = Real[D]((3*x[0] + x[1]*x[0] + 2*x[1]) mod 19 - 9)
+      v[n] = makeReal[D]((3*x[0] + x[1]*x[0] + 2*x[1]) mod 19 - 9)
 
   # Check the operator against an independently indexed scalar stencil.
   op.apply(source, exact)
@@ -77,7 +77,7 @@ proc main() =
         if d == 2: c = (c + 1) mod 8
         if d == 3: c = (c + 7) mod 8
         y += factor*float64((3*a + c*a + 2*c) mod 19 - 9)
-      assert b[n] == Real[D](y)
+      assert b[n] == makeReal[D](y)
 
   let solution = op.solve(result, source)
   assert solution.converged and solution.iterations > 0
@@ -87,7 +87,7 @@ proc main() =
     assert norm2(delta) < 1.0e-16*norm2(exact)
 
   # An operator with one eigenvalue takes one iteration.
-  let diagonal = Diagonal(coefficient: Real[D](2))
+  let diagonal = Diagonal(coefficient: makeReal[D](2))
   var x = exact.newLike()
 
   let solved = diagonal.solve(x, exact)
@@ -98,7 +98,7 @@ proc main() =
 
   var zero = source.newLike()
 
-  zero.fill(Real[D](0))
+  zero.fill(makeReal[D](0))
   let trivial = op.solve(result, zero)
   assert trivial.converged and trivial.iterations == 0 and norm2(result) == 0.0
 

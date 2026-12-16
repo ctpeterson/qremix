@@ -288,9 +288,9 @@ func selectSites[T; N, L: static[int]](
 
 func selectSites[T; N, L: static[int]; G](
   mask: Word[bool, L];
-  a: Matrix[T, N, G],
-  b: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  a: TaggedMatrix[T, N, G],
+  b: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   unrolled(i, N):
     unrolled(j, N):
       result.data[i][j] = selectSites(mask, a.data[i][j], b.data[i][j])
@@ -310,7 +310,7 @@ template packedSite[T; N: static[int]](x: Vector[T, N]): bool {.untyped.} =
   packedSite(default(T))
 
 template packedSite[T; N: static[int]; G](
-  x: Matrix[T, N, G]
+  x: TaggedMatrix[T, N, G]
 ): bool {.untyped.} =
   packedSite(default(T))
 

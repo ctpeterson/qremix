@@ -809,7 +809,7 @@ template stencilPart[T, K, I; N: static[int]](
   )
 
 template stencilPart[T, K, I; N: static[int]; G](
-  v: StencilInput[Matrix[T, N, G], K];
+  v: StencilInput[TaggedMatrix[T, N, G], K];
   n: I;
   entry: StencilPoint;
   i: int,

@@ -362,7 +362,7 @@ func centeredLogTangent[T; N: static[int]](
         m.data[i][j] = g*m.data[i][j]
     result = dl - (2.0*Pi)*productAdjointOf(productOf(v, m), v)
 
-func groupLog[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
+func groupLog[T; N: static[int]; G](u: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   when G is Unitary[Fundamental] and N == 1:
@@ -384,14 +384,14 @@ func groupLog[T; N: static[int]; G](u: Matrix[T, N, G]): Matrix[T, N] {.
   else: generalLog(general(u))
 
 func log*[T; N: static[int]; G: LieGroup](
-  u: Matrix[T, N, G]
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  u: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
   ## The logarithm of u in the algebra of u's group: the principal one,
   ## projected onto the algebra, and for SU(n), n ≥ 3, the one whose
   ## eigenphases add up to zero, so that e^(log u) = u
-  lieAlgebraProjection(groupLog(u), Matrix[T, N, G])
+  lieAlgebraProjection(groupLog(u), TaggedMatrix[T, N, G])
 
-func log*[T; N: static[int]; G](m: Matrix[T, N, G]): Matrix[T, N] {.
+func log*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## The principal logarithm of a matrix that is not of a group
@@ -418,26 +418,26 @@ func groupLogTangent[T; N: static[int]; G](
   else: principalLogTangent(a, da)
 
 func logTangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  dm: Matrix[T, N, H]
+  m: TaggedMatrix[T, N, G];
+  dm: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The tangent of log at m along dm, a general matrix
   when G is LieGroup:
     general(lieAlgebraProjection(
-      groupLogTangent(general(m), general(dm), G), Matrix[T, N, G]
+      groupLogTangent(general(m), general(dm), G), TaggedMatrix[T, N, G]
     ))
   else: principalLogTangent(general(m), general(dm))
 
 func logCotangent*[T; N: static[int]; G, H](
-  m: Matrix[T, N, G];
-  sigma: Matrix[T, N, H]
+  m: TaggedMatrix[T, N, G];
+  sigma: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The cotangent of log at m of sigma: the tangent at m† along sigma, after
   ## projecting sigma onto the algebra for a matrix of a group
   when G is LieGroup:
     groupLogTangent(
       adj(general(m)),
-      general(lieAlgebraProjection(sigma, Matrix[T, N, G])),
+      general(lieAlgebraProjection(sigma, TaggedMatrix[T, N, G])),
       G
     )
   else: principalLogTangent(adj(general(m)), general(sigma))
@@ -488,14 +488,14 @@ func centeredLogFlops*(n, roots, iterations: int; moved, tangent: bool): int =
     else: result += n*n*n*10 + n*n*(multiplyFlops(true) + addFlops(true))
 
 template logOfFlops[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots, iterations: int;
   moved, tangent: bool
 ): int {.untyped.} =
   when G is Unitary[Fundamental] and N == 1 and not tangent: 1
   elif (G is SpecialUnitary[Fundamental] or G is Symplectic[Fundamental] or
         G is SpecialSymplectic[Fundamental]) and N == 2 and not tangent:
-    31 + lieAlgebraProjectionFlops(Matrix[T, N, G])
+    31 + lieAlgebraProjectionFlops(TaggedMatrix[T, N, G])
   elif (G is SpecialOrthogonal[Fundamental] or G is Orthogonal[Fundamental]) and
        N == 2 and not tangent:
     5
@@ -504,7 +504,7 @@ template logOfFlops[T; N: static[int]; G](
   else: generalLogFlops(N, roots, iterations, isComplexType(T), tangent)
 
 template logFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false
@@ -512,11 +512,11 @@ template logFlops*[T; N: static[int]; G](
   ## Real floating-point operations of log for one site of type m
   when G is LieGroup:
     logOfFlops(m, roots, iterations, moved, false) +
-      lieAlgebraProjectionFlops(Matrix[T, N, G])
+      lieAlgebraProjectionFlops(TaggedMatrix[T, N, G])
   else: logOfFlops(m, roots, iterations, moved, false)
 
 template logTangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false
@@ -524,11 +524,11 @@ template logTangentFlops*[T; N: static[int]; G](
   ## Real floating-point operations of logTangent at a site of type m
   when G is LieGroup:
     logOfFlops(m, roots, iterations, moved, true) +
-      lieAlgebraProjectionFlops(Matrix[T, N, G])
+      lieAlgebraProjectionFlops(TaggedMatrix[T, N, G])
   else: logOfFlops(m, roots, iterations, moved, true)
 
 template logCotangentFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   roots: int = 0;
   iterations: int = 0;
   moved: bool = false
@@ -536,5 +536,5 @@ template logCotangentFlops*[T; N: static[int]; G](
   ## Real floating-point operations of logCotangent at a site of type m
   when G is LieGroup:
     logOfFlops(m, roots, iterations, moved, true) +
-      lieAlgebraProjectionFlops(Matrix[T, N, G])
+      lieAlgebraProjectionFlops(TaggedMatrix[T, N, G])
   else: logOfFlops(m, roots, iterations, moved, true)

@@ -70,7 +70,7 @@ func pseudoInverseOf*[T; N: static[int]](
       result.data[i][j] = sum
 
 func pseudoInverse*[T; N: static[int]; G](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   rcond: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The Moore-Penrose pseudo-inverse a⁺ = v s⁺ u† from the singular value
@@ -82,14 +82,16 @@ func pseudoInverse*[T; N: static[int]; G](
   else:
     convertPrecision(Matrix[T, N], pseudoInverseOf(general(widen(a)), rcond))
 
-func pseudoInverse*[T; N: static[int]; G](a: Matrix[T, N, G]): Matrix[T, N] {.
+func pseudoInverse*[T; N: static[int]; G](
+  a: TaggedMatrix[T, N, G]
+): Matrix[T, N] {.
   untyped, acceleratorInline
 .} =
   ## pseudoInverse(a, N ε), with ε that of the precision of a
   pseudoInverse(a, float64(N)*epsilonOf(T))
 
 func leastSquares*[T; N: static[int]; G](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   b: Vector[T, N];
   rcond: float64
 ): Vector[T, N] {.untyped, acceleratorInline.} =
@@ -101,15 +103,15 @@ func leastSquares*[T; N: static[int]; G](
                    pseudoInverseOf(general(widen(a)), rcond)*widen(b))
 
 func leastSquares*[T; N: static[int]; G](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   b: Vector[T, N]
 ): Vector[T, N] {.untyped, acceleratorInline.} =
   ## leastSquares(a, b, N ε), with ε that of the precision of a
   leastSquares(a, b, float64(N)*epsilonOf(T))
 
 func leastSquares*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H];
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H];
   rcond: float64
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## a⁺ b for each column of b
@@ -118,13 +120,13 @@ func leastSquares*[T; N: static[int]; G, H](
                      general(widen(b)))
 
 func leastSquares*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   leastSquares(a, b, float64(N)*epsilonOf(T))
 
 func conditionNumberInto*[T; N: static[int]; G; R](
-  a: Matrix[T, N, G];
+  a: TaggedMatrix[T, N, G];
   k: var R
 ) {.untyped, acceleratorInline.} =
   ## k = conditionNumber(a)
@@ -143,7 +145,7 @@ func conditionNumberInto*[T; N: static[int]; G; R](
                                         s.data[0]/s.data[N - 1], infinity))
 
 template conditionNumber*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## The condition number of a in the 2-norm, the ratio of its largest to its
   ## smallest singular value (Golub and Van Loan, "Matrix Computations", 4th
@@ -160,7 +162,7 @@ template conditionNumber*[T; N: static[int]; G](
 # Operation counts
 
 template pseudoInverseFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of pseudoInverse for one site of type m
   when G is LieGroup: 0
@@ -170,14 +172,14 @@ template pseudoInverseFlops*[T; N: static[int]; G](
              multiplyAddFlops(isComplexType(T)))
 
 template leastSquaresFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   columns: int = 1
 ): int {.untyped.} =
   ## For a right-hand side of that many columns
   pseudoInverseFlops(m) + columns*N*N*multiplyAddFlops(isComplexType(T))
 
 template conditionNumberFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   when G is LieGroup: 0
   else: oneSidedJacobiFlops(N, isComplexType(T), false) + 1

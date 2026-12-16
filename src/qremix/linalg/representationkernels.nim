@@ -65,8 +65,8 @@ type
 
 func product[T; N: static[int]; G, H; P](
   mode: typedesc[P];
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, H];
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H];
   p, k, q, l: int
 ): T {.untyped, acceleratorInline.} =
   when P is TangentProduct:
@@ -75,8 +75,8 @@ func product[T; N: static[int]; G, H; P](
 
 func plainProduct[T; N: static[int]; G, H; P](
   mode: typedesc[P];
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, H];
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H];
   p, k, q, l: int
 ): T {.untyped, acceleratorInline.} =
   ## u_pk u_ql, or its derivative, without a conjugate
@@ -92,11 +92,11 @@ func cartanScale(k: int): float64 {.acceleratorInline.} =
 # The adjoint representation of the group
 
 func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
-  r: var Matrix[E, K, I];
+  r: var TaggedMatrix[E, K, I];
   tag: typedesc[S];
   mode: typedesc[P];
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, H]
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H]
 ) {.untyped, acceleratorInline.} =
   ## Ad(u) of the group of tag S, U(n), SU(n), O(n) or SO(n), with
   ## GroupProduct, or its derivative along du with TangentProduct: column b
@@ -210,7 +210,7 @@ func adjointStructuredInto*[T, E; N, K: static[int]; G, H, I; S, P](
 # The adjoint representation of the algebra
 
 func commutatorEntry[T; N: static[int]; G](
-  x: Matrix[T, N, G];
+  x: TaggedMatrix[T, N, G];
   kind, i, j, p, q: int
 ): T {.untyped, acceleratorInline.} =
   ## Entry (p, q) of [x, t] for the generator t of kind 0, (E_ji - E_ij)/2 of
@@ -242,9 +242,9 @@ func commutatorEntry[T; N: static[int]; G](
   s
 
 func adjointAlgebraStructuredInto*[T, E; N, K: static[int]; G, H; S](
-  r: var Matrix[E, K, H];
+  r: var TaggedMatrix[E, K, H];
   tag: typedesc[S];
-  x: Matrix[T, N, G];
+  x: TaggedMatrix[T, N, G];
   antihermitian: bool
 ) {.untyped, acceleratorInline.} =
   ## ad(x) of the algebra of tag S, of U(n), SU(n), O(n) or SO(n): column b
@@ -305,11 +305,11 @@ func adjointAlgebraStructuredInto*[T, E; N, K: static[int]; G, H; S](
 # order (1, 0), (2, 0), (2, 1), ..., then E_dd for the symmetric one
 
 func twoIndexStructuredInto*[T; N, K: static[int]; G, H, I; S, P](
-  r: var Matrix[T, K, I];
+  r: var TaggedMatrix[T, K, I];
   tag: typedesc[S];
   mode: typedesc[P];
-  u: Matrix[T, N, G];
-  du: Matrix[T, N, H]
+  u: TaggedMatrix[T, N, G];
+  du: TaggedMatrix[T, N, H]
 ) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† u e_B uᵀ), or its derivative along du: u_ik u_jl ±
   ## u_il u_jk for A = (i, j) and B = (k, l), sqrt(2) u_id u_jd and
@@ -346,9 +346,9 @@ func twoIndexStructuredInto*[T; N, K: static[int]; G, H, I; S, P](
         r.data[pairs + e][pairs + d] = plainProduct(P, u, du, e, d, e, d)
 
 func twoIndexAlgebraStructuredInto*[T; N, K: static[int]; G, H; S](
-  r: var Matrix[T, K, H];
+  r: var TaggedMatrix[T, K, H];
   tag: typedesc[S];
-  x: Matrix[T, N, G]
+  x: TaggedMatrix[T, N, G]
 ) {.untyped, acceleratorInline.} =
   ## r_AB = tr(e_A† (x e_B + e_B xᵀ)): x_jl δ_ik ± x_jk δ_il + x_ik δ_jl ±
   ## x_il δ_jk for A = (i, j) and B = (k, l), and the like for the
@@ -402,9 +402,9 @@ func twoIndexAlgebraStructuredInto*[T; N, K: static[int]; G, H; S](
 # constants
 
 func adjointAlgebraSmallInto*[T, E; N, K: static[int]; G, H; S](
-  r: var Matrix[E, K, H];
+  r: var TaggedMatrix[E, K, H];
   tag: typedesc[S];
-  x: Matrix[T, N, G];
+  x: TaggedMatrix[T, N, G];
   antihermitian: bool
 ) {.untyped, acceleratorInline.} =
   ## ad(x) of su(2) or su(3): ad(x)_ab = Σ_c f_cba x^c, with the coordinates

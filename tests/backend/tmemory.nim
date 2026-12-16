@@ -41,7 +41,7 @@ proc testReuse() =
   let grid = newLattice([16, 8])
   var x = grid.newField(Real[D])
 
-  x.fill(Real[D](2.0))
+  x.fill(makeReal[D](2.0))
 
   let
     norm = measure(x)
@@ -70,7 +70,7 @@ proc testRelease() =
 
   block:
     var x = grid.newField(Real[D])
-    x.fill(Real[D](1.0))
+    x.fill(makeReal[D](1.0))
 
   let after = deviceMemory()
 
@@ -91,7 +91,7 @@ proc testPressure() =
     within Accelerator:
       var v = f.view(WriteDiscard)
       parallel for n in grid.sites(Dense):
-        v[n] = Real[D](grid.globalLinear(n, UnsetParity) + i)
+        v[n] = makeReal[D](grid.globalLinear(n, UnsetParity) + i)
     fields.add(ensureMove f)
 
   for epoch in 0..<3:
@@ -104,7 +104,7 @@ proc testPressure() =
         let v = total.view(Read)
         for n in grid.sites(Dense):
           let x = 2*grid.globalLinear(n, UnsetParity) + i + j
-          require(v[n] == Real[D](x), "a field changed as it moved")
+          require(v[n] == makeReal[D](x), "a field changed as it moved")
 
   let after = deviceMemory()
 
@@ -130,12 +130,12 @@ proc testHalo() =
   within Accelerator:
     var v = x.view(WriteDiscard)
     parallel for n in grid.sites(Dense):
-      v[n] = Real[D](grid.coordinate(n, 0, UnsetParity))
+      v[n] = makeReal[D](grid.coordinate(n, 0, UnsetParity))
 
   sequester Halo(stencil):
     exchange(x)
     for epoch in 0..<3:
-      other.fill(Real[D](float64(epoch)))
+      other.fill(makeReal[D](float64(epoch)))
       within Accelerator:
         let
           v = x.view(Read)
@@ -146,7 +146,7 @@ proc testHalo() =
         let w = y.view(Read)
         for n in grid.sites(Dense):
           let next = (grid.coordinate(n, 0, UnsetParity) + 1) mod width
-          require(w[n] == Real[D](next), "wrong halo")
+          require(w[n] == makeReal[D](next), "wrong halo")
 
 remix.init()
 testReuse()

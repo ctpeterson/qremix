@@ -86,7 +86,7 @@ type
   Scope = ref ScopeState
 
 type
-  Context* {.plugin: "../compiler/outline".} = object
+  Context* = object
     ## What `within` opens. It holds the buffers of its views until it ends.
     scope: nil Scope
   ParallelRegion = object
@@ -101,7 +101,7 @@ type
 type
   StorageOwner = object
     buffer: Buffer
-  Field*[T] = object
+  Field*[T] {.plugin: "../compiler/copydecls".} = object
     ## Owns storage for scalar sites of type T in the selected layout.
     owner: StorageOwner
     grid: Lattice[RemixLanes]
@@ -325,7 +325,7 @@ func leafBytes[T; N: static[int]](
   leafBytes(value.data[0])
 
 func leafBytes[T; N: static[int]; G](
-  value: Matrix[T, N, G]
+  value: TaggedMatrix[T, N, G]
 ): int {.untyped, acceleratorInline.} =
   leafBytes(value.data[0][0])
 
@@ -413,16 +413,21 @@ template remixStatements*(
   body: untyped
 ) {.plugin: "../compiler/remixstatements".}
 
+template outlineRegion(
+  library: typedesc; body: typed
+) {.plugin: "../compiler/outline".}
+
 template within*(target: untyped; body: untyped) {.untyped.} =
   ## Open a lexical execution context and finish its submitted work on exit.
-  block:
-    const executionLocation {.inject.} = target
-    var executionContext {.inject.} = newContext(target)
+  outlineRegion(Context):
+    block:
+      const executionLocation {.inject.} = target
+      var executionContext {.inject.} = newContext(target)
 
-    when target == Accelerator:
-      let acceleratorRegion = AcceleratorRegion()
-      remixStatements(Context, body)
-    else: remixStatements(Context, body)
+      when target == Accelerator:
+        let acceleratorRegion = AcceleratorRegion()
+        remixStatements(Context, body)
+      else: remixStatements(Context, body)
 
 template lowerParallel(
   context: typedesc,
@@ -457,11 +462,13 @@ template reduction(how, body: untyped): untyped {.untyped.} =
       lowerReduction(Context, SiteKind, how, body)
   else: {.error: "site loop requires a lexical execution context".}
 
-template reduce*(how, body: untyped): untyped {.untyped.} =
-  ## A reduce loop for the largest or smallest number, with `reduce(max) for`
-  ## or `reduce(min) for`, or for the sums of the blocks of a coarser lattice,
-  ## with `reduce(coarse) for`, a new field on coarse
-  reduction(how, body)
+template reduce*(target, body: untyped) {.untyped.} =
+  ## Sum the values returned by the sites into target.
+  target = reduction(sum, body)
+
+template remixBlockSum*(coarse, body: untyped): untyped {.untyped.} =
+  ## A sum with a newly allocated destination on coarse.
+  reduction(coarse, body)
 
 template lowerReductionInto(
   context: typedesc,
@@ -471,7 +478,7 @@ template lowerReductionInto(
 ) {.plugin: "../compiler/parallel".}
 
 template remixReduceInto*(target, how, body: untyped) {.untyped.} =
-  ## `target := reduce(coarse) for ...`: the sums of the blocks of coarse
+  ## `target.reduce(coarse) for ...`: the sums of the blocks of coarse
   ## written to target, a field on coarse
   when declared(executionLocation):
     block:
@@ -483,7 +490,8 @@ template reduce*(body: untyped): untyped {.untyped.} =
   ## A parallel loop that returns the sum of what its sites return, over all
   ## ranks:
   ##
-  ##   let energy = reduce for n in l.sites(Packed):
+  ##   var energy: float64
+  ##   energy.reduce for n in l.sites(Packed):
   ##     return 0.5*norm2(p[n])
   ##
   ## Sites can return several numbers, (a, b), and can write to views too. All

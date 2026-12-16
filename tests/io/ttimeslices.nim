@@ -72,8 +72,8 @@ proc run() {.raises.} =
       let x = grid.globalLinear(n, UnsetParity)
       var sample = default(Vector[Real[S], 2])
 
-      sample[0] = Real[S](x)
-      sample[1] = Real[S](-x) - Real[S](0.125)
+      sample[0] = makeReal[S](x)
+      sample[1] = makeReal[S](-x) - makeReal[S](0.125)
       v[n] = sample
 
   sequester IO[Update](name):
@@ -89,12 +89,13 @@ proc run() {.raises.} =
       let x = grid.globalCoords(n, UnsetParity)
 
       if x[2] == 1 or x[2] == 3:
-        let expected = Real[S](grid.globalLinear(n, UnsetParity))
+        let expected = makeReal[S](grid.globalLinear(n, UnsetParity))
 
-        require(v[n][0] == expected and v[n][1] == -expected - Real[S](0.125),
+        require(v[n][0] == expected and
+          v[n][1] == -expected - makeReal[S](0.125),
                 "timeslice value")
       else:
-        require(v[n][0] == Real[S](0) and v[n][1] == Real[S](0),
+        require(v[n][0] == makeReal[S](0) and v[n][1] == makeReal[S](0),
                 "untouched slice")
 
   if worldRank() == 0:
@@ -123,7 +124,7 @@ proc run() {.raises.} =
         inside = x[0] in 1..5 and x[1] in 1..3*ranks and x[2] in 1..2
 
       if inside or x[2] == 1 or x[2] == 3:
-        require(v[n][0] == Real[S](grid.globalLinear(n, UnsetParity)),
+        require(v[n][0] == makeReal[S](grid.globalLinear(n, UnsetParity)),
                 "rectangular read/write")
 
   barrier()

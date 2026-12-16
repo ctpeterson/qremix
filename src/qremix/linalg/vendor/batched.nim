@@ -28,7 +28,7 @@ SOFTWARE.
 ## the GPU's vendor: rocBLAS and rocSOLVER for HIP, cuBLAS and cuSOLVER for
 ## CUDA. Each procedure takes the matrices of every site at once, as one batch.
 ##
-## A field's sites hold `Matrix[E, N, G]`, or `Vector[Matrix[E, N, G], K]` as
+## Sites hold `TaggedMatrix[E, N, G]`, or `Vector[TaggedMatrix[E, N, G], K]` as
 ## a gauge field does, for real or complex E at any precision and matrices of
 ## any set G. A kernel copies the matrices, column by column, into a batch in
 ## a lexicographic field of the same lattice. The vendor routine works on the
@@ -166,16 +166,16 @@ template requireVendor() =
 # The numbers that a batch holds, for products and LU factors, and for
 # eigensystems and singular value decompositions. Only their types count.
 
-func linear(x: Real[H]): Real[S] = Real[S](0)
+func linear(x: Real[H]): Real[S] = makeReal[S](0)
 func linear(x: Real[S]): Real[S] = x
 func linear(x: Real[D]): Real[D] = x
-func linear(x: Complex[H]): Complex[S] = Complex[S](0)
+func linear(x: Complex[H]): Complex[S] = makeComplex[S](0)
 func linear(x: Complex[S]): Complex[S] = x
 func linear(x: Complex[D]): Complex[D] = x
 
-func iterative[P: static[int]](x: Real[P]): Real[D] = Real[D](0)
+func iterative[P: static[int]](x: Real[P]): Real[D] = makeReal[D](0)
 
-func iterative[P: static[int]](x: Complex[P]): Complex[D] = Complex[D](0)
+func iterative[P: static[int]](x: Complex[P]): Complex[D] = makeComplex[D](0)
 
 func conjugated[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} = x
 
@@ -208,7 +208,7 @@ proc matrixCount[F](a: Field[F]; perSite: int): int =
 
 proc gatherColumns[E, C: VendorElement; N: static[int]; G](
   batch: var Field[Matrix[C, N]];
-  a: Field[Matrix[E, N, G]]
+  a: Field[TaggedMatrix[E, N, G]]
 ) {.untyped.} =
   let l = a.lattice
   within Accelerator:
@@ -221,7 +221,7 @@ proc gatherColumns[E, C: VendorElement; N: static[int]; G](
 
 proc gatherColumns[E, C: VendorElement; N, K: static[int]; G](
   batch: var Field[Vector[Matrix[C, N], K]];
-  a: Field[Vector[Matrix[E, N, G], K]]
+  a: Field[Vector[TaggedMatrix[E, N, G], K]]
 ) {.untyped.} =
   let l = a.lattice
   within Accelerator:
@@ -235,7 +235,7 @@ proc gatherColumns[E, C: VendorElement; N, K: static[int]; G](
           for j in 0..<N: y[n][k][j, i] = convertPrecision(C, m[i, j])
 
 proc scatterColumns[C, E: VendorElement; N: static[int]; G](
-  a: var Field[Matrix[E, N, G]];
+  a: var Field[TaggedMatrix[E, N, G]];
   batch: Field[Matrix[C, N]];
   adjoined: bool
 ) {.untyped.} =
@@ -253,7 +253,7 @@ proc scatterColumns[C, E: VendorElement; N: static[int]; G](
           else: y[n][i, j] = convertPrecision(E, x[n][j, i])
 
 proc scatterColumns[C, E: VendorElement; N, K: static[int]; G](
-  a: var Field[Vector[Matrix[E, N, G], K]];
+  a: var Field[Vector[TaggedMatrix[E, N, G], K]];
   batch: Field[Vector[Matrix[C, N], K]];
   adjoined: bool
 ) {.untyped.} =
@@ -348,7 +348,7 @@ proc failures[I: int32](info: Field[I]): int {.untyped.} =
   result = 0
   within Accelerator:
     let z = info.view(Read)
-    result = reduce for n in l.sites(Dense):
+    result.reduce for n in l.sites(Dense):
       return z[n] != 0
 
 proc failures[K: static[int]](info: Field[Vector[int32, K]]): int {.untyped.} =
@@ -356,7 +356,7 @@ proc failures[K: static[int]](info: Field[Vector[int32, K]]): int {.untyped.} =
   result = 0
   within Accelerator:
     let z = info.view(Read)
-    result = reduce for n in l.sites(Dense):
+    result.reduce for n in l.sites(Dense):
       let outcomes = z[n]
       var failed = 0
       for k in 0..<K:
@@ -528,8 +528,8 @@ template decomposed(u, s, v, a, wanted, C, N, K, B, V, I: untyped) {.untyped.} =
 
 proc vendorProduct*[E: VendorElement; N: static[int]; GA, GB](
   c: var Field[Matrix[E, N]];
-  a: Field[Matrix[E, N, GA]];
-  b: Field[Matrix[E, N, GB]];
+  a: Field[TaggedMatrix[E, N, GA]];
+  b: Field[TaggedMatrix[E, N, GB]];
   formA, formB = Plain
 ) {.untyped.} =
   ## c = formA(a) formB(b), by the vendor's strided batched GEMM: rocBLAS's
@@ -539,8 +539,8 @@ proc vendorProduct*[E: VendorElement; N: static[int]; GA, GB](
   multiplied(c, a, b, formA, formB, C, N, 1, Matrix[C, N])
 
 proc vendorProduct*[E: VendorElement; N: static[int]; G: LieGroup](
-  c: var Field[Matrix[E, N, G]];
-  a, b: Field[Matrix[E, N, G]];
+  c: var Field[TaggedMatrix[E, N, G]];
+  a, b: Field[TaggedMatrix[E, N, G]];
   formA, formB = Plain
 ) {.untyped.} =
   ## The product of elements of one group, in the group: its transposes and
@@ -550,7 +550,7 @@ proc vendorProduct*[E: VendorElement; N: static[int]; G: LieGroup](
 
 proc vendorInverse*[E: VendorElement; N: static[int]; G](
   r: var Field[Matrix[E, N]];
-  a: Field[Matrix[E, N, G]]
+  a: Field[TaggedMatrix[E, N, G]]
 ): int {.untyped.} =
   ## r = a⁻¹, from LU factors with partial pivoting (Golub and Van Loan,
   ## Matrix Computations, 4th ed., 2013, sections 3.2 and 3.4) by inverting U
@@ -562,8 +562,8 @@ proc vendorInverse*[E: VendorElement; N: static[int]; G](
   inverted(r, a, C, N, 1, Matrix[C, N], Vector[int32, N], int32)
 
 proc vendorInverse*[E: VendorElement; N: static[int]; G: LieGroup](
-  r: var Field[Matrix[E, N, G]];
-  a: Field[Matrix[E, N, G]]
+  r: var Field[TaggedMatrix[E, N, G]];
+  a: Field[TaggedMatrix[E, N, G]]
 ): int {.untyped.} =
   ## The inverse of elements of a group, in the group. Their adjoint or
   ## transpose is the same, and cheaper.
@@ -572,7 +572,7 @@ proc vendorInverse*[E: VendorElement; N: static[int]; G: LieGroup](
 
 proc vendorSolve*[E: VendorElement; N: static[int]; G](
   x: var Field[Vector[E, N]];
-  a: Field[Matrix[E, N, G]];
+  a: Field[TaggedMatrix[E, N, G]];
   b: Field[Vector[E, N]]
 ): int {.untyped.} =
   ## x with a x = b, by LU factors of a with partial pivoting and forward and
@@ -587,8 +587,8 @@ proc vendorSolve*[E: VendorElement; N: static[int]; G](
 
 proc vendorSolve*[E: VendorElement; N: static[int]; G, GB](
   x: var Field[Matrix[E, N]];
-  a: Field[Matrix[E, N, G]];
-  b: Field[Matrix[E, N, GB]]
+  a: Field[TaggedMatrix[E, N, G]];
+  b: Field[TaggedMatrix[E, N, GB]]
 ): int {.untyped.} =
   ## x with a x = b for a matrix b, in the same way
   type C = typeof(linear(default(E)))
@@ -598,7 +598,7 @@ proc vendorSolve*[E: VendorElement; N: static[int]; G, GB](
 
 proc vendorDeterminant*[E: VendorElement; N: static[int]; G](
   d: var Field[E];
-  a: Field[Matrix[E, N, G]]
+  a: Field[TaggedMatrix[E, N, G]]
 ) {.untyped.} =
   ## d = det a: the product of the diagonal of U in a's LU factors with
   ## partial pivoting, negated for each row exchange (Golub and Van Loan,
@@ -610,7 +610,7 @@ proc vendorDeterminant*[E: VendorElement; N: static[int]; G](
 
 proc vendorEigenvalues*[E: VendorElement; R; N: static[int]; G](
   values: var Field[Vector[R, N]];
-  h: Field[Matrix[E, N, G]]
+  h: Field[TaggedMatrix[E, N, G]]
 ): int {.untyped.} =
   ## The eigenvalues of each Hermitian (real symmetric) matrix, from its lower
   ## triangle, in ascending order, computed in double precision. On HIP by
@@ -634,7 +634,7 @@ proc vendorEigenvalues*[E: VendorElement; R; N: static[int]; G](
 proc vendorEigensystem*[E: VendorElement; R; N: static[int]; G](
   values: var Field[Vector[R, N]];
   vectors: var Field[Matrix[E, N]];
-  h: Field[Matrix[E, N, G]]
+  h: Field[TaggedMatrix[E, N, G]]
 ): int {.untyped.} =
   ## The eigenvalues as vendorEigenvalues gives them, and the eigenvectors as
   ## the columns of a unitary (orthogonal) matrix V, with h = V diag(values) V†.
@@ -647,7 +647,7 @@ proc vendorEigensystem*[E: VendorElement; R; N: static[int]; G](
 
 proc vendorSingularValues*[E: VendorElement; R; N: static[int]; G](
   s: var Field[Vector[R, N]];
-  a: Field[Matrix[E, N, G]]
+  a: Field[TaggedMatrix[E, N, G]]
 ): int {.untyped.} =
   ## The singular values of each matrix, in descending order, computed in
   ## double precision. On HIP by rocSOLVER's gesvd: Golub-Kahan reduction to
@@ -672,7 +672,7 @@ proc vendorSingularValueDecomposition*[E: VendorElement; R; N: static[int]; G](
   u: var Field[Matrix[E, N]];
   s: var Field[Vector[R, N]];
   v: var Field[Matrix[E, N]];
-  a: Field[Matrix[E, N, G]]
+  a: Field[TaggedMatrix[E, N, G]]
 ): int {.untyped.} =
   ## The singular values as vendorSingularValues gives them, and unitary
   ## (orthogonal) U and V with a = U diag(s) V†. Their columns are the left
@@ -689,16 +689,16 @@ proc vendorSingularValueDecomposition*[E: VendorElement; R; N: static[int]; G](
 
 proc vendorProduct*[E: VendorElement; N, K: static[int]; GA, GB](
   c: var Field[Vector[Matrix[E, N], K]];
-  a: Field[Vector[Matrix[E, N, GA], K]];
-  b: Field[Vector[Matrix[E, N, GB], K]];
+  a: Field[Vector[TaggedMatrix[E, N, GA], K]];
+  b: Field[Vector[TaggedMatrix[E, N, GB], K]];
   formA, formB = Plain
 ) {.untyped.} =
   type C = typeof(linear(default(E)))
   multiplied(c, a, b, formA, formB, C, N, K, Vector[Matrix[C, N], K])
 
 proc vendorProduct*[E: VendorElement; N, K: static[int]; G: LieGroup](
-  c: var Field[Vector[Matrix[E, N, G], K]];
-  a, b: Field[Vector[Matrix[E, N, G], K]];
+  c: var Field[Vector[TaggedMatrix[E, N, G], K]];
+  a, b: Field[Vector[TaggedMatrix[E, N, G], K]];
   formA, formB = Plain
 ) {.untyped.} =
   type C = typeof(linear(default(E)))
@@ -706,7 +706,7 @@ proc vendorProduct*[E: VendorElement; N, K: static[int]; G: LieGroup](
 
 proc vendorInverse*[E: VendorElement; N, K: static[int]; G](
   r: var Field[Vector[Matrix[E, N], K]];
-  a: Field[Vector[Matrix[E, N, G], K]]
+  a: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): int {.untyped.} =
   type C = typeof(linear(default(E)))
   inverted(
@@ -715,8 +715,8 @@ proc vendorInverse*[E: VendorElement; N, K: static[int]; G](
   )
 
 proc vendorInverse*[E: VendorElement; N, K: static[int]; G: LieGroup](
-  r: var Field[Vector[Matrix[E, N, G], K]];
-  a: Field[Vector[Matrix[E, N, G], K]]
+  r: var Field[Vector[TaggedMatrix[E, N, G], K]];
+  a: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): int {.untyped.} =
   type C = typeof(linear(default(E)))
   inverted(
@@ -726,7 +726,7 @@ proc vendorInverse*[E: VendorElement; N, K: static[int]; G: LieGroup](
 
 proc vendorSolve*[E: VendorElement; N, K: static[int]; G](
   x: var Field[Vector[Vector[E, N], K]];
-  a: Field[Vector[Matrix[E, N, G], K]];
+  a: Field[Vector[TaggedMatrix[E, N, G], K]];
   b: Field[Vector[Vector[E, N], K]]
 ): int {.untyped.} =
   type C = typeof(linear(default(E)))
@@ -737,8 +737,8 @@ proc vendorSolve*[E: VendorElement; N, K: static[int]; G](
 
 proc vendorSolve*[E: VendorElement; N, K: static[int]; G, GB](
   x: var Field[Vector[Matrix[E, N], K]];
-  a: Field[Vector[Matrix[E, N, G], K]];
-  b: Field[Vector[Matrix[E, N, GB], K]]
+  a: Field[Vector[TaggedMatrix[E, N, G], K]];
+  b: Field[Vector[TaggedMatrix[E, N, GB], K]]
 ): int {.untyped.} =
   type C = typeof(linear(default(E)))
   solved(
@@ -748,7 +748,7 @@ proc vendorSolve*[E: VendorElement; N, K: static[int]; G, GB](
 
 proc vendorDeterminant*[E: VendorElement; N, K: static[int]; G](
   d: var Field[Vector[E, K]];
-  a: Field[Vector[Matrix[E, N, G], K]]
+  a: Field[Vector[TaggedMatrix[E, N, G], K]]
 ) {.untyped.} =
   type C = typeof(linear(default(E)))
   determined(
@@ -758,7 +758,7 @@ proc vendorDeterminant*[E: VendorElement; N, K: static[int]; G](
 
 proc vendorEigenvalues*[E: VendorElement; R; N, K: static[int]; G](
   values: var Field[Vector[Vector[R, N], K]];
-  h: Field[Vector[Matrix[E, N, G], K]]
+  h: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): int {.untyped.} =
   when R isnot typeof(norm2(default(E))):
     {.error: "eigenvalues are the real numbers of the matrices' precision".}
@@ -772,7 +772,7 @@ proc vendorEigenvalues*[E: VendorElement; R; N, K: static[int]; G](
 proc vendorEigensystem*[E: VendorElement; R; N, K: static[int]; G](
   values: var Field[Vector[Vector[R, N], K]];
   vectors: var Field[Vector[Matrix[E, N], K]];
-  h: Field[Vector[Matrix[E, N, G], K]]
+  h: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): int {.untyped.} =
   when R isnot typeof(norm2(default(E))):
     {.error: "eigenvalues are the real numbers of the matrices' precision".}
@@ -784,7 +784,7 @@ proc vendorEigensystem*[E: VendorElement; R; N, K: static[int]; G](
 
 proc vendorSingularValues*[E: VendorElement; R; N, K: static[int]; G](
   s: var Field[Vector[Vector[R, N], K]];
-  a: Field[Vector[Matrix[E, N, G], K]]
+  a: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): int {.untyped.} =
   when R isnot typeof(norm2(default(E))):
     {.error: "singular values are the real numbers of the precision".}
@@ -803,7 +803,7 @@ proc vendorSingularValueDecomposition*[
   u: var Field[Vector[Matrix[E, N], K]];
   s: var Field[Vector[Vector[R, N], K]];
   v: var Field[Vector[Matrix[E, N], K]];
-  a: Field[Vector[Matrix[E, N, G], K]]
+  a: Field[Vector[TaggedMatrix[E, N, G], K]]
 ): int {.untyped.} =
   when R isnot typeof(norm2(default(E))):
     {.error: "singular values are the real numbers of the precision".}

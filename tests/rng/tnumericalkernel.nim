@@ -38,9 +38,9 @@ func noise(site: uint64; seed: uint64): Complex[H] =
   var
     phil = siteStream(Philox4x64, seed, site)
     fry = siteStream(Threefry4x64, seed, site)
-  let a = Complex[H](phil.uniform(), fry.gaussian())
+  let a = makeComplex[H](phil.uniform(), fry.gaussian())
 
-  a*Complex[H](1.5, -0.25)
+  a*makeComplex[H](1.5, -0.25)
 
 remix.init()
 let
@@ -55,10 +55,11 @@ var
 field.setParity(Odd)
 broadcast(seed)
 within Accelerator:
+  let sharedSeed = seed
   var w = field.view(WriteDiscard)
 
   parallel for n in cb.sites(Dense):
-    w[n] = noise(uint64(cb.globalLinear(n, Odd)), seed)
+    w[n] = noise(uint64(cb.globalLinear(n, Odd)), sharedSeed)
 
 residual.setParity(Odd)
 within Accelerator:
@@ -67,14 +68,14 @@ within Accelerator:
   parallel for n in cb.sites(Dense):
     let
       sign = if (n.slot and 1) == 0: 1.0 else: -1.0
-      h = Real[H](sign*1.015625)
+      h = makeReal[H](sign*1.015625)
       f = float32(sign*1.0001220703125)
       d = sign*1.000000007450580596923828125
     var rs = default(Vector[Real[D], 3])
 
-    rs[0] = widen(fma(h, h, Real[H](-1.03125)))
-    rs[1] = Real[D](float64(fma(f, f, -1.000244140625'f32)))
-    rs[2] = Real[D](fma(d, d, -1.00000001490116119384765625))
+    rs[0] = widen(fma(h, h, makeReal[H](-1.03125)))
+    rs[1] = makeReal[D](float64(fma(f, f, -1.000244140625'f32)))
+    rs[2] = makeReal[D](fma(d, d, -1.00000001490116119384765625))
     w[n] = rs
 
 within Host:

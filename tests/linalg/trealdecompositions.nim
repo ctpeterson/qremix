@@ -87,9 +87,9 @@ func transposeError[N: static[int]](a: Matrix[Complex[D], N]): float64 {.
   var e = 0.0
   for i in 0..<N:
     for j in 0..<N:
-      var s = Complex[D](0, 0)
+      var s = makeComplex[D](0, 0)
       for k in 0..<N: s = s + a[k, i]*a[k, j]
-      if i == j: s = s - Complex[D](1, 0)
+      if i == j: s = s - makeComplex[D](1, 0)
       e += norm2(s).toDouble
   sqrt(e)
 
@@ -191,7 +191,7 @@ func errorOf[E; N, K: static[int]](
   for i in 0..<N:
     for j in 0..<N:
       for k in 0..<N: h[i, j] = h[i, j] + a[k, i]*a[k, j]
-    h[i, i] = h[i, i] + Complex[D](0.5*size*size, 0)
+    h[i, i] = h[i, i] + makeComplex[D](0.5*size*size, 0)
   var shape = 0.0
   for i in 0..<N:
     shape += abs(lower[i, i].re - 1.0) + max(-r[i, i].re, 0.0)

@@ -86,16 +86,16 @@ import qremix/linalg/representations
 {.pragma: acceleratorInline, inline.} # qremix/backend/accelerator
 
 template algebraDimension*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## The dimension of the Lie algebra of the group of M, which is the number
   ## of its generators and of the coordinates of its algebra elements:
   ## n² - 1 for SU(n) in any representation. A constant, like
   ## fundamentalSize.
-  algebraDimensionOf(groupKind(G), fundamentalSize(Matrix[T, N, G]))
+  algebraDimensionOf(groupKind(G), fundamentalSize(TaggedMatrix[T, N, G]))
 
 func generatorNormalization*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   a: int
 ): float64 {.untyped.} =
   ## κ_a = 2 Re tr(t_a† t_a) for the generator a in the representation of M:
@@ -103,17 +103,17 @@ func generatorNormalization*[T; N: static[int]; G](
   ## maps to zero
   const
     group = groupKind(G)
-    n = fundamentalSize(Matrix[T, N, G])
+    n = fundamentalSize(TaggedMatrix[T, N, G])
   normalizationOf(group, representationKind(G), n, isCentral(group, n, a))
 
 {.push noinit.}
 
 func generatorsOf*[T; N: static[int]; G: LieGroup; K: static[int]](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   size: typedesc[Dimension[K]]
-): array[K, Matrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
+): array[K, TaggedMatrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
   ## The generators for the matrices of m. `generators` computes the size.
-  const n = fundamentalSize(Matrix[T, N, G])
+  const n = fundamentalSize(TaggedMatrix[T, N, G])
   type R = typeof(realComponent(default(T)))
   var
     x = default(Vector[R, K])
@@ -126,10 +126,10 @@ func generatorsOf*[T; N: static[int]; G: LieGroup; K: static[int]](
     representAlgebraInto(result[a], G, t, true)
 
 func generatorsOf*[T; N: static[int]; G; K: static[int]](
-  m: typedesc[Matrix[T, N, Algebra[G]]];
+  m: typedesc[TaggedMatrix[T, N, Algebra[G]]];
   size: typedesc[Dimension[K]]
-): array[K, Matrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
-  generatorsOf(Matrix[T, N, G], Dimension[K])
+): array[K, TaggedMatrix[T, N, Algebra[G]]] {.untyped, acceleratorInline.} =
+  generatorsOf(TaggedMatrix[T, N, G], Dimension[K])
 
 {.pop.}
 
@@ -141,10 +141,10 @@ template generators*(m: typedesc): untyped {.untyped.} =
   ## `SpecialUnitaryAlgebraMatrix[D, 3]`. They are pure numbers of the
   ## indices, so a kernel can use them, and a compiler can fold them.
   const dimension = algebraDimension(m)
-  generatorsOf(m, Dimension[dimension])
+  generatorsOf(m, Dimension[tensorExtent(dimension)])
 
 func structureConstantsOf*[T; N: static[int]; G; K: static[int]](
-  m: typedesc[Matrix[T, N, G]];
+  m: typedesc[TaggedMatrix[T, N, G]];
   size: typedesc[Dimension[K]]
 ): array[K, array[K, array[K, float64]]] {.untyped.} =
   ## The structure constants for the matrices of m: f_abc =
@@ -152,7 +152,7 @@ func structureConstantsOf*[T; N: static[int]; G; K: static[int]](
   ## `structureConstants` computes the size.
   const
     group = groupKind(G)
-    n = fundamentalSize(Matrix[T, N, G])
+    n = fundamentalSize(TaggedMatrix[T, N, G])
     width = n + 2
   var x, y, z = default(SparseMatrix[width])
 
@@ -192,4 +192,4 @@ template structureConstants*(m: typedesc): untyped {.untyped.} =
   ## adjoint action of an element on coordinates, adjoint.nim's
   ## adjointAction costs less than a contraction with them.
   const dimension = algebraDimension(m)
-  structureConstantsOf(m, Dimension[dimension])
+  structureConstantsOf(m, Dimension[tensorExtent(dimension)])

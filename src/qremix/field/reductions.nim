@@ -34,7 +34,7 @@ SOFTWARE.
 import expressions
 
 func totalValue[P: static[int]](t: typedesc[Real[P]]; x: float64): Real[P] =
-  Real[P](x)
+  makeReal[P](x)
 
 func totalValue[T](t: typedesc[T]; x: T): T {.untyped.} = x
 
@@ -44,14 +44,16 @@ proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
   atLocation(target):
     let v = f.view(Read)
     if f.fieldLayout == AoSoA:
-      let total = reduce for n in grid.sites(Packed):
+      let total = reduce(for n in grid.sites(Packed):
         let x = v[n]
         return x
+      )
       result = totalValue(wideType(T), total)
     else:
-      let total = reduce for n in grid.sites(Dense):
+      let total = reduce(for n in grid.sites(Dense):
         let x = v[n]
         return x
+      )
       result = totalValue(wideType(T), total)
 
 template sum*[T](f: Field[T]): untyped {.untyped.} =
@@ -60,10 +62,10 @@ template sum*[T](f: Field[T]): untyped {.untyped.} =
   sumAt(f, operationLocation())
 
 func siteDot[A: SomeNumber](a, b: A): Complex[D] {.untyped.} =
-  Complex[D](float64(a)*float64(b))
+  makeComplex[D](float64(a)*float64(b))
 
 func siteDot[P: static[int]](a, b: Real[P]): Complex[D] {.untyped.} =
-  Complex[D](toDouble(a)*toDouble(b))
+  makeComplex[D](toDouble(a)*toDouble(b))
 
 func siteDot[P: static[int]](a, b: Complex[P]): Complex[D] {.untyped.} =
   let
@@ -77,8 +79,8 @@ func siteDot[T; N: static[int]](a, b: Vector[T, N]): Complex[D] {.untyped.} =
   for j in 0..<N: result = result + siteDot(a.data[j], b.data[j])
 
 func siteDot[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): Complex[D] {.untyped.} =
   result = default(Complex[D])
   for j in 0..<N:
@@ -91,15 +93,15 @@ proc normAt[T](f: Field[T]; target: Location): float64 {.untyped.} =
     let v = f.view(Read)
     when wideType(scalarType(T)) isnot SomeNumber:
       if f.fieldLayout == AoSoA:
-        result = reduce for n in grid.sites(Packed):
+        result.reduce for n in grid.sites(Packed):
           let x = widen(v[n])
           return redot(x, x)
       else:
-        result = reduce for n in grid.sites(Dense):
+        result.reduce for n in grid.sites(Dense):
           let x = widen(v[n])
           return redot(x, x)
     else:
-      result = reduce for n in grid.sites(Dense):
+      result.reduce for n in grid.sites(Dense):
         let x = v[n]
         return siteDot(x, x).re
 
@@ -110,26 +112,26 @@ template norm2*[T](f: Field[T]): untyped {.untyped.} =
 
 proc dotAt[T](a, b: Field[T]; target: Location): Complex[D] {.untyped.} =
   let grid = a.lattice
-  result = Complex[D](0)
+  result = makeComplex[D](0)
   atLocation(target):
     let
       v = a.view(Read)
       w = b.view(Read)
     when wideType(scalarType(T)) is Complex[D]:
       if a.fieldLayout == AoSoA and b.fieldLayout == AoSoA:
-        result = reduce for n in grid.sites(Packed):
+        result.reduce for n in grid.sites(Packed):
           let
             x = widen(v[n])
             y = widen(w[n])
           return dot(x, y)
       else:
-        result = reduce for n in grid.sites(Dense):
+        result.reduce for n in grid.sites(Dense):
           let
             x = widen(v[n])
             y = widen(w[n])
           return dot(x, y)
     else:
-      result = reduce for n in grid.sites(Dense):
+      result.reduce for n in grid.sites(Dense):
         let
           x = v[n]
           y = w[n]

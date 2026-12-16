@@ -47,7 +47,7 @@ proc traces[T](u: Field[T]): float64 {.untyped.} =
   let l = u.lattice
   within Accelerator:
     let a = u.view(Read)
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       let one = identity(typeof(general(a[n][0])))
       return redot(one, general(a[n][0])) + redot(one, general(a[n][1])) +
         redot(one, general(a[n][2])) + redot(one, general(a[n][3]))
@@ -57,7 +57,7 @@ proc squares[T](x: Field[T]): float64 {.untyped.} =
   let l = x.lattice
   within Accelerator:
     let a = x.view(Read)
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       return redot(general(a[n][0]), general(a[n][0])) +
         redot(general(a[n][1]), general(a[n][1])) +
         redot(general(a[n][2]), general(a[n][2])) +
@@ -70,7 +70,7 @@ proc pairing[T, U](x: Field[T]; y: Field[U]): float64 {.untyped.} =
     let
       a = x.view(Read)
       b = y.view(Read)
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       return redot(general(a[n][0]), general(b[n][0])) +
         redot(general(a[n][1]), general(b[n][1])) +
         redot(general(a[n][2]), general(b[n][2])) +
@@ -83,7 +83,7 @@ proc distance2(g: Field[Generals]; p: Field[Algebras]; s: float64): float64 =
     let
       a = g.view(Read)
       b = p.view(Read)
-    result = reduce for n in l.sites(Packed):
+    result.reduce for n in l.sites(Packed):
       let
         d0 = a[n][0] - s*general(b[n][0])
         d1 = a[n][1] - s*general(b[n][1])

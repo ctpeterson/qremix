@@ -81,7 +81,7 @@ proc checkConstruction(grid: Lattice[RemixLanes]) =
     var p = src.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      p[n] = Real[D](grid.globalLinear(n, UnsetParity))
+      p[n] = makeReal[D](grid.globalLinear(n, UnsetParity))
 
   sequester Halo(stencil):
     src.exchange()
@@ -127,7 +127,7 @@ proc checkConstruction(grid: Lattice[RemixLanes]) =
           nx = (x[0] + delta[0] + dims[0]) mod dims[0]
           ny = (x[1] + delta[1] + dims[1]) mod dims[1]
           nz = (x[2] + delta[2] + dims[2]) mod dims[2]
-          expected = Real[D](nx + dims[0]*(ny + dims[1]*nz))
+          expected = makeReal[D](nx + dims[0]*(ny + dims[1]*nz))
 
         require(d[n][k] == expected,
                 "named stencil entry selected the wrong site")

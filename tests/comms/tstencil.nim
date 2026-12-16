@@ -70,8 +70,8 @@ proc run(grid: Lattice[RemixLanes]) =
       c = chi.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      p[n] = Real[D](grid.coordinate(n, 0, UnsetParity))
-      c[n] = Real[D](100)
+      p[n] = makeReal[D](grid.coordinate(n, 0, UnsetParity))
+      c[n] = makeReal[D](100)
 
   let prior = exchangedBytes()
   sequester Halo(stencil):
@@ -102,7 +102,7 @@ proc run(grid: Lattice[RemixLanes]) =
             x = grid.coordinate(n, 0, UnsetParity)
             diff = (x + 1) mod width - (x + width - 1) mod width
 
-          require(d[n] == Real[D](diff + 100 + epoch),
+          require(d[n] == makeReal[D](diff + 100 + epoch),
                   "packed stencil mismatch")
 
       if epoch == 0:
@@ -110,7 +110,7 @@ proc run(grid: Lattice[RemixLanes]) =
         within Accelerator:
           var c = chi.view(Write)
 
-          parallel for n in grid.sites(Packed): c[n] = c[n] + Real[D](1)
+          parallel for n in grid.sites(Packed): c[n] = c[n] + makeReal[D](1)
         chi.refresh()
 
   # A surrounding execution context can finish after the Halo scope exits.
@@ -129,7 +129,7 @@ proc run(grid: Lattice[RemixLanes]) =
     for n in grid.sites(Dense):
       let x = grid.coordinate(n, 0, UnsetParity)
 
-      require(d[n] == Real[D]((x + 1) mod width),
+      require(d[n] == makeReal[D]((x + 1) mod width),
               "in-flight kernel lost its halo on scope exit")
 
 proc checkTensor(
@@ -160,10 +160,10 @@ proc checkTensor(
     var v = src.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      let x = Real[D](grid.globalLinear(n, sourceParity))
+      let x = makeReal[D](grid.globalLinear(n, sourceParity))
 
       v[n][0] = x
-      v[n][1] = 3.0*x + Real[D](2)
+      v[n][1] = 3.0*x + makeReal[D](2)
 
   sequester Halo(st, second):
     template evaluate(location, order: untyped) {.untyped.} =
@@ -187,7 +187,7 @@ proc checkTensor(
             f = (pos[0] + 1) mod width + width*((pos[1] + 2) mod height)
             b = (pos[0] + width - 1) mod width +
                 width*((pos[1] + height - 2) mod height)
-            diff = Real[D](f - b)
+            diff = makeReal[D](f - b)
 
           require(v[n][0] == diff and v[n][1] == 3.0*diff,
                   "tensor stencil mismatch")
@@ -207,7 +207,7 @@ proc checkTensor(
     within Accelerator:
       var v = src.view(Write)
 
-      parallel for n in grid.sites(Dense): v[n][0] = v[n][0] + Real[D](1)
+      parallel for n in grid.sites(Dense): v[n][0] = v[n][0] + makeReal[D](1)
     sequester Async:
       src.refresh()
       if layout == AoSoA: evaluate(Accelerator, Packed)
@@ -227,13 +227,13 @@ proc named(grid: Lattice[RemixLanes]) =
 
   require(st.points == 9 and st.add([0, 0]) == 9,
           "named stencil ordinal after append")
-  other.fill(Real[S](1))
-  last.fill(Real[D](7))
+  other.fill(makeReal[S](1))
+  last.fill(makeReal[D](7))
   within Host:
     var p = src.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      p[n] = Real[D](grid.globalLinear(n, UnsetParity))
+      p[n] = makeReal[D](grid.globalLinear(n, UnsetParity))
 
   sequester Halo(st):
     exchange(src, other, last)
@@ -248,7 +248,7 @@ proc named(grid: Lattice[RemixLanes]) =
       let d = dst.view(Read)
 
       for n in grid.sites(Dense):
-        require(d[n] == Real[D](7), "third exchanged field mismatch")
+        require(d[n] == makeReal[D](7), "third exchanged field mismatch")
 
     for mu in 0..<dimensions:
       within Accelerator:
@@ -275,7 +275,9 @@ proc named(grid: Lattice[RemixLanes]) =
             far = (x + 3) mod ext - (x + ext - 3) mod ext
             diff = near + far
 
-          require(d[n] == Real[D](stride*diff), "named stencil family mismatch")
+          require(
+            d[n] == makeReal[D](stride*diff), "named stencil family mismatch"
+          )
 
 proc exchangePair(east, west: StencilGeometry; x, y: Field[Real[D]]) =
   east.exchange(x)
@@ -308,9 +310,9 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
     visits = x.newLike()
 
   template chain(mode, order: untyped) {.untyped.} =
-    visits.fill(Real[D](0))
-    middle.fill(Real[D](-12345))
-    output.fill(Real[D](-67890))
+    visits.fill(makeReal[D](0))
+    middle.fill(makeReal[D](-12345))
+    output.fill(makeReal[D](-67890))
     sequester Halo(east, west):
       sequester mode:
         exchangePair(east, west, x, y)
@@ -335,7 +337,7 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
             count = visits.view(Write)
 
           parallel for n in grid.sites(order):
-            count[n] = count[n] + Real[D](1)
+            count[n] = count[n] + makeReal[D](1)
             m[n] = a[n -> s[e]] + b[n -> t[w]]
           parallel for n in grid.sites(order): m[n] = m[n] + a[n]
 
@@ -356,10 +358,10 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
       b = y.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      let t = Real[D](grid.globalLinear(n, UnsetParity))
+      let t = makeReal[D](grid.globalLinear(n, UnsetParity))
 
       a[n] = 2.0*t
-      b[n] = t + Real[D](3)
+      b[n] = t + makeReal[D](3)
 
   if layout == AoSoA:
     chain(Sync, Packed)
@@ -374,7 +376,9 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
     let counts = visits.view(Read)
 
     for n in grid.sites(Dense):
-      require(counts[n] == Real[D](1), "a stencil site was skipped or repeated")
+      require(
+        counts[n] == makeReal[D](1), "a stencil site was skipped or repeated"
+      )
 
   # Among multiple ranks every site is on the boundary for this displacement.
   sequester Halo(far):
@@ -396,13 +400,15 @@ proc checkOverlap(grid: Lattice[RemixLanes]; layout: FieldLayout) =
         width = grid.geometry.globalDims[0]
         nx = (coords[0] + grid.geometry.full[0]) mod width
 
-      require(d[n] == Real[D](2*(nx + width*coords[1])), "all-boundary loop")
+      require(
+        d[n] == makeReal[D](2*(nx + width*coords[1])), "all-boundary loop"
+      )
 
   sequester Halo(east):
     var caught = false
 
     x.exchange()
-    x.fill(Real[D](9))
+    x.fill(makeReal[D](9))
     refreshAndLeave(x)
     try: interruptRefresh(x)
     except ErrorCode as error: caught = error == ValueError

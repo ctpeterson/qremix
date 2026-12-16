@@ -73,8 +73,8 @@ def label(case):
 def toolchain():
     # Resolve this before assigning a private XDG_CACHE_HOME. Workers share
     # the pinned compiler but must never race to install it.
-    cache = Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache'))
-    root = Path(os.environ.get('NIMONY_ROOT', cache / 'qremix/nimony')).resolve()
+    root = Path(subprocess.check_output(
+        ['./remix', 'toolchain', '--path'], text=True).strip())
     if not os.access(root / 'bin/nimony', os.X_OK):
         raise SystemExit(f'No Nimony in {root}. Run nimble toolchain or set NIMONY_ROOT.')
     return str(root)

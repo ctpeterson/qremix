@@ -83,22 +83,22 @@ when remixBackend == "cuda":
   proc check(status: cint)
 
   foreign "cublas", "":
-    proc Create_v2(h: ptr Address)
-    proc Destroy_v2(h: Address)
-    proc SetStream_v2(h, stream: Address)
+    proc Create_v2(h: ptr Address) = discard
+    proc Destroy_v2(h: Address) = discard
+    proc SetStream_v2(h, stream: Address) = discard
 
   foreign "cusolverDn", "":
-    proc Create(h: ptr Address)
-    proc Destroy(h: Address)
-    proc SetStream(h, stream: Address)
-    proc CreateSyevjInfo(p: ptr Address)
-    proc DestroySyevjInfo(p: Address)
-    proc XsyevjSetMaxSweeps(p: Address; sweeps: cint)
-    proc CreateGesvdjInfo(p: ptr Address)
-    proc DestroyGesvdjInfo(p: Address)
-    proc XgesvdjSetMaxSweeps(p: Address; sweeps: cint)
-    proc CreateParams(p: ptr Address)
-    proc DestroyParams(p: Address)
+    proc Create(h: ptr Address) = discard
+    proc Destroy(h: Address) = discard
+    proc SetStream(h, stream: Address) = discard
+    proc CreateSyevjInfo(p: ptr Address) = discard
+    proc DestroySyevjInfo(p: Address) = discard
+    proc XsyevjSetMaxSweeps(p: Address; sweeps: cint) = discard
+    proc CreateGesvdjInfo(p: ptr Address) = discard
+    proc DestroyGesvdjInfo(p: Address) = discard
+    proc XgesvdjSetMaxSweeps(p: Address; sweeps: cint) = discard
+    proc CreateParams(p: ptr Address) = discard
+    proc DestroyParams(p: Address) = discard
     proc XsyevBatched_bufferSize(
       h, params: Address;
       vectors, part: cint;
@@ -111,7 +111,7 @@ when remixBackend == "cuda":
       computeType: cint;
       deviceBytes, hostBytes: ptr int;
       count: int64
-    )
+    ) = discard
     proc XsyevBatched(
       h, params: Address;
       vectors, part: cint;
@@ -128,7 +128,7 @@ when remixBackend == "cuda":
       hostBytes: int;
       info: Address;
       count: int64
-    )
+    ) = discard
 
   # The routines for each type of number have one name, and the type of their
   # matrices tells them apart.
@@ -149,7 +149,7 @@ when remixBackend == "cuda":
         ldc: cint;
         strideC: int64;
         count: cint
-      )
+      ) = discard
 
   template factors(prefix, E: untyped) {.untyped.} =
     foreign prefix, "":
@@ -160,7 +160,7 @@ when remixBackend == "cuda":
         lda: cint;
         pivots, info: Address;
         count: cint
-      )
+      ) = discard
       proc getriBatched(
         h: Address;
         n: cint;
@@ -171,7 +171,7 @@ when remixBackend == "cuda":
         ldc: cint;
         info: Address;
         count: cint
-      )
+      ) = discard
       proc getrsBatched(
         h: Address;
         form: cint;
@@ -183,7 +183,7 @@ when remixBackend == "cuda":
         ldb: cint;
         info: ptr cint;
         count: cint
-      )
+      ) = discard
 
   template eigensystems(prefix, E: untyped) {.untyped.} =
     foreign prefix, "":
@@ -197,7 +197,7 @@ when remixBackend == "cuda":
         work: ptr cint;
         params: Address;
         count: cint
-      )
+      ) = discard
       proc evjBatched(
         h: Address;
         vectors, part: cint;
@@ -209,7 +209,7 @@ when remixBackend == "cuda":
         size: cint;
         info, params: Address;
         count: cint
-      )
+      ) = discard
 
   template decompositions(prefix, E: untyped) {.untyped.} =
     foreign prefix, "":
@@ -226,7 +226,7 @@ when remixBackend == "cuda":
         work: ptr cint;
         params: Address;
         count: cint
-      )
+      ) = discard
       proc gesvdjBatched(
         h: Address;
         vectors: cint;
@@ -241,7 +241,7 @@ when remixBackend == "cuda":
         size: cint;
         info, params: Address;
         count: cint
-      )
+      ) = discard
 
   products("cublasS", Real[S])
   products("cublasD", Real[D])

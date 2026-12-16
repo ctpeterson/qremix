@@ -79,7 +79,7 @@ func errorOf[E; N, K: static[int]](
 
     for i in 0..<N:
       for j in 0..<N:
-        var s = Complex[D](0.0, 0.0)
+        var s = makeComplex[D](0.0, 0.0)
 
         for k in 0..<N:
           s = s +

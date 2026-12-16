@@ -116,7 +116,7 @@ func symplecticFromGaussian[T; N: static[int]](
   q
 
 func haarFromGaussianOf[T; N: static[int]; E; G](
-  z: Matrix[T, N, E];
+  z: TaggedMatrix[T, N, E];
   tag: typedesc[G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## The Haar element of the group of tag G, in its fundamental
@@ -146,9 +146,9 @@ func haarFromGaussianOf[T; N: static[int]; E; G](
       for i in 0..<N: result.data[i][N - 1] = result.data[i][N - 1]*d
 
 func haarFromGaussian*[T; N: static[int]; E; U; K: static[int]; G: LieGroup](
-  z: Matrix[T, N, E];
-  target: typedesc[Matrix[U, K, G]]
-): Matrix[T, K, G] {.untyped, acceleratorInline.} =
+  z: TaggedMatrix[T, N, E];
+  target: typedesc[TaggedMatrix[U, K, G]]
+): TaggedMatrix[T, K, G] {.untyped, acceleratorInline.} =
   ## The Haar-distributed element of target's group, in target's
   ## representation, made from z, an N by N matrix of independent standard
   ## normal numbers, N = fundamentalSize(target), complex for complex groups
@@ -159,18 +159,18 @@ func haarFromGaussian*[T; N: static[int]; E; U; K: static[int]; G: LieGroup](
   ## SU(n) and SO(n), as Mezzadri, Notices AMS 54 (2007) 592, shows to be
   ## Haar-distributed; Sp(2n) by its quaternionic form, and SU(2) by the
   ## normalized first column, a uniform point of the sphere S³.
-  const n = fundamentalSize(Matrix[U, K, G])
+  const n = fundamentalSize(TaggedMatrix[U, K, G])
 
   when n != N: {.error: "z is not of the size of target's group".}
   when representationKind(G) == FundamentalRepresentation:
-    result = trusted(Matrix[T, K, G], haarFromGaussianOf(z, G))
+    result = trusted(TaggedMatrix[T, K, G], haarFromGaussianOf(z, G))
   else: representGroupInto(result, G, haarFromGaussianOf(z, G))
 
 {.pop.}
 
 template gaussianGeneral*[R; U; N: static[int]; E](
   r: var R;
-  target: typedesc[Matrix[U, N, E]]
+  target: typedesc[TaggedMatrix[U, N, E]]
 ): untyped {.untyped.} =
   ## A matrix of target's type, General, of independent standard normal
   ## numbers drawn from the site stream r
@@ -182,31 +182,31 @@ template gaussianGeneral*[R; U; N: static[int]; E](
 
 template haar*[R; U; K: static[int]; G](
   r: var R;
-  target: typedesc[Matrix[U, K, G]]
+  target: typedesc[TaggedMatrix[U, K, G]]
 ): untyped {.untyped.} =
   ## A Haar-distributed element of target's group, in target's
   ## representation, from the site stream r: haarFromGaussian of an n by n
   ## matrix of standard normal numbers, n = fundamentalSize(target)
   block:
-    const n = fundamentalSize(Matrix[U, K, G])
+    const n = fundamentalSize(TaggedMatrix[U, K, G])
     var z = default(Matrix[U, n])
 
     gaussian(z, r)
-    haarFromGaussian(z, Matrix[U, K, G])
+    haarFromGaussian(z, TaggedMatrix[U, K, G])
 
 template gaussianAlgebra*[R; U; K: static[int]; G](
   r: var R;
-  target: typedesc[Matrix[U, K, G]]
+  target: typedesc[TaggedMatrix[U, K, G]]
 ): untyped {.untyped.} =
   ## An element of the algebra of target's group, in target's
   ## representation, with independent standard normal coordinates drawn
   ## from the site stream r: fromCoordinates of them
   block:
-    const d = algebraDimension(Matrix[U, K, G])
+    const d = algebraDimension(TaggedMatrix[U, K, G])
     var v = default(Vector[typeof(realComponent(default(U))), d])
 
     gaussian(v, r)
-    fromCoordinates(Matrix[U, K, G], v)
+    fromCoordinates(TaggedMatrix[U, K, G], v)
 
 func symplecticFromGaussianCount(n: int): int =
   ## Operations of symplecticFromGaussian for N = n, complex numbers
@@ -218,12 +218,12 @@ func symplecticFromGaussianCount(n: int): int =
     result += n*modulusSquaredFlops(true) - 1 + 2 + n*realTimesFlops(true)
 
 template haarFromGaussianFlops*[T; N: static[int]; G](
-  target: typedesc[Matrix[T, N, G]]
+  target: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of haarFromGaussian(z, target), and of
   ## haar(r, target) after the draws
   const
-    n = fundamentalSize(Matrix[T, N, G])
+    n = fundamentalSize(TaggedMatrix[T, N, G])
     group = groupKind(G)
     complex = isComplexType(T)
   (when group == SpecialUnitaryGroup and n == 2:

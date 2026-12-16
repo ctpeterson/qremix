@@ -35,9 +35,6 @@ type
     ## A lattice stencil whose named entries are resolved at compile time.
     ## The type of one that follows a pattern is Stencil[pattern].
     geometry*: StencilGeometry
-  NamedStencilView* {.inheritable, pure.} = object
-    ## Base for the point and family names exposed by a stencil's read view.
-    core*: StencilCore
   StencilFamily[Mapping: static[string]] = object
     # A byte gives this statically dispatched capture the same size in C/C++.
     reserved: uint8
@@ -57,14 +54,20 @@ template stencilNames(
   rows: static[string]
 ): untyped {.plugin: "../compiler/stencilsyntax".}
 
-template acquireRead[Schema: static[string]](
+template stencilShape(
+  library: typedesc[StencilCore];
+  rows: static[string]
+): typedesc {.plugin: "../compiler/stencilsyntax".}
+
+type StencilView*[Schema: static[string]] =
+  stencilShape(StencilCore, Schema)
+
+proc acquireRead[Schema: static[string]](
   ctx: Context;
   stencil: Stencil[Schema]
-): untyped {.untyped.} =
-  block:
-    var named = stencilNames(StencilCore, Schema)
-    named.core = openStencil(ctx, stencil.geometry)
-    named
+): StencilView[Schema] {.untyped.} =
+  result = stencilNames(StencilCore, Schema)
+  result.core = openStencil(ctx, stencil.geometry)
 
 template buildStencil(
   library: typedesc;
@@ -141,11 +144,6 @@ template `[]`*[Mapping: static[string]](
   family: StencilFamily[Mapping];
   keys: varargs[int]
 ): StencilPoint {.plugin: "../compiler/stencilsyntax".}
-
-func `[]`*(
-  view: NamedStencilView;
-  k: int
-): StencilPoint {.acceleratorInline.} = view.core[k]
 
 proc add*[Schema: static[string]](
   stencil: Stencil[Schema];

@@ -20,6 +20,8 @@ The [`remix`](../remix) script does the same with less to remember:
 
 It finds QrEmiX and the right compiler by itself, so it works from any directory without the setup below. The first time, it builds the compiler. Executables go to `bin` in the current directory unless you give `-o`. Each combination of options has its own cache, so switching between backends does not recompile anything. `./remix build --help` lists the options, and `-v` shows the Nimony command.
 
+The supported Nimony revision can reuse an old value after a constant in an imported module changes. `remix` checks the source files recorded in the build cache and forces a rebuild after edits. When invoking `nimony c` directly, pass `-f` after an edit to an imported constant.
+
 When you pass `-n` to `remix run`, QrEmiX checks the requested count against `MPI_COMM_WORLD` at initialization. For a direct launch, use `REMIX_EXPECT_RANKS=2 mpiexec -n 2 ./my_solver` to request the same check.
 
 ## Starting a project
@@ -78,7 +80,7 @@ Every compiler is LLVM's unless an environment variable names another:
 
 `remix`, the `nimble` tasks and this repository's [nimony.args](../nimony.args) compile C with [`remixcc`](../src/qremix/compiler/remixcc). It runs `CC` through `MPICC`, setting `OMPI_CC`, `MPICH_CC` and `I_MPI_CC`, which the wrappers of Open MPI, MPICH and Intel MPI read to choose a compiler. A direct call of `nimony` needs it on `PATH`, as [installation](install.md) describes. `ROCM_PATH` and `CUDA_HOME` say where ROCm and CUDA are, if the compilers do not find them.
 
-`remix` keeps a cache for each choice of compilers, and the `nimble` tasks one for each `CC`. Nimony itself does not notice a change of compiler, so give a direct `nimony c` its own `--nimcache:DIR` for each one, or pass `-f`. The toolchain keeps the compiler it was built with until `nimble toolchain` runs again.
+`remix` keeps a cache for each choice of compilers, and the `nimble` tasks one for each `CC`. Nimony itself does not notice a change of compiler, so give a direct `nimony c` its own `--nimcache:DIR` for each one, or pass `-f`. Changing `CC` selects a separate managed installation.
 
 ## How it works
 

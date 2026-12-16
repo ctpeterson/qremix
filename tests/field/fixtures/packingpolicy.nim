@@ -37,17 +37,17 @@ proc check() =
     simd = [RemixLanes, 1]
   )
   var
-    x = grid.newField(Vector[Complex[D]])
-    y = grid.newField(Vector[Complex[D]])
+    x = grid.newField(Vector[Complex[D], nc])
+    y = grid.newField(Vector[Complex[D], nc])
 
   within Host:
     var w = x.view(WriteDiscard)
 
     parallel for n in grid.sites(Dense):
-      var v = default(Vector[Complex[D]])
+      var v = default(Vector[Complex[D], nc])
 
       for c in 0..<nc:
-        v[c] = Complex[D](
+        v[c] = makeComplex[D](
           float64(grid.globalLinear(n, UnsetParity)),
           float64(c)
         )
@@ -58,10 +58,12 @@ proc check() =
     total = sum(y)
     sites = float64(grid.globalSites)
 
-  assert sizeof(Vector[Complex[D]]) == nc*sizeof(Complex[D])
+  assert sizeof(Vector[Complex[D], nc]) == nc*sizeof(Complex[D])
   assert x.storageLanes == RemixLanes
   for c in 0..<nc:
-    assert total[c] == Complex[D](1.5*sites*(sites - 1.0), 3.0*sites*float64(c))
+    assert total[c] == makeComplex[D](
+      1.5*sites*(sites - 1.0), 3.0*sites*float64(c)
+    )
 
 remix.init()
 check()

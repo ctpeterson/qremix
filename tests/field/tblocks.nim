@@ -72,9 +72,9 @@ proc checkMaps() =
       a = u.view(WriteDiscard)
       b = c.view(WriteDiscard)
     for x in four.sites(Dense):
-      a[x] = Real[D](four.globalLinear(x, UnsetParity))
+      a[x] = makeReal[D](four.globalLinear(x, UnsetParity))
     for x in coarse.sites(Dense):
-      b[x] = Real[D](coarse.globalLinear(x, UnsetParity))
+      b[x] = makeReal[D](coarse.globalLinear(x, UnsetParity))
 
   # A read at n -> four, the sites of blocks and those of words
   within Accelerator:
@@ -137,7 +137,7 @@ proc checkMaps() =
   within Host:
     var a = v.view(WriteDiscard)
     for n in five.sites(Dense):
-      a[n] = Real[D](five.globalLinear(n, UnsetParity))
+      a[n] = makeReal[D](five.globalLinear(n, UnsetParity))
   let slices = five.newStencil:
     for mu in 0..<4:
       forward[mu]: hop(mu)
@@ -190,7 +190,7 @@ proc checkCheckerboards() =
   within Host:
     var a = u.view(WriteDiscard)
     for x in four.sites(Dense):
-      a[x] = Real[D](four.globalLinear(x, Odd))
+      a[x] = makeReal[D](four.globalLinear(x, Odd))
   within Accelerator:
     let a = u.view(Read)
     var b = d.view(WriteDiscard)
@@ -228,30 +228,28 @@ proc checkBlockSums() =
   var
     f = five.newField(Real[S])
     narrow = coarse.newField(Real[S])
-    sums = default(Field[Real[D]])
-    dense = default(Field[Real[D]])
-    doubled = default(Field[Real[D]])
-    direct = default(Field[Real[D]])
+    sums = coarse.newField(Real[D])
+    dense = coarse.newField(Real[D])
+    doubled = coarse.newField(Real[D])
+    direct = coarser.newField(Real[D])
   within Host:
     var a = f.view(WriteDiscard)
     for n in five.sites(Dense):
       let x = five.globalCoords(n, UnsetParity)
-      a[n] = Real[S](x[0] + 10*x[1] + 100*x[4])
+      a[n] = makeReal[S](x[0] + 10*x[1] + 100*x[4])
 
   within Accelerator:
     let a = f.view(Read)
-    sums = reduce(coarse) for n in five.sites(Packed):
+    sums.reduce(coarse) for n in five.sites(Packed):
       return a[n]
-    stash lexical := reduce(coarse) for n in five.sites(Dense):
+    dense.reduce(coarse) for n in five.sites(Dense):
       return a[n]
-    fork twice := reduce(coarse) for n in five.sites(Packed):
+    doubled.reduce(coarse) for n in five.sites(Packed):
       return 2.0*a[n]
-    narrow := reduce(coarse) for n in five.sites(Packed):
+    narrow.reduce(coarse) for n in five.sites(Packed):
       return a[n]
-    direct = reduce(coarser) for n in five.sites(Packed):
+    direct.reduce(coarser) for n in five.sites(Packed):
       return a[n]
-    dense = lexical
-    doubled = twice
   let twoLevels = sums.blockSum(coarser)
 
   let expected = expectedSums(five, coarseDims, 2)
@@ -265,7 +263,7 @@ proc checkBlockSums() =
       let want = expected[coarse.globalLinear(x, UnsetParity)]
       require(s[x].value == want, "a sum by block")
       require(e[x].value == want, "a sum by block of a dense loop")
-      require(w[x].value == 2.0*want, "a fork of a sum by block")
+      require(w[x].value == 2.0*want, "a new sum by block")
       require(float64(z[x].value) == want, "a sum by block into a field")
 
   let further = expectedSums(five, coarserDims, 4)
@@ -284,7 +282,7 @@ proc siteValue(index, salt: int): Site =
   ## Small integers, whose sums are exact
   result = default(Site)
   for i in 0..<3:
-    result.data[i] = Complex[S](
+    result.data[i] = makeComplex[S](
       float32((index*7 + i*3 + salt) mod 11 - 5),
       float32((index*5 + i + salt) mod 7 - 3)
     )
@@ -368,7 +366,7 @@ proc checkLibrary() =
       for j in 0..<2:
         let
           z = projection[c].data[j]
-          scale = Complex[S](float32(z.re), float32(z.im))
+          scale = makeComplex[S](float32(z.re), float32(z.im))
         want = want + siteValue(k, 2 + j)*scale
       for i in 0..<3:
         require(r[n][i] == want.data[i], "blockPromote")

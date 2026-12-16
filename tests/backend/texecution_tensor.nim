@@ -31,7 +31,7 @@ import qremix/backend/execution
 import qremix/comms/communicator
 
 type
-  ColourMatrix = Matrix[Complex[D]]
+  ColourMatrix = Matrix[Complex[D], nc]
   Links = Vector[ColourMatrix, 2]
   Blocks = Matrix[Matrix[Real[D], 2], 2]
 
@@ -42,7 +42,7 @@ func entries(k: int): Links {.acceleratorInline.} =
   for d in 0..<2:
     for i in 0..<nc:
       for j in 0..<nc:
-        result.data[d].data[i][j] = Complex[D](
+        result.data[d].data[i][j] = makeComplex[D](
           float64(k + d + i*nc + j),
           float64(k - j)
         )
@@ -59,17 +59,17 @@ proc main() =
 
     parallel for n in grid.sites(Dense):
       v[n] = entries(n.slot)
-      v[n][1][0, 2] = Complex[D](n.slot + 113, -7.0)
+      v[n][1][0, 2] = makeComplex[D](n.slot + 113, -7.0)
   within Accelerator:
     var
       w = links.view(Write)
       b = blocks.view(WriteDiscard)
 
     parallel for n in grid.sites(Packed):
-      w[n][0][2, 1] = Complex[D](29.0, 11.0)
+      w[n][0][2, 1] = makeComplex[D](29.0, 11.0)
       w[n] = w[n]
       b[n] = default(Blocks)
-      b[n][1, 0][0, 1] = Real[D](13.0)
+      b[n][1, 0][0, 1] = makeReal[D](13.0)
   within Accelerator:
     let src = links.view(Read)
     var dst = alternate.view(WriteDiscard)
@@ -82,24 +82,28 @@ proc main() =
       let x: Links = v[n]
 
       require(
-        x[1][0, 2] == Complex[D](n.slot + 113, -7.0),
+        x[1][0, 2] == makeComplex[D](n.slot + 113, -7.0),
         "nested device write"
       )
-      require(x[0][2, 1] == Complex[D](29.0, 11.0), "nested packed broadcast")
+      require(
+        x[0][2, 1] == makeComplex[D](29.0, 11.0), "nested packed broadcast"
+      )
       require(
         x[0][1, 2] == entries(n.slot)[0][1, 2],
         "packed to lexicographic copy"
       )
-      v[n][1][2, 2] = Complex[D](100.0, float64(n.slot))
+      v[n][1][2, 2] = makeComplex[D](100.0, float64(n.slot))
   within Host:
     let
       v = alternate.view(Read)
       b = blocks.view(Read)
 
     for n in grid.sites(Dense):
-      require(b[n][1, 0][0, 1] == Real[D](13.0), "nested matrix packed write")
       require(
-        v[n][1][2, 2] == Complex[D](100.0, float64(n.slot)),
+        b[n][1, 0][0, 1] == makeReal[D](13.0), "nested matrix packed write"
+      )
+      require(
+        v[n][1][2, 2] == makeComplex[D](100.0, float64(n.slot)),
         "checked host nested write"
       )
 

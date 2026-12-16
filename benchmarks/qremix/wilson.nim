@@ -139,7 +139,7 @@ proc pattern(x: var Field[Spinor]; spin: int) =
       for s in 0..<4:
         for c in 0..<3:
           let size = if s == spin: 1.0 else: 0.0
-          y[n][s][c] = Complex[D](
+          y[n][s][c] = makeComplex[D](
             size*(0.1*float64((k + c) mod 11) - 0.5),
             size*(0.1*float64((k*k + 2*c) mod 13) - 0.6)
           )

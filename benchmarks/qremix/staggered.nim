@@ -102,7 +102,7 @@ proc pattern(x: var Field[Color]) =
         at = l.globalCoords(n, UnsetParity)
         k = at[0] + 3*at[1] + 5*at[2] + 7*at[3]
       for c in 0..<3:
-        y[n][c] = Complex[D](0.1*float64((k + c) mod 11) - 0.5,
+        y[n][c] = makeComplex[D](0.1*float64((k + c) mod 11) - 0.5,
                              0.1*float64((k*k + 2*c) mod 13) - 0.6)
 
 proc main() {.raises.} =

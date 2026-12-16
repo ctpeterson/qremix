@@ -103,32 +103,34 @@ template foreign(
 
 template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
   foreign runtime, "":
-    proc GetErrorString(status: cint): cstring
-    proc GetDeviceCount(n: ptr cint)
-    proc SetDevice(index: cint)
-    proc DeviceGetPCIBusId(text: Address; length, index: cint)
-    proc MemGetInfo(available, total: ptr int)
-    proc Malloc(p: ptr Address; bytes: int)
-    proc Free(p: Address)
-    proc HostAlloc(p: ptr Address; bytes: int; flags: cuint)
-    proc FreeHost(p: Address)
-    proc MemcpyAsync(to, source: Address; bytes: int; kind: cint; s: Address)
-    proc MemsetAsync(p: Address; value: cint; bytes: int; s: Address)
-    proc StreamCreateWithFlags(s: ptr Address; flags: cuint)
-    proc StreamSynchronize(s: Address)
-    proc StreamWaitEvent(s, e: Address; flags: cuint)
-    proc EventCreateWithFlags(e: ptr Address; flags: cuint)
-    proc EventRecord(e, s: Address)
-    proc EventQuery(e: Address): cint
-    proc EventSynchronize(e: Address)
-    proc EventDestroy(e: Address)
-    proc IpcGetMemHandle(name: ptr MemoryName; p: Address)
-    proc IpcOpenMemHandle(p: ptr Address; name: MemoryName; flags: cuint)
-    proc IpcCloseMemHandle(p: Address)
+    proc GetErrorString(status: cint): cstring = discard
+    proc GetDeviceCount(n: ptr cint) = discard
+    proc SetDevice(index: cint) = discard
+    proc DeviceGetPCIBusId(text: Address; length, index: cint) = discard
+    proc MemGetInfo(available, total: ptr int) = discard
+    proc Malloc(p: ptr Address; bytes: int) = discard
+    proc Free(p: Address) = discard
+    proc HostAlloc(p: ptr Address; bytes: int; flags: cuint) = discard
+    proc FreeHost(p: Address) = discard
+    proc MemcpyAsync(to, source: Address; bytes: int; kind: cint; s: Address) =
+      discard
+    proc MemsetAsync(p: Address; value: cint; bytes: int; s: Address) = discard
+    proc StreamCreateWithFlags(s: ptr Address; flags: cuint) = discard
+    proc StreamSynchronize(s: Address) = discard
+    proc StreamWaitEvent(s, e: Address; flags: cuint) = discard
+    proc EventCreateWithFlags(e: ptr Address; flags: cuint) = discard
+    proc EventRecord(e, s: Address) = discard
+    proc EventQuery(e: Address): cint = discard
+    proc EventSynchronize(e: Address) = discard
+    proc EventDestroy(e: Address) = discard
+    proc IpcGetMemHandle(name: ptr MemoryName; p: Address) = discard
+    proc IpcOpenMemHandle(p: ptr Address; name: MemoryName; flags: cuint) =
+      discard
+    proc IpcCloseMemHandle(p: Address) = discard
   foreign modules, "":
-    proc DeviceGetName(text: Address; length, index: cint)
-    proc ModuleLoadData(m: ptr Address; image: Address)
-    proc ModuleGetFunction(f: ptr Address; m: Address; name: cstring)
+    proc DeviceGetName(text: Address; length, index: cint) = discard
+    proc ModuleLoadData(m: ptr Address; image: Address) = discard
+    proc ModuleGetFunction(f: ptr Address; m: Address; name: cstring) = discard
   foreign launcher, "":
     proc LaunchKernel(
       f: Address;
@@ -142,7 +144,7 @@ template declareDriver(runtime, modules, launcher: untyped) {.untyped.} =
       s: Address;
       arguments: ptr Address;
       extra: Address
-    )
+    ) = discard
 
 when remixBackend == "hip": declareDriver("hip", "hip", "hipModule")
 elif remixBackend == "cuda": declareDriver("cuda", "cu", "cu")

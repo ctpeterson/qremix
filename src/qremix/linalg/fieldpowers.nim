@@ -87,8 +87,8 @@ template eachLinkOfFour(z, x, y, dx, dy, f, s: untyped; links: static[int]) {.
           for k in 0..<links: w[n][k] = f(a[n][k], b[n][k], c[n][k], d[n][k], s)
 
 proc powerTangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  dx: Field[Matrix[E, N, H]];
+  x: Field[TaggedMatrix[E, N, G]];
+  dx: Field[TaggedMatrix[E, N, H]];
   t: float64
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The tangent of x^t along dx, at every site
@@ -96,16 +96,16 @@ proc powerTangent*[E; N: static[int]; G, H](
   eachSiteWith(result, x, dx, powerTangent, t)
 
 proc powerTangent*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  dx: Field[Vector[Matrix[E, N, H], K]];
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  dx: Field[Vector[TaggedMatrix[E, N, H], K]];
   t: float64
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLinkWith(result, x, dx, powerTangent, t, K)
 
 proc powerCotangent*[E; N: static[int]; G, H](
-  x: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[E, N, H]];
+  x: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[E, N, H]];
   t: float64
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The cotangent of x^t of sigma, at every site
@@ -113,17 +113,17 @@ proc powerCotangent*[E; N: static[int]; G, H](
   eachSiteWith(result, x, sigma, powerCotangent, t)
 
 proc powerCotangent*[E; N, K: static[int]; G, H](
-  x: Field[Vector[Matrix[E, N, G], K]];
-  sigma: Field[Vector[Matrix[E, N, H], K]];
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
+  sigma: Field[Vector[TaggedMatrix[E, N, H], K]];
   t: float64
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(x, Vector[Matrix[E, N], K])
   eachLinkWith(result, x, sigma, powerCotangent, t, K)
 
 proc geodesicTangent*[E; N: static[int]; G: LieGroup; H, I](
-  u, v: Field[Matrix[E, N, G]];
-  du: Field[Matrix[E, N, H]];
-  dv: Field[Matrix[E, N, I]];
+  u, v: Field[TaggedMatrix[E, N, G]];
+  du: Field[TaggedMatrix[E, N, H]];
+  dv: Field[TaggedMatrix[E, N, I]];
   t: float64
 ): Field[Matrix[E, N]] {.untyped.} =
   ## The tangent of the geodesic along du and dv, at every site
@@ -131,17 +131,17 @@ proc geodesicTangent*[E; N: static[int]; G: LieGroup; H, I](
   eachSiteOfFour(result, u, v, du, dv, geodesicTangent, t)
 
 proc geodesicTangent*[E; N, K: static[int]; G: LieGroup; H, I](
-  u, v: Field[Vector[Matrix[E, N, G], K]];
-  du: Field[Vector[Matrix[E, N, H], K]];
-  dv: Field[Vector[Matrix[E, N, I], K]];
+  u, v: Field[Vector[TaggedMatrix[E, N, G], K]];
+  du: Field[Vector[TaggedMatrix[E, N, H], K]];
+  dv: Field[Vector[TaggedMatrix[E, N, I], K]];
   t: float64
 ): Field[Vector[Matrix[E, N], K]] {.untyped.} =
   result = fieldLike(u, Vector[Matrix[E, N], K])
   eachLinkOfFour(result, u, v, du, dv, geodesicTangent, t, K)
 
 proc geodesicCotangent*[E; N: static[int]; G: LieGroup; H](
-  u, v: Field[Matrix[E, N, G]];
-  sigma: Field[Matrix[E, N, H]];
+  u, v: Field[TaggedMatrix[E, N, G]];
+  sigma: Field[TaggedMatrix[E, N, H]];
   t: float64
 ): (Field[Matrix[E, N]], Field[Matrix[E, N]]) {.untyped.} =
   ## The cotangents of the geodesic of sigma, for u and for v, at every site
@@ -172,8 +172,8 @@ proc geodesicCotangent*[E; N: static[int]; G: LieGroup; H](
   (cu, cv)
 
 proc geodesicCotangent*[E; N, K: static[int]; G: LieGroup; H](
-  u, v: Field[Vector[Matrix[E, N, G], K]];
-  sigma: Field[Vector[Matrix[E, N, H], K]];
+  u, v: Field[Vector[TaggedMatrix[E, N, G], K]];
+  sigma: Field[Vector[TaggedMatrix[E, N, H], K]];
   t: float64
 ): (Field[Vector[Matrix[E, N], K]], Field[Vector[Matrix[E, N], K]]) {.
   untyped
@@ -207,7 +207,7 @@ proc geodesicCotangent*[E; N, K: static[int]; G: LieGroup; H](
   (cu, cv)
 
 proc power*[E; N: static[int]; G](
-  x: Field[Matrix[E, N, G]];
+  x: Field[TaggedMatrix[E, N, G]];
   t {.fixed.}: float64
 ): Field[Matrix[E, N]] {.untyped, smooth.} =
   ## x^t = e^(t log x) at every site of a field of matrices of no group
@@ -219,11 +219,11 @@ proc power*[E; N: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc power*[E; N: static[int]; G: LieGroup](
-  x: Field[Matrix[E, N, G]];
+  x: Field[TaggedMatrix[E, N, G]];
   t {.fixed.}: float64
-): Field[Matrix[E, N, G]] {.untyped, smooth.} =
+): Field[TaggedMatrix[E, N, G]] {.untyped, smooth.} =
   ## x^t at every site of a field of a group, in the group
-  result = fieldLike(x, Matrix[E, N, G])
+  result = fieldLike(x, TaggedMatrix[E, N, G])
   eachSiteWith(result, x, power, t)
   tangent = powerTangent(x, x.tangent, t)
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
@@ -231,7 +231,7 @@ proc power*[E; N: static[int]; G: LieGroup](
     within Accelerator: x.cotangent += g
 
 proc power*[E; N, K: static[int]; G](
-  x: Field[Vector[Matrix[E, N, G], K]];
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
   t {.fixed.}: float64
 ): Field[Vector[Matrix[E, N], K]] {.untyped, smooth.} =
   ## x^t on every link
@@ -243,11 +243,11 @@ proc power*[E; N, K: static[int]; G](
     within Accelerator: x.cotangent += g
 
 proc power*[E; N, K: static[int]; G: LieGroup](
-  x: Field[Vector[Matrix[E, N, G], K]];
+  x: Field[Vector[TaggedMatrix[E, N, G], K]];
   t {.fixed.}: float64
-): Field[Vector[Matrix[E, N, G], K]] {.untyped, smooth.} =
+): Field[Vector[TaggedMatrix[E, N, G], K]] {.untyped, smooth.} =
   ## x^t on every link of a field of a group, in the group
-  result = fieldLike(x, Vector[Matrix[E, N, G], K])
+  result = fieldLike(x, Vector[TaggedMatrix[E, N, G], K])
   eachLinkWith(result, x, power, t, K)
   tangent = powerTangent(x, x.tangent, t)
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =
@@ -255,12 +255,12 @@ proc power*[E; N, K: static[int]; G: LieGroup](
     within Accelerator: x.cotangent += g
 
 proc geodesic*[E; N: static[int]; G: LieGroup](
-  u: Field[Matrix[E, N, G]];
-  v: Field[Matrix[E, N, G]];
+  u: Field[TaggedMatrix[E, N, G]];
+  v: Field[TaggedMatrix[E, N, G]];
   t {.fixed.}: float64
-): Field[Matrix[E, N, G]] {.untyped, smooth.} =
+): Field[TaggedMatrix[E, N, G]] {.untyped, smooth.} =
   ## u (u† v)^t at every site
-  result = fieldLike(u, Matrix[E, N, G])
+  result = fieldLike(u, TaggedMatrix[E, N, G])
   eachSiteWith(result, u, v, geodesic, t)
   tangent = geodesicTangent(u, v, u.tangent, v.tangent, t)
   cotangent = proc (sigma: Field[Matrix[E, N]]) =
@@ -270,12 +270,12 @@ proc geodesic*[E; N: static[int]; G: LieGroup](
       v.cotangent += cv
 
 proc geodesic*[E; N, K: static[int]; G: LieGroup](
-  u: Field[Vector[Matrix[E, N, G], K]];
-  v: Field[Vector[Matrix[E, N, G], K]];
+  u: Field[Vector[TaggedMatrix[E, N, G], K]];
+  v: Field[Vector[TaggedMatrix[E, N, G], K]];
   t {.fixed.}: float64
-): Field[Vector[Matrix[E, N, G], K]] {.untyped, smooth.} =
+): Field[Vector[TaggedMatrix[E, N, G], K]] {.untyped, smooth.} =
   ## u (u† v)^t on every link
-  result = fieldLike(u, Vector[Matrix[E, N, G], K])
+  result = fieldLike(u, Vector[TaggedMatrix[E, N, G], K])
   eachLinkWith(result, u, v, geodesic, t, K)
   tangent = geodesicTangent(u, v, u.tangent, v.tangent, t)
   cotangent = proc (sigma: Field[Vector[Matrix[E, N], K]]) =

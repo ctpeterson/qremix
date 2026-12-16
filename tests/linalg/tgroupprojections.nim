@@ -69,8 +69,8 @@ type
     ## size that it fills
 
 func product[E, F; N: static[int]; G, H](
-  a: Matrix[E, N, G];
-  b: Matrix[F, N, H]
+  a: TaggedMatrix[E, N, G];
+  b: TaggedMatrix[F, N, H]
 ): Matrix[Complex[D], N] {.untyped.} =
   ## a b in double precision
   result = default(Matrix[Complex[D], N])
@@ -86,8 +86,8 @@ func symplecticDefect[E; N: static[int]](u: Matrix[E, N]): float64 {.
   const n = N div 2
   var omega = default(Matrix[Complex[D], N])
   for i in 0..<n:
-    omega[i, i + n] = Complex[D](1, 0)
-    omega[i + n, i] = Complex[D](-1, 0)
+    omega[i, i + n] = makeComplex[D](1, 0)
+    omega[i + n, i] = makeComplex[D](-1, 0)
   var transposed = default(Matrix[Complex[D], N])
   for i in 0..<N:
     for j in 0..<N: transposed[i, j] = widened(u[j, i])
@@ -96,7 +96,7 @@ func symplecticDefect[E; N: static[int]](u: Matrix[E, N]): float64 {.
 func determinantDefect[E; N: static[int]](u: Matrix[E, N]): float64 {.
   untyped
 .} =
-  sqrt(norm2(determinant(widen(u)) - Complex[D](1, 0)).toDouble)
+  sqrt(norm2(determinant(widen(u)) - makeComplex[D](1, 0)).toDouble)
 
 func groupDefect[E; N: static[int]; G](
   u: Matrix[E, N];
@@ -165,7 +165,7 @@ func apply[T; N: static[int]; U, G](
   x: Matrix[T, N]
 ): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
-    u = lieGroupProjection(x, Matrix[U, N, G])
+    u = lieGroupProjection(x, TaggedMatrix[U, N, G])
     v = lieGroupProjection(u)
   when typeof(v) isnot typeof(u): {.error: "reprojection changed the type".}
   let
@@ -210,7 +210,7 @@ func apply[T; N: static[int]; U, G](
   x: Matrix[T, N]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   numbersLike(lieGroupProjectionTangent(
-    x, maxAbs(x)*direction(Matrix[T, N], 0, 3), Matrix[U, N, G]),
+    x, maxAbs(x)*direction(Matrix[T, N], 0, 3), TaggedMatrix[U, N, G]),
     laneType(T))
 
 template projected(z, M: untyped): untyped {.untyped.} =
@@ -222,7 +222,7 @@ func errorOf[E; N: static[int]; U, G](
   x: Matrix[E, N];
   y: Matrix[E, N]
 ): float64 {.untyped.} =
-  type M = Matrix[U, N, G]
+  type M = TaggedMatrix[U, N, G]
   if not usable(E, N, site, uniqueFlag(G)): return 0.0
   let k = conditionOfPart(x, G)
   if k > 30.0: return 0.0
@@ -250,9 +250,9 @@ func apply[T; N: static[int]; U, G](
 ): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
   let
     c = lieGroupProjectionCotangent(
-      x, numbersLike(direction(Matrix[T, N], 0, 4), U), Matrix[U, N, G])
+      x, numbersLike(direction(Matrix[T, N], 0, 4), U), TaggedMatrix[U, N, G])
     t = numbersLike(lieGroupProjectionTangent(
-      x, maxAbs(x)*direction(Matrix[T, N], 0, 3), Matrix[U, N, G]),
+      x, maxAbs(x)*direction(Matrix[T, N], 0, 3), TaggedMatrix[U, N, G]),
       laneType(T))
   result = default(Vector[T, 2*N*N])
   for i in 0..<N:
@@ -409,8 +409,8 @@ func apply[T; N: static[int]; U, G, V, A](
   x: Matrix[T, N]
 ): Vector[T, 7*N*N] {.untyped, acceleratorInline.} =
   type
-    R = Matrix[U, N, G]
-    M = Matrix[V, N, A]
+    R = TaggedMatrix[U, N, G]
+    M = TaggedMatrix[V, N, A]
   let
     p = numbersLike(lieGroupProjection(x, R), laneType(T))
     q = numbersLike(lieGroupProjection(x, M), laneType(T))
@@ -463,8 +463,8 @@ func errorOf[E; N, K: static[int]; U, G, V, A](
 proc checkRepresentation[E; N: static[int]; U; G; V; A](
   l: Lattice[RemixLanes];
   input: typedesc[Matrix[E, N]];
-  target: typedesc[Matrix[U, N, G]];
-  ambient: typedesc[Matrix[V, N, A]];
+  target: typedesc[TaggedMatrix[U, N, G]];
+  ambient: typedesc[TaggedMatrix[V, N, A]];
   name: string
 ) {.untyped.} =
   # Both take the same closed forms, accepted to 10⁻¹² (see checkGroup)
@@ -485,19 +485,19 @@ proc checkRepresentation[E; N: static[int]; U; G; V; A](
 # tells (a call there stops the compiler, which compiles() does not catch).
 
 proc checkImage[U; K: static[int]; G; V; A](
-  target: typedesc[Matrix[U, K, G]];
-  ambient: typedesc[Matrix[V, K, A]];
+  target: typedesc[TaggedMatrix[U, K, G]];
+  ambient: typedesc[TaggedMatrix[V, K, A]];
   name: string;
   fills: bool
 ) {.untyped.} =
   const
-    d = algebraDimension(Matrix[U, K, G])
-    full = algebraDimension(Matrix[V, K, A])
+    d = algebraDimension(TaggedMatrix[U, K, G])
+    full = algebraDimension(TaggedMatrix[V, K, A])
     special = groupKind(A) == SpecialUnitaryGroup or
       groupKind(A) == SpecialOrthogonalGroup
     real = groupKind(A) == SpecialOrthogonalGroup or
       groupKind(A) == OrthogonalGroup
-  let ts = generators(Matrix[U, K, G])
+  let ts = generators(TaggedMatrix[U, K, G])
   var
     gram = default(Matrix[Complex[D], d])
     defect = 0.0
@@ -525,7 +525,7 @@ proc checkImage[U; K: static[int]; G; V; A](
   var rank = 0
   for a in 0..<d:
     if e[a].toDouble > 1e-10*top: rank += 1
-  const projects = hasLieGroupProjection(Matrix[U, K, G])
+  const projects = hasLieGroupProjection(TaggedMatrix[U, K, G])
   if fills:
     expect(rank == full and defect < 1e-12 and projects,
            name & ": fills its group and projects (rank " & $rank & " of " &
@@ -535,13 +535,13 @@ proc checkImage[U; K: static[int]; G; V; A](
            name & ": a smaller group, not projected (rank " & $rank &
              " of " & $full & ")")
   when groupKind(G) == OrthogonalGroup:
-    const n = fundamentalSize(Matrix[U, K, G])
+    const n = fundamentalSize(TaggedMatrix[U, K, G])
     var p = default(Matrix[Real[D], n])
     for i in 0..<n: p[i, i] = entry(Real[D], 1.0, 0.0)
     p[n - 1, n - 1] = entry(Real[D], -1.0, 0.0)
     let
       r = representation(trusted(OrthogonalMatrix[D, n], p),
-                         Matrix[Real[D], K, G])
+                         TaggedMatrix[Real[D], K, G])
       sign = determinant(general(r)).toDouble
     expect(abs(sign - (if groupKind(A) == OrthogonalGroup: -1.0 else: 1.0)) <
              1e-12, name & ": the determinant of a reflection's matrix")
@@ -550,7 +550,7 @@ proc checkImage[U; K: static[int]; G; V; A](
 proc checkGroup[E; N: static[int]; U; K: static[int]; G](
   l: Lattice[RemixLanes];
   input: typedesc[Matrix[E, N]];
-  target: typedesc[Matrix[U, K, G]];
+  target: typedesc[TaggedMatrix[U, K, G]];
   name: string;
   derivatives = true
 ) {.untyped.} =
@@ -608,64 +608,64 @@ proc checkPaths[E; N: static[int]](l: Lattice[RemixLanes]; name: string) {.
 
 proc checkImages() =
   print "representations"
-  checkImage(UnitaryMatrix[D, 1, Adjoint], SpecialOrthogonalMatrix[D, 1],
+  checkImage(UnitaryMatrixIn[D, 1, Adjoint], SpecialOrthogonalMatrix[D, 1],
              "U(1) adjoint", true)
-  checkImage(SpecialUnitaryMatrix[D, 3, Adjoint],
+  checkImage(SpecialUnitaryMatrixIn[D, 3, Adjoint],
              SpecialOrthogonalMatrix[D, 3], "SU(2) adjoint", true)
-  checkImage(SymplecticMatrix[D, 3, Adjoint], SpecialOrthogonalMatrix[D, 3],
+  checkImage(SymplecticMatrixIn[D, 3, Adjoint], SpecialOrthogonalMatrix[D, 3],
              "Sp(2) adjoint", true)
-  checkImage(SpecialOrthogonalMatrix[D, 1, Adjoint],
+  checkImage(SpecialOrthogonalMatrixIn[D, 1, Adjoint],
              SpecialOrthogonalMatrix[D, 1], "SO(2) adjoint", true)
-  checkImage(SpecialOrthogonalMatrix[D, 3, Adjoint],
+  checkImage(SpecialOrthogonalMatrixIn[D, 3, Adjoint],
              SpecialOrthogonalMatrix[D, 3], "SO(3) adjoint", true)
-  checkImage(OrthogonalMatrix[D, 1, Adjoint], OrthogonalMatrix[D, 1],
+  checkImage(OrthogonalMatrixIn[D, 1, Adjoint], OrthogonalMatrix[D, 1],
              "O(2) adjoint", true)
-  checkImage(OrthogonalMatrix[D, 3, Adjoint], SpecialOrthogonalMatrix[D, 3],
+  checkImage(OrthogonalMatrixIn[D, 3, Adjoint], SpecialOrthogonalMatrix[D, 3],
              "O(3) adjoint", true)
-  checkImage(UnitaryMatrix[D, 1, TwoIndexAntisymmetric], UnitaryMatrix[D, 1],
+  checkImage(UnitaryMatrixIn[D, 1, TwoIndexAntisymmetric], UnitaryMatrix[D, 1],
              "U(2) two-index antisymmetric", true)
-  checkImage(UnitaryMatrix[D, 3, TwoIndexAntisymmetric], UnitaryMatrix[D, 3],
+  checkImage(UnitaryMatrixIn[D, 3, TwoIndexAntisymmetric], UnitaryMatrix[D, 3],
              "U(3) two-index antisymmetric", true)
-  checkImage(SpecialUnitaryMatrix[D, 1, TwoIndexAntisymmetric],
+  checkImage(SpecialUnitaryMatrixIn[D, 1, TwoIndexAntisymmetric],
              SpecialUnitaryMatrix[D, 1], "SU(2) two-index antisymmetric",
              true)
-  checkImage(SpecialUnitaryMatrix[D, 3, TwoIndexAntisymmetric],
+  checkImage(SpecialUnitaryMatrixIn[D, 3, TwoIndexAntisymmetric],
              SpecialUnitaryMatrix[D, 3], "SU(3) two-index antisymmetric",
              true)
-  checkImage(SpecialOrthogonalMatrix[D, 1, TwoIndexAntisymmetric],
+  checkImage(SpecialOrthogonalMatrixIn[D, 1, TwoIndexAntisymmetric],
              SpecialOrthogonalMatrix[D, 1], "SO(2) two-index antisymmetric",
              true)
-  checkImage(SpecialOrthogonalMatrix[D, 3, TwoIndexAntisymmetric],
+  checkImage(SpecialOrthogonalMatrixIn[D, 3, TwoIndexAntisymmetric],
              SpecialOrthogonalMatrix[D, 3], "SO(3) two-index antisymmetric",
              true)
-  checkImage(OrthogonalMatrix[D, 1, TwoIndexAntisymmetric],
+  checkImage(OrthogonalMatrixIn[D, 1, TwoIndexAntisymmetric],
              OrthogonalMatrix[D, 1], "O(2) two-index antisymmetric", true)
-  checkImage(OrthogonalMatrix[D, 3, TwoIndexAntisymmetric],
+  checkImage(OrthogonalMatrixIn[D, 3, TwoIndexAntisymmetric],
              SpecialOrthogonalMatrix[D, 3], "O(3) two-index antisymmetric",
              true)
-  checkImage(UnitaryMatrix[D, 1, TwoIndexSymmetric], UnitaryMatrix[D, 1],
+  checkImage(UnitaryMatrixIn[D, 1, TwoIndexSymmetric], UnitaryMatrix[D, 1],
              "U(1) two-index symmetric", true)
-  checkImage(SpecialOrthogonalMatrix[D, 2, TwoIndexSymmetric],
+  checkImage(SpecialOrthogonalMatrixIn[D, 2, TwoIndexSymmetric],
              SpecialOrthogonalMatrix[D, 2], "SO(2) two-index symmetric", true)
-  checkImage(OrthogonalMatrix[D, 2, TwoIndexSymmetric],
+  checkImage(OrthogonalMatrixIn[D, 2, TwoIndexSymmetric],
              OrthogonalMatrix[D, 2], "O(2) two-index symmetric", true)
-  checkImage(SpecialUnitaryMatrix[D, 8, Adjoint],
+  checkImage(SpecialUnitaryMatrixIn[D, 8, Adjoint],
              SpecialOrthogonalMatrix[D, 8], "SU(3) adjoint", false)
-  checkImage(UnitaryMatrix[D, 4, Adjoint], SpecialOrthogonalMatrix[D, 4],
+  checkImage(UnitaryMatrixIn[D, 4, Adjoint], SpecialOrthogonalMatrix[D, 4],
              "U(2) adjoint", false)
-  checkImage(SpecialOrthogonalMatrix[D, 6, Adjoint],
+  checkImage(SpecialOrthogonalMatrixIn[D, 6, Adjoint],
              SpecialOrthogonalMatrix[D, 6], "SO(4) adjoint", false)
-  checkImage(SymplecticMatrix[D, 10, Adjoint],
+  checkImage(SymplecticMatrixIn[D, 10, Adjoint],
              SpecialOrthogonalMatrix[D, 10], "Sp(4) adjoint", false)
-  checkImage(SpecialUnitaryMatrix[D, 3, TwoIndexSymmetric],
+  checkImage(SpecialUnitaryMatrixIn[D, 3, TwoIndexSymmetric],
              SpecialUnitaryMatrix[D, 3], "SU(2) two-index symmetric", false)
-  checkImage(SpecialUnitaryMatrix[D, 6, TwoIndexAntisymmetric],
+  checkImage(SpecialUnitaryMatrixIn[D, 6, TwoIndexAntisymmetric],
              SpecialUnitaryMatrix[D, 6], "SU(4) two-index antisymmetric",
              false)
-  checkImage(SpecialOrthogonalMatrix[D, 5, TwoIndexSymmetric],
+  checkImage(SpecialOrthogonalMatrixIn[D, 5, TwoIndexSymmetric],
              SpecialOrthogonalMatrix[D, 5], "SO(3) two-index symmetric",
              false)
-  checkImage(SymplecticMatrix[D, 5, TwoIndexAntisymmetric],
+  checkImage(SymplecticMatrixIn[D, 5, TwoIndexAntisymmetric],
              SpecialUnitaryMatrix[D, 5], "Sp(4) two-index antisymmetric",
              false)
 
@@ -701,20 +701,20 @@ proc run() =
              "SO(3), S")
   checkGroup(l, Matrix[Complex[S], 4], SymplecticMatrix[S, 4], "Sp(4), S")
   checkRepresentation(l, Matrix[Complex[D], 3],
-                      SpecialUnitaryMatrix[D, 3, Adjoint],
+                      SpecialUnitaryMatrixIn[D, 3, Adjoint],
                       SpecialOrthogonalMatrix[D, 3], "SU(2) adjoint, D")
   checkRepresentation(l, Matrix[Complex[D], 3],
-                      OrthogonalMatrix[D, 3, Adjoint],
+                      OrthogonalMatrixIn[D, 3, Adjoint],
                       SpecialOrthogonalMatrix[D, 3], "O(3) adjoint, D")
   checkRepresentation(l, Matrix[Complex[D], 3],
-                      SpecialUnitaryMatrix[D, 3, TwoIndexAntisymmetric],
+                      SpecialUnitaryMatrixIn[D, 3, TwoIndexAntisymmetric],
                       SpecialUnitaryMatrix[D, 3],
                       "SU(3) two-index antisymmetric, D")
   checkRepresentation(l, Matrix[Complex[D], 1],
-                      UnitaryMatrix[D, 1, TwoIndexAntisymmetric],
+                      UnitaryMatrixIn[D, 1, TwoIndexAntisymmetric],
                       UnitaryMatrix[D, 1], "U(2) two-index antisymmetric, D")
   checkRepresentation(l, Matrix[Complex[D], 2],
-                      OrthogonalMatrix[D, 2, TwoIndexSymmetric],
+                      OrthogonalMatrixIn[D, 2, TwoIndexSymmetric],
                       OrthogonalMatrix[D, 2], "O(2) two-index symmetric, D")
   checkImages()
   checkPaths[Complex[D], 2](l, "D, N = 2")

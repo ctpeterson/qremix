@@ -51,7 +51,7 @@ proc run() =
                 "so(8) D", 100.0, Once)
     checkValues(l, SymplecticAlgebraMatrix[D, 8], Sp8, "sp(8) D", 100.0, Once)
     checkValues(
-      l, SpecialUnitaryAlgebraMatrix[D, 8, Adjoint], Su3adjoint8,
+      l, SpecialUnitaryAlgebraMatrixIn[D, 8, Adjoint], Su3adjoint8,
       "adjoint su(3) D", 100.0, Once
     )
     checkValues(l, Matrix[Complex[D], 8], General8, "general 8 D", 100.0, Once)
@@ -62,7 +62,7 @@ proc run() =
                 "so(8) S", 100.0, Once)
     checkValues(l, SymplecticAlgebraMatrix[S, 8], Sp8, "sp(8) S", 100.0, Once)
     checkValues(
-      l, SpecialUnitaryAlgebraMatrix[S, 8, Adjoint], Su3adjoint8,
+      l, SpecialUnitaryAlgebraMatrixIn[S, 8, Adjoint], Su3adjoint8,
       "adjoint su(3) S", 100.0, Once
     )
     checkValues(l, Matrix[Complex[S], 8], General8, "general 8 S", 100.0, Once)

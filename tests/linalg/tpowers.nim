@@ -40,15 +40,15 @@ import exponentialchecks
 
 proc checkPowers[E; N: static[int]; G](
   l: Lattice[RemixLanes];
-  m: typedesc[Matrix[E, N, G]];
+  m: typedesc[TaggedMatrix[E, N, G]];
   name: string;
   allowance, differences: float64
 ) {.untyped.} =
-  type U = Matrix[E, N, G]
+  type U = TaggedMatrix[E, N, G]
   var
     us = l.newField(U)
     vs = l.newField(U)
-    xs = l.newField(Matrix[E, N, Algebra[G]])
+    xs = l.newField(TaggedMatrix[E, N, Algebra[G]])
     es = l.newField(Matrix[E, N])
     fs = l.newField(Matrix[E, N])
     ss = l.newField(Matrix[E, N])
@@ -65,16 +65,16 @@ proc checkPowers[E; N: static[int]; G](
       let
         site = l.globalLinear(n, UnsetParity)
         a = lieAlgebraProjection(
-          direction(Matrix[E, N], site, 0), Matrix[E, N, G]
+          direction(Matrix[E, N], site, 0), TaggedMatrix[E, N, G]
         )
         b = lieAlgebraProjection(
-          direction(Matrix[E, N], site, 3), Matrix[E, N, G]
+          direction(Matrix[E, N], site, 3), TaggedMatrix[E, N, G]
         )
       x[n] = a
       u[n] = exp(a)
       v[n] = exp(b)
       e[n] = general(exp(a))*general(lieAlgebraProjection(
-        direction(Matrix[E, N], site, 1), Matrix[E, N, G]
+        direction(Matrix[E, N], site, 1), TaggedMatrix[E, N, G]
       ))
       f[n] = direction(Matrix[E, N], site, 4)
       s[n] = direction(Matrix[E, N], site, 2)
@@ -121,7 +121,7 @@ proc checkPowers[E; N: static[int]; G](
   within Host:
     let r = errors.view(Read)
     for k in 0..<6:
-      worst[k] = reduce(max) for n in l.sites(Dense):
+      worst[k].reduce(max) for n in l.sites(Dense):
         return sqrt(widened(r[n][k]).re)
   let
     tolerance = allowance*roundoff(E)

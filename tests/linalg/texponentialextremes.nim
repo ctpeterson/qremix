@@ -149,7 +149,7 @@ proc run() =
       d = dense.view(Read)
       c = clean.view(Read)
     for q in 0..<8:
-      worst[q] = reduce(max) for n in l.sites(Dense):
+      worst[q].reduce(max) for n in l.sites(Dense):
         let site = l.globalLinear(n, UnsetParity)
         var error = 0.0
         if site mod 4 == 0:

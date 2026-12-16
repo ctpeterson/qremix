@@ -50,8 +50,8 @@ proc testFields(packed: bool) =
     u = l.newField(M)
     w = v.newLike()
 
-  x.fill(Real[D](3))
-  y.fill(Real[D](5))
+  x.fill(makeReal[D](3))
+  y.fill(makeReal[D](5))
   within Accelerator:
     var
       a = v.view(WriteDiscard)
@@ -59,8 +59,8 @@ proc testFields(packed: bool) =
 
     parallel for n in l.sites(Dense):
       for i in 0..<3:
-        a[n][i] = Complex[D](float64(i), 1.0)
-        for j in 0..<3: b[n][i, j] = Complex[D](float64(i - j), 2.0)
+        a[n][i] = makeComplex[D](float64(i), 1.0)
+        for j in 0..<3: b[n][i, j] = makeComplex[D](float64(i - j), 2.0)
   w.copyField(v)
 
   within Accelerator:
@@ -93,9 +93,9 @@ proc testFields(packed: bool) =
         z = default(V)
 
       for i in 0..<3:
-        z[i] = Complex[D](float64(i), 1.0)
-        for j in 0..<3: m[i, j] = Complex[D](float64(i - j), 2.0)
-      assert a[n] == Real[D]((first + 25.0)/5.0)
+        z[i] = makeComplex[D](float64(i), 1.0)
+        for j in 0..<3: m[i, j] = makeComplex[D](float64(i - j), 2.0)
+      assert a[n] == makeReal[D]((first + 25.0)/5.0)
       assert b[n] == (z + z)*0.5 - m*z
       for i in 0..<3: m[i, i] = m[i, i] - 2.0
       let square = m*m
@@ -127,8 +127,8 @@ proc testElements() =
         for i in 0..<2:
           for j in 0..<2:
             let t = float64(4*d + 2*i + j)
-            u.data[d][i, j] = Complex[D](k, t)
-            v.data[d][i, j] = Complex[D](t, k)
+            u.data[d][i, j] = makeComplex[D](k, t)
+            v.data[d][i, j] = makeComplex[D](t, k)
       a[n] = u
       b[n] = v
 
@@ -147,8 +147,9 @@ proc testElements() =
             let
               t = float64(4*d + 2*i + j)
               expected =
-                if c[n] mod 2 == 0: Complex[D](-2.0*k - 0.5*t, 2.0*t + 0.5*k)
-                else: Complex[D](2.0*k, 2.0*t)
+                if c[n] mod 2 == 0:
+                  makeComplex[D](-2.0*k - 0.5*t, 2.0*t + 0.5*k)
+                else: makeComplex[D](2.0*k, 2.0*t)
             assert a[n][d][i, j] == expected
 
   # A constant tensor is a whole branch of a choice. A number added to a
@@ -157,7 +158,7 @@ proc testElements() =
     m = default(M)
     q = l.newField(M)
   for i in 0..<3:
-    for j in 0..<3: m[i, j] = Complex[D](i + 1, j + 1)
+    for j in 0..<3: m[i, j] = makeComplex[D](i + 1, j + 1)
   q.fill(m)
   within Accelerator:
     q = if x < 8: q*2.0 else: m
@@ -194,8 +195,8 @@ proc testFusion() =
     x = l.newField(Real[D])
     y = l.newField(Real[D])
 
-  x.fill(Real[D](3))
-  y.fill(Real[D](5))
+  x.fill(makeReal[D](3))
+  y.fill(makeReal[D](5))
   when not defined(remixNoFusion):
     # It has a context of its own.
     assert updated(x, y) == assigned(x, y) + 1
@@ -218,8 +219,8 @@ proc testSequence() =
 
       parallel for n in l.sites(Dense):
         for i in 0..<3:
-          a[n][i] = Complex[D](float64(i))
-          b[n][i] = Complex[D](1)
+          a[n][i] = makeComplex[D](float64(i))
+          b[n][i] = makeComplex[D](1)
 
   within Accelerator:
     for mu in 0..<2: x[mu] += 0.5*y[mu]
@@ -230,7 +231,7 @@ proc testSequence() =
       let a = x[mu].view(Read)
 
       for n in l.sites(Dense):
-        for i in 0..<3: assert a[n][i] == Complex[D](2.0*float64(i) + 1.0)
+        for i in 0..<3: assert a[n][i] == makeComplex[D](2.0*float64(i) + 1.0)
 
 proc testKernels() =
   let l = newLattice([8, 4, 4, 8])
@@ -249,11 +250,11 @@ proc testKernels() =
         d1 = s.view(WriteDiscard)
 
       parallel for n in l.sites(Dense):
-        a1[n] = Real[D](2)
+        a1[n] = makeReal[D](2)
         for i in 0..<3:
-          b1[n][i] = Complex[D](float64(i), 1.0)
-          for j in 0..<3: c1[n][i, j] = Complex[D](float64(i - j), 2.0)
-          for k in 0..<4: d1[n][k][i] = Complex[D](1.0, float64(k))
+          b1[n][i] = makeComplex[D](float64(i), 1.0)
+          for j in 0..<3: c1[n][i, j] = makeComplex[D](float64(i - j), 2.0)
+          for k in 0..<4: d1[n][k][i] = makeComplex[D](1.0, float64(k))
     within where:
       var
         a2 = x.view(Write)
@@ -287,20 +288,20 @@ proc testKernels() =
         d3 = s.view(Read)
 
       for n in l.sites(Dense):
-        assert a3[n] == Real[D](2)
-        assert b3[n][0] == Complex[D](0, 10)
-        assert b3[n][1] == Complex[D](4, 4)
-        assert b3[n][2] == Complex[D](4, 0)
+        assert a3[n] == makeReal[D](2)
+        assert b3[n][0] == makeComplex[D](0, 10)
+        assert b3[n][1] == makeComplex[D](4, 4)
+        assert b3[n][2] == makeComplex[D](4, 0)
         var m = default(M)
         for i in 0..<3:
-          for j in 0..<3: m[i, j] = Complex[D](float64(i - j), 2.0)
+          for j in 0..<3: m[i, j] = makeComplex[D](float64(i - j), 2.0)
         m[0, 1] += 1.0
         m -= m*m
         for i in 0..<3:
           for j in 0..<3: assert norm2(c3[n][i, j] - m[i, j]).toDouble < 1e-24
-        assert d3[n][0][0] == Complex[D](1, 0)
-        assert d3[n][2][0] == Complex[D](7, 2)
-        assert d3[n][2][1] == Complex[D](5, 2)
+        assert d3[n][0][0] == makeComplex[D](1, 0)
+        assert d3[n][2][0] == makeComplex[D](7, 2)
+        assert d3[n][2][1] == makeComplex[D](5, 2)
 
   check(Accelerator, Packed)
   check(Accelerator, Dense)
@@ -315,7 +316,7 @@ proc testKernels() =
       calls = 0
 
     for n in l.sites(Dense):
-      for i in 0..<3: b[n][i] = Complex[D](0)
+      for i in 0..<3: b[n][i] = makeComplex[D](0)
       b[n][counted(calls, 1)] += 1.0
       list[counted(calls, 0)] += 1
       list[2] *= 1
@@ -325,14 +326,15 @@ proc testKernels() =
 
 proc testNames() =
   var
-    target = Complex[D](1, 2)
-    p = Complex[D](1)
+    target = makeComplex[D](1, 2)
+    p = makeComplex[D](1)
 
   p += target
   target *= target
   target -= p*target
-  assert p == Complex[D](2, 2)
-  assert target == Complex[D](-3, 4) - Complex[D](2, 2)*Complex[D](-3, 4)
+  assert p == makeComplex[D](2, 2)
+  assert target ==
+    makeComplex[D](-3, 4) - makeComplex[D](2, 2)*makeComplex[D](-3, 4)
 
 remix.init()
 testNames()

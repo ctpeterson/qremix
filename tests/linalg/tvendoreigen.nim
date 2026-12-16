@@ -59,7 +59,7 @@ proc worst[M: static[int]](
   for k in 0..<M:
     within Accelerator:
       let e = errors.view(Read)
-      result[k] = reduce(max) for n in l.sites(Dense): return e[n][k]
+      result[k].reduce(max) for n in l.sites(Dense): return e[n][k]
 
 proc checkEigen[E; N: static[int]](
   l: Lattice[RemixLanes];
@@ -107,20 +107,20 @@ proc checkEigen[E; N: static[int]](
       for i in 0..<N:
         for j in 0..<N:
           var
-            back = Complex[D](0, 0)
-            inner = Complex[D](0, 0)
+            back = makeComplex[D](0, 0)
+            inner = makeComplex[D](0, 0)
           for k in 0..<N:
             back = back + widened(v[n][i, k])*widened(w[n][k])*
               conj(widened(v[n][j, k]))
             inner = inner + conj(widened(v[n][k, i]))*widened(v[n][k, j])
-          if i == j: inner = inner - Complex[D](1, 0)
+          if i == j: inner = inner - makeComplex[D](1, 0)
           e2 = max(e2, sqrt(norm2(back - entry(r, i, j)).toDouble))
           e3 = max(e3, sqrt(norm2(inner).toDouble))
       var found = default(Vector[Real[D], 4])
-      found[0] = Real[D](e0/size)
-      found[1] = Real[D](e1/size)
-      found[2] = Real[D](e2/size)
-      found[3] = Real[D](e3)
+      found[0] = makeReal[D](e0/size)
+      found[1] = makeReal[D](e1/size)
+      found[2] = makeReal[D](e2/size)
+      found[3] = makeReal[D](e3)
       e[n] = found
 
   let errs = worst(l, errors)
@@ -181,26 +181,26 @@ proc checkSingular[E; N: static[int]](
       for i in 0..<N:
         for j in 0..<N:
           var
-            back = Complex[D](0, 0)
-            left = Complex[D](0, 0)
-            right = Complex[D](0, 0)
+            back = makeComplex[D](0, 0)
+            left = makeComplex[D](0, 0)
+            right = makeComplex[D](0, 0)
           for k in 0..<N:
             back = back + widened(x[n][i, k])*widened(w[n][k])*
               conj(widened(y[n][j, k]))
             left = left + conj(widened(x[n][k, i]))*widened(x[n][k, j])
             right = right + conj(widened(y[n][k, i]))*widened(y[n][k, j])
           if i == j:
-            left = left - Complex[D](1, 0)
-            right = right - Complex[D](1, 0)
+            left = left - makeComplex[D](1, 0)
+            right = right - makeComplex[D](1, 0)
           e2 = max(e2, sqrt(norm2(back - entry(r, i, j)).toDouble))
           e3 = max(e3, sqrt(norm2(left).toDouble))
           e4 = max(e4, sqrt(norm2(right).toDouble))
       var found = default(Vector[Real[D], 5])
-      found[0] = Real[D](e0/size)
-      found[1] = Real[D](e1/size)
-      found[2] = Real[D](e2/size)
-      found[3] = Real[D](e3)
-      found[4] = Real[D](e4)
+      found[0] = makeReal[D](e0/size)
+      found[1] = makeReal[D](e1/size)
+      found[2] = makeReal[D](e2/size)
+      found[3] = makeReal[D](e3)
+      found[4] = makeReal[D](e4)
       e[n] = found
 
   let errs = worst(l, errors)

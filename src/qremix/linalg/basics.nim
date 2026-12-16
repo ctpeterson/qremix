@@ -42,16 +42,16 @@ export scalars
 {.push noinit.}
 
 func transpose*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  m: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## mᵀ. Every group and algebra here is closed under it, as their
   ## representations are given in real bases, so the set of m is kept.
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = m.data[j][i]
 
 func conj*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
-): Matrix[T, N, G] {.untyped, acceleratorInline.} =
+  m: TaggedMatrix[T, N, G]
+): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
   ## The complex conjugate of each number, which keeps m in its set
   for i in 0..<N:
     for j in 0..<N: result.data[i][j] = conj(m.data[i][j])
@@ -62,22 +62,22 @@ func conj*[T; N: static[int]](
   for i in 0..<N: result.data[i] = conj(v.data[i])
 
 func commutator*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## [a, b] = a b - b a. That of two matrices of one Lie algebra is in it.
   general(a)*general(b) - general(b)*general(a)
 
 func commutator*[T; N: static[int]; G](
-  a: Matrix[T, N, Algebra[G]];
-  b: Matrix[T, N, Algebra[G]]
-): Matrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
-  trusted(Matrix[T, N, Algebra[G]],
+  a: TaggedMatrix[T, N, Algebra[G]];
+  b: TaggedMatrix[T, N, Algebra[G]]
+): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+  trusted(TaggedMatrix[T, N, Algebra[G]],
           general(a)*general(b) - general(b)*general(a))
 
 func anticommutator*[T; N: static[int]; G, H](
-  a: Matrix[T, N, G];
-  b: Matrix[T, N, H]
+  a: TaggedMatrix[T, N, G];
+  b: TaggedMatrix[T, N, H]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## {a, b} = a b + b a
   general(a)*general(b) + general(b)*general(a)
@@ -130,13 +130,13 @@ func productAdjointOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
         result.data[i][j] = sum
 
 func gram*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## a† a, Hermitian and positive semidefinite
   adj(general(a))*general(a)
 
 func hermitianPart*[T; N: static[int]; G](
-  a: Matrix[T, N, G]
+  a: TaggedMatrix[T, N, G]
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## (a + a†)/2, the Hermitian matrix nearest to a (symmetric for real a)
   for i in 0..<N:
@@ -149,7 +149,7 @@ func isFinite*[P: static[int]](
   x: Real[P]
 ): bool {.untyped, acceleratorInline.} =
   ## Whether x is neither infinite nor NaN
-  x - x == Real[P](0.0)
+  x - x == makeReal[P](0.0)
 
 func isFinite*[P: static[int]](
   x: Complex[P]
@@ -160,7 +160,7 @@ func isFinite*[P, L: static[int]](
   x: Word[Real[P], L]
 ): Word[bool, L] {.untyped, acceleratorInline.} =
   ## Whether each lane is finite
-  x - x == Real[P](0.0)
+  x - x == makeReal[P](0.0)
 
 func isFinite*[P, L: static[int]](
   x: PackedComplex[P, L]
@@ -180,7 +180,7 @@ template isFinite*[T; N: static[int]](
     ok
 
 template isFinite*[T; N: static[int]; G](
-  m: Matrix[T, N, G]
+  m: TaggedMatrix[T, N, G]
 ): untyped {.untyped.} =
   ## Whether every number of m is finite
   block:
@@ -196,37 +196,37 @@ template isFinite*[T; N: static[int]; G](
 # Operation counts
 
 template transposeFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   ## Real floating-point operations of transpose for one site of type m
   0
 
 template conjFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   0
 
 template commutatorFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   2*matrixProductFlops(N, isComplexType(T)) + N*N*addFlops(isComplexType(T))
 
 template anticommutatorFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   commutatorFlops(m)
 
 template gramFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   matrixProductFlops(N, isComplexType(T))
 
 template hermitianPartFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   N*N*(addFlops(isComplexType(T)) + realTimesFlops(isComplexType(T)))
 
 template isFiniteFlops*[T; N: static[int]; G](
-  m: typedesc[Matrix[T, N, G]]
+  m: typedesc[TaggedMatrix[T, N, G]]
 ): int {.untyped.} =
   N*N*addFlops(isComplexType(T))
