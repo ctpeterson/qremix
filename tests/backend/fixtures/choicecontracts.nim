@@ -39,7 +39,27 @@ var
 # Kernels on the host compute words of sites, whose conditions are masks, on
 # every target.
 
-when defined(badMaskCall):
+when defined(badSiteBranch):
+  func signOf(x: Real[D]): Real[D] {.acceleratorInline.} =
+    if x < 0.0: -x
+    else: x
+
+  discard signOf(default(packedType(Real[D], RemixLanes)))
+elif defined(badLinearField):
+  type Incomplete = object
+
+  # All but subtractScaled.
+  proc scaled(x: var Incomplete; k: float64; y: Incomplete) = discard
+  proc copyField(x: var Incomplete; y: Incomplete) = discard
+  proc norm2(x: Incomplete): float64 = 0.0
+  proc realInner(x, y: Incomplete): float64 = 0.0
+  proc addScaled(x: var Incomplete; k: float64; y: Incomplete) = discard
+  proc scaleAdd(x: var Incomplete; k: float64; y: Incomplete) = discard
+
+  proc needsField[F: LinearField](f: F): float64 = norm2(f)
+
+  discard needsField(Incomplete())
+elif defined(badMaskCall):
   within Host:
     if f < 0.0: g = -f
     else: discard g.view(Read)

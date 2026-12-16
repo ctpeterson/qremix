@@ -40,7 +40,7 @@ proc checkShift(
   l: Lattice[RemixLanes];
   tag: int;
   layout: FieldLayout
-) {.untyped.} =
+) =
   let
     width = l.geometry.globalDims[0]
     height = l.geometry.globalDims[1]

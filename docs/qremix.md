@@ -18,7 +18,8 @@ let
   u = identity(SpecialUnitaryMatrix[D, 3])
   v = u*u                                       # still SU(3)
   m = u + v                                     # an ordinary Matrix
-  w = trusted(SpecialUnitaryMatrix[D, 3], m)    # m, taken to be in SU(3)
+  w = trusted(SpecialUnitaryMatrix[D, 3], 0.5*m)
+links.fill(Vector[SpecialUnitaryMatrix[D, 3], 4](data: [u, v, w, u]))
 ```
 
 `general(u)` gives the same matrix as an ordinary one, for procedures written for `Matrix[T, N]`. `trusted` takes a matrix to be in a set without checking it. The site algorithms put a matrix in a set when it is not already in one.
@@ -83,11 +84,23 @@ The body is ordinary code. It can use the views, numbers and stencils around it,
 Every procedure that a loop's body calls, directly or through others, has the pragma `acceleratorInline`, as the functions that Grid's kernels call have `accelerator_inline`:
 
 ```nim
-proc staple(a, b, c: Matrix[Complex[D], 3]): Matrix[Complex[D], 3] {.acceleratorInline.} =
+type Link = Matrix[Complex[D], 3]
+
+func staple(a, b, c: Link): Link {.acceleratorInline.} =
   a*b*adj(c)
 ```
 
-In a kernel for a GPU, each call of such a procedure is replaced by its body, so that the kernel has no calls left in it. On a processor the pragma is the hint `inline`. A build for a GPU stops at any procedure that a kernel still calls without the pragma, once Nimony has inlined the smallest by itself, and names it. Templates and iterators are inlined already, and Nimony's own library is exempt. Define a procedure with the pragma after those with it that it calls: Nimony declares it where it stands.
+Write a numerical helper for one site. A call such as `staple(u[n], v[n], w[n])` works with three link views in either loop mode. On the CPU, QrEmiX also checks a packed overload when the parameter types change. This includes a word of one lane. The packed overload keeps the dimensions and tags of matrices, including matrices inside vectors. A helper that branches on site values takes one site. Call it inside [`for y in n.unpack():`](#choosing-values-site-by-site).
+
+On a CPU, `inline` is a hint. GPU kernels inline each call and use individual sites. A GPU build reports any remaining call to application code that lacks the pragma. Define helpers in the order they depend on one another, with callees first.
+
+### Checked helpers
+
+A field view has type `FieldView[T, Read]`, `FieldView[T, Write]` or `FieldView[T, WriteDiscard]`. A view of a named stencil has type `StencilView[Pattern]`. Use `Site` for the index of one site. A helper with a `Site` parameter expands in the loop so that QrEmiX sees which neighbours it reads. The [stencil example](#parity-and-neighbours) uses both named and numbered neighbours.
+
+For a generic linear solver, `LinearField` requires `scaled`, `copyField`, `norm2`, `realInner`, `addScaled`, `scaleAdd` and `subtractScaled`. A `FieldOperator[F]` supplies `apply(operator, destination, source)`. The [conjugate gradient solver](../benchmarks/qremix/fermions.nim) uses both concepts.
+
+Write `untyped` when a template takes a block of code that only makes sense where it expands. For example, [`bench`](../benchmarks/qremix/bench.nim) inserts its body in a timing loop. Nimony needs to defer checking that block until expansion.
 
 ### Loops that return
 
@@ -294,8 +307,21 @@ const Near = axialStencil(4)
 
 proc newNear(l: Lattice[RemixLanes]): Stencil[Near] = l.newStencil(Near)
 
-proc laplacian(y: var Field[Real[D]]; x: Field[Real[D]]; s: Stencil[Near]) =
-  ...
+func difference(
+  x: FieldView[Real[D], Read]; h: StencilView[Near]; n: Site
+): Real[D] {.acceleratorInline.} =
+  x[n -> h.forward[0]] - x[n -> h.backward[0]]
+
+proc gradient(y: var Field[Real[D]]; x: Field[Real[D]]; s: Stencil[Near]) =
+  let l = x.lattice
+  sequester Halo(s), Async:
+    x.exchange()
+    within Accelerator:
+      let
+        v = x.view(Read)
+        h = s.view(Read)
+      var d = y.view(WriteDiscard)
+      parallel for n in l.sites(Packed): d[n] = 0.5*difference(v, h, n)
 ```
 
 These patterns are provided. The first argument is the number of dimensions.
@@ -313,6 +339,11 @@ These patterns are provided. The first argument is the number of dimensions.
 Write others as functions, with the same entries, loops and conditions as in a `newStencil` block. Arguments can set the dimensions and distances:
 
 ```nim
+func move(dims, mu, a, nu, b: int): seq[int] =
+  result = newSeq[int](dims)
+  result[mu] = a
+  result[nu] = b
+
 func knight(dims: int): StencilPattern =
   stencilPattern:
     for mu in 0..<dims:
@@ -320,6 +351,7 @@ func knight(dims: int): StencilPattern =
         if mu != nu: jump[mu, nu]: move(dims, mu, 2, nu, 1)
 
 let stencil = lattice.newStencil(knight(4))
+require(stencil.points == 12, "one jump per ordered pair of axes")
 ```
 
 On a checkerboard, put the source parity first: `half.newStencil(Odd, Near)`. Making a stencil takes time, so keep one that is used repeatedly. [Pattern tests](../tests/comms/tstencilpatterns.nim) · [Standard patterns](../src/qremix/comms/stencilpatterns.nim)
@@ -444,6 +476,8 @@ Call collective operations in the same order on every rank. `nimble transport` r
 
 ### Files
 
+File operations can raise exceptions. The examples below belong in a procedure marked `{.raises.}` or inside a `try` block with an `except` handler.
+
 `sequester IO[Read](path)` and `sequester IO[Write](path)` open a file until the end of the scope. Fields of any type support `field.read()` and `field.write()`. Reading detects the file format.
 
 ```nim
@@ -519,6 +553,7 @@ let
   v = exp(p)                        # SU(3) on every link
   x = log(v)                        # su(3) on every link
   d = determinant(u)                # Vector[Complex[D], 4] on every site
+print norm2(x), " ", norm2(d)
 ```
 
 A procedure of the last column applies the site procedure of the same name at every site, on fields of matrices and on fields of vectors of them, as gauge fields hold them. Most of those that map matrices smoothly have their tangent and cotangent beside them, at a site and on fields, as `expTangent` and `expCotangent`, and on fields many are [smooth procedures](#smooth-procedures), `exp`, `log`, `inverse`, `polar`, the projections and the Hermitian square roots, logarithm and exponential among them. `expFlops` and the like count the floating-point operations of a site procedure. `eachSite` and `eachLink` of [sitewise](../src/qremix/linalg/sitewise.nim) make a field procedure of any other site procedure.

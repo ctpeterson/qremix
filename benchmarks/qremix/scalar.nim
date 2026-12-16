@@ -36,7 +36,11 @@ const
 
 # At a site
 
-template density(x, h, n: untyped): untyped {.untyped.} =
+func density(
+  x: FieldView[Real[D], Read];
+  h: StencilView[Near];
+  n: Site
+): Real[D] {.acceleratorInline.} =
   ## Of the action
   block:
     let
@@ -46,7 +50,11 @@ template density(x, h, n: untyped): untyped {.untyped.} =
       here*(x[n -> h.forward[0]] + x[n -> h.forward[1]] +
             x[n -> h.forward[2]] + x[n -> h.forward[3]])
 
-template forceAt(x, h, n: untyped): untyped {.untyped.} =
+func forceAt(
+  x: FieldView[Real[D], Read];
+  h: StencilView[Near];
+  n: Site
+): Real[D] {.acceleratorInline.} =
   block:
     let here = x[n]
     (MassSquared + 8.0)*here + (Lambda/6.0)*here*here*here -

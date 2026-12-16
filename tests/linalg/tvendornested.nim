@@ -47,9 +47,6 @@ proc expect(ok: bool; what: string) =
     print "FAILED: ", what
     inc tally.failed
 
-proc distance(x: Complex[D]; y: Complex[D]): float64 {.acceleratorInline.} =
-  sqrt(norm2(x - y).toDouble)
-
 proc check[E; N: static[int]](
   l: Lattice[RemixLanes];
   name: string
@@ -161,34 +158,38 @@ proc check[E; N: static[int]](
                 conj(widened(mv[j, m]))
               decomposed = decomposed + widened(mu[i, m])*widened(ls[m])*
                 conj(widened(mq[j, m]))
-            e[0] = max(e[0], distance(widened(mc[i, j]), plain))
-            e[1] = max(e[1], distance(widened(ma[i, j]), left))
+            e[0] = max(e[0], distance(widened(mc[i, j]), plain).toDouble)
+            e[1] = max(e[1], distance(widened(ma[i, j]), left).toDouble)
             e[6] = max(
-              e[6], distance(spectral, entry(rh, i, j))/eigenSize
+              e[6], distance(spectral, entry(rh, i, j)).toDouble/eigenSize
             )
             e[7] = max(
-              e[7], distance(decomposed, entry(rg, i, j))/singularSize
+              e[7], distance(decomposed, entry(rg, i, j)).toDouble/singularSize
             )
             if not zero:
-              e[2] = max(e[2], distance(widened(mr[i, j]), entry(ri, i, j)))
-              e[4] = max(e[4], distance(widened(my[i, j]), solution))
+              e[2] = max(e[2],
+                distance(widened(mr[i, j]), entry(ri, i, j)).toDouble)
+              e[4] = max(e[4], distance(widened(my[i, j]), solution).toDouble)
               sum = sum + entry(ri, i, j)*vectorEntry(site, 60 + k, j, complex)
-          if not zero: e[3] = max(e[3], distance(widened(vx[i]), sum))
+          if not zero: e[3] = max(e[3], distance(widened(vx[i]), sum).toDouble)
           e[8] = max(
             e[8],
-            distance(widened(lw[i]), diagonalAt(site, Spectrum, N, i, complex))/
+            distance(widened(lw[i]),
+              diagonalAt(site, Spectrum, N, i, complex)).toDouble/
               eigenSize
           )
           e[8] = max(
             e[8],
-            distance(widened(ls[i]), diagonalAt(site, Singular, N, i, complex))/
+            distance(widened(ls[i]),
+              diagonalAt(site, Singular, N, i, complex)).toDouble/
               singularSize
           )
         let determinant = widened(pd[n][k])
         if zero: e[5] = sqrt(norm2(determinant).toDouble)
         else:
           let exact = determinantAt(site, Phases, N, complex)
-          e[5] = distance(determinant, exact)/sqrt(norm2(exact).toDouble)
+          e[5] = distance(determinant, exact).toDouble/
+                 sqrt(norm2(exact).toDouble)
         for q in 0..<9: found[q] = makeReal[D](max(found[q].toDouble, e[q]))
       e[n] = found
 

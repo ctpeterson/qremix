@@ -35,11 +35,11 @@ import hisq
 import std/assertions
 import std/syncio
 
-proc randomLinks[R](
-  rng: var Field[R];
+proc randomLinks(
+  rng: var Field[Philox4x64];
   l: Lattice[RemixLanes];
   scale: float64
-): Gauge {.untyped.} =
+): Gauge =
   ## exp(scale X) on each link, for random X in the algebra
   var x = newGauge(l)
   rng.gaussian(x)
@@ -51,10 +51,10 @@ proc randomLinks[R](
     parallel for n in l.sites(Packed):
       for mu in 0..<4: z[n][mu] = exponential(scale*algebra(a[n][mu]))
 
-proc randomAlgebra[R](
-  rng: var Field[R];
+proc randomAlgebra(
+  rng: var Field[Philox4x64];
   l: Lattice[RemixLanes]
-): Gauge {.untyped.} =
+): Gauge =
   var x = newGauge(l)
   rng.gaussian(x)
   result = newGauge(l)

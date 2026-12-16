@@ -45,6 +45,7 @@ import qremix/field/private/accesskey
 import qremix/field/private/lanes
 import qremix/field/private/packedcontract
 import qremix/layout/geometry
+from qremix/layout/coordinates import CoordinateLibrary
 import qremix/field/tensors
 
 export sequestration, session
@@ -56,6 +57,42 @@ const UnsetLoopParity = -2
 
 # Without an accelerator, every parallel loop runs on the host.
 const cpuBuild = remixBackend == "cpu"
+
+# The application pragma asks the type system to distinguish a numerical
+# parameter from an index, a view or a uniform argument. packedType recurses
+# through the elements of vectors and matrices and keeps every matrix tag.
+const remixCpu* = cpuBuild
+
+type Site* = LaneIndex[RemixLanes]
+
+template remixWordType*[T](t: typedesc[T]): typedesc {.untyped.} = T
+
+template remixWordType*(t: typedesc[Site]): typedesc {.untyped.} =
+  PackedIndex[RemixLanes]
+
+template remixWordType*[T; N: static[int]](
+  t: typedesc[Vector[T, N]]
+): typedesc {.untyped.} = packedType(Vector[T, N], RemixLanes)
+
+template remixWordType*[T; N: static[int]; G](
+  t: typedesc[TaggedMatrix[T, N, G]]
+): typedesc {.untyped.} = packedType(TaggedMatrix[T, N, G], RemixLanes)
+
+template remixWordType*[P: static[int]](
+  t: typedesc[Complex[P]]
+): typedesc {.untyped.} = packedType(Complex[P], RemixLanes)
+
+template remixWordType*[P: static[int]](
+  t: typedesc[Real[P]]
+): typedesc {.untyped.} = packedType(Real[P], RemixLanes)
+
+template remixSiteBranch*[T](value: T): untyped {.untyped.} = value
+
+template remixSiteBranch*[T; L: static[int]](
+  value: Word[T, L]
+): untyped {.untyped.} =
+  {.error: "a helper that branches on site values takes one site. " &
+    "Call it inside for y in n.unpack(): (docs/qremix.md)".}
 
 type
   Location* = enum
@@ -414,12 +451,12 @@ template remixStatements*(
 ) {.plugin: "../compiler/remixstatements".}
 
 template outlineRegion(
-  library: typedesc; body: typed
+  library, geometry, coordinates: typedesc; body: typed
 ) {.plugin: "../compiler/outline".}
 
 template within*(target: untyped; body: untyped) {.untyped.} =
   ## Open a lexical execution context and finish its submitted work on exit.
-  outlineRegion(Context):
+  outlineRegion(Context, PackedLane, CoordinateLibrary):
     block:
       const executionLocation {.inject.} = target
       var executionContext {.inject.} = newContext(target)
@@ -463,7 +500,16 @@ template reduction(how, body: untyped): untyped {.untyped.} =
   else: {.error: "site loop requires a lexical execution context".}
 
 template reduce*(target, body: untyped) {.untyped.} =
-  ## Sum the values returned by the sites into target.
+  ## A parallel loop that returns the sum of what its sites return, over all
+  ## ranks:
+  ##
+  ##   var energy: float64
+  ##   energy.reduce for n in l.sites(Packed):
+  ##     return 0.5*norm2(p[n])
+  ##
+  ## Sites can return several numbers, (a, b), and can write to views too. All
+  ## ranks have to reach the loop. Its order of sums does not depend on
+  ## threads, but it does on ranks.
   target = reduction(sum, body)
 
 template remixBlockSum*(coarse, body: untyped): untyped {.untyped.} =
@@ -485,19 +531,6 @@ template remixReduceInto*(target, how, body: untyped) {.untyped.} =
       let parallelRegion = ParallelRegion()
       lowerReductionInto(Context, SiteKind, target, how, body)
   else: {.error: "site loop requires a lexical execution context".}
-
-template reduce*(body: untyped): untyped {.untyped.} =
-  ## A parallel loop that returns the sum of what its sites return, over all
-  ## ranks:
-  ##
-  ##   var energy: float64
-  ##   energy.reduce for n in l.sites(Packed):
-  ##     return 0.5*norm2(p[n])
-  ##
-  ## Sites can return several numbers, (a, b), and can write to views too. All
-  ## ranks have to reach the loop. Its order of sums does not depend on
-  ## threads, but it does on ranks.
-  reduction(sum, body)
 
 func packedView[T, M](v: FieldView[T, M]): bool {.untyped.} = v.order == AoSoA
 
@@ -671,10 +704,25 @@ include qremix/comms/stencildecls
 include qremix/field/loopreductions
 include qremix/field/blockreductions
 
-template view*(f, mode: untyped): untyped {.untyped.} =
-  ## A view of the field in the enclosing execution context, with the mode
-  ## Read, Write or WriteDiscard. It stays open until the context ends.
-  when mode is Read: acquireRead(executionContext, f)
-  else: acquireWrite(executionContext, f, mode)
+template view*[T](
+  f: Field[T]; mode: typedesc[Read]
+): FieldView[T, Read] {.untyped.} =
+  ## Open a read view until the enclosing execution context ends.
+  acquireRead(executionContext, f)
+
+template view*[T; M: Write|WriteDiscard](
+  f: var Field[T]; mode: typedesc[M]
+): FieldView[T, M] {.untyped.} =
+  acquireWrite(executionContext, f, mode)
+
+template view*[S: static[string]](
+  s: Stencil[S]; mode: typedesc[Read]
+): StencilView[S] {.untyped.} =
+  acquireRead(executionContext, s)
+
+template view*(
+  s: StencilGeometry; mode: typedesc[Read]
+): StencilCore {.untyped.} =
+  acquireRead(executionContext, s)
 
 include qremix/field/fieldexpressions

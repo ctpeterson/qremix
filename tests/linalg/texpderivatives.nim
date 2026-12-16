@@ -192,8 +192,8 @@ proc squareForm[E; N: static[int]; G](
     t = generators(U)
     ad = general(adjointAction(f))
   var
-    d = default(Matrix[R, k])
-    dd = default(Matrix[R, k])
+    d = default(Matrix[R, tensorExtent(k)])
+    dd = default(Matrix[R, tensorExtent(k)])
   for c in 0..<k:
     let
       x = coordinates(lieAlgebraProjection(general(t[c])*mm, U))
@@ -457,7 +457,7 @@ proc checkJacobianGroupMap[E; N: static[int]; G](
         t = generators(TaggedMatrix[typeof(mm.data[0][0]), N, G])
         value = expProjectionLogJacobian(mm, U)
         image = general(exp(lieAlgebraProjection(mm, U)))*general(u[n])
-      var jacobian = default(Matrix[typeof(value), k])
+      var jacobian = default(Matrix[typeof(value), tensorExtent(k)])
       for c in 0..<k:
         let
           shift = h*general(t[c])

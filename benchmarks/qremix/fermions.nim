@@ -84,35 +84,25 @@ proc newHops*(
         z[n][mu] = a*x[n]
         z[n][4 + mu] = a*adj(y[n])
 
-template conjugateGradient*(
-  x: untyped,
-  r: untyped,
-  p: untyped,
-  ap: untyped,
-  b: untyped;
-  count: var int;
-  operator: untyped
-) {.untyped.} =
-  ## Solve A x = b by conjugate gradients, starting from x = 0. The operator
-  ## sets ap = A p, where A is hermitian and positive definite; r, p and ap
-  ## are work fields. It stops once |r|² ≤ Tolerance² |b|², or after 5000
-  ## steps, and count is the number of steps.
-  block:
-    var rho = 0.0
-    within Accelerator:
-      x = 0.0*b
-      r.copyField(b)
-      p.copyField(b)
-      rho = norm2(r)
-    let goal = Tolerance*Tolerance*rho
-    count = 0
-    while rho > goal and count < 5000:
-      operator
-      within Accelerator:
-        let alpha = rho/innerProduct(p, ap).re
-        x = x + alpha*p
-        r = r - alpha*ap
-        let remaining = norm2(r)
-        p = r + (remaining/rho)*p
-        rho = remaining
-      inc count
+proc conjugateGradient*[F: LinearField; O: FieldOperator[F]](
+  x, r, p, ap: var F;
+  b: F;
+  operator: O
+): int =
+  ## Hestenes and Stiefel, J. Res. NBS 49 (1952), 409–436.
+  var rho = 0.0
+  scaled(x, 0.0, b)
+  copyField(r, b)
+  copyField(p, b)
+  rho = norm2(r)
+  let goal = Tolerance*Tolerance*rho
+  result = 0
+  while rho > goal and result < 5000:
+    apply(operator, ap, p)
+    let alpha = rho/realInner(p, ap)
+    addScaled(x, alpha, p)
+    subtractScaled(r, alpha, ap)
+    let remaining = norm2(r)
+    scaleAdd(p, remaining/rho, r)
+    rho = remaining
+    inc result

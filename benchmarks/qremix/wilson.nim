@@ -40,77 +40,94 @@ const
 
 type Spinor = SpinorSite[D, 4]
 
-func `+`[T; N: static[int]](
-  v: Vector[T, N]
-): Vector[T, N] {.untyped, acceleratorInline.} = v
+type Pair = Vector[Color, 2]
 
 # 1 ± γ times a link times a neighbour. Two of the four spins are enough to
 # carry it through the link, and the first two of the result give the others.
 
-template project0(a, b, plus, link, x: untyped) {.untyped.} =
-  let
-    near = x
-    a = link*plus(near[0], timesI(near[3]))
-    b = link*plus(near[1], timesI(near[2]))
+func combine(a, b: Color; sign: static[int]): Color {.acceleratorInline.} =
+  if sign > 0: a + b
+  else: a - b
 
-template project1(a, b, plus, minus, link, x: untyped) {.untyped.} =
-  let
-    near = x
-    a = link*minus(near[0], near[3])
-    b = link*plus(near[1], near[2])
+func project0(
+  link: Su3; near: Spinor; sign: static[int]
+): Pair {.acceleratorInline.} =
+  typeof(result)(data: [
+    link*(combine(near[0], timesI(near[3]), sign)),
+    link*(combine(near[1], timesI(near[2]), sign))
+  ])
 
-template project2(a, b, plus, minus, link, x: untyped) {.untyped.} =
-  let
-    near = x
-    a = link*plus(near[0], timesI(near[2]))
-    b = link*minus(near[1], timesI(near[3]))
+func project1(
+  link: Su3; near: Spinor; sign: static[int]
+): Pair {.acceleratorInline.} =
+  typeof(result)(data: [
+    link*(combine(near[0], near[3], -sign)),
+    link*(combine(near[1], near[2], sign))
+  ])
 
-template project3(a, b, plus, link, x: untyped) {.untyped.} =
-  let
-    near = x
-    a = link*plus(near[0], near[2])
-    b = link*plus(near[1], near[3])
+func project2(
+  link: Su3; near: Spinor; sign: static[int]
+): Pair {.acceleratorInline.} =
+  typeof(result)(data: [
+    link*(combine(near[0], timesI(near[2]), sign)),
+    link*(combine(near[1], timesI(near[3]), -sign))
+  ])
 
-template hopping(plus, minus: untyped) {.untyped.} =
-  within Accelerator:
-    let
-      u = hops.view(Read)
-      p = x.view(Read)
-      h = s.view(Read)
-    var q = y.view(WriteDiscard)
+func project3(
+  link: Su3; near: Spinor; sign: static[int]
+): Pair {.acceleratorInline.} =
+  typeof(result)(data: [
+    link*(combine(near[0], near[2], sign)),
+    link*(combine(near[1], near[3], sign))
+  ])
 
-    parallel for n in l.sites(Packed):
-      project3(a3, b3, minus, u[n][3], p[n -> h.forward[3]])
-      var
-        t0 = a3
-        t1 = b3
-        t2 = minus(a3)
-        t3 = minus(b3)
+func add(top, pair: Pair): Pair {.acceleratorInline.} =
+  typeof(result)(data: [top[0] + pair[0], top[1] + pair[1]])
 
-      template add(a, b, c, d: untyped) {.untyped.} =
-        t0 = t0 + a
-        t1 = t1 + b
-        t2 = c
-        t3 = d
-
-      project3(a7, b7, plus, u[n][7], p[n -> h.backward[3]])
-      add(a7, b7, plus(t2, a7), plus(t3, b7))
-      project0(a0, b0, minus, u[n][0], p[n -> h.forward[0]])
-      add(a0, b0, plus(t2, timesI(b0)), plus(t3, timesI(a0)))
-      project0(a4, b4, plus, u[n][4], p[n -> h.backward[0]])
-      add(a4, b4, minus(t2, timesI(b4)), minus(t3, timesI(a4)))
-      project1(a1, b1, minus, plus, u[n][1], p[n -> h.forward[1]])
-      add(a1, b1, minus(t2, b1), plus(t3, a1))
-      project1(a5, b5, plus, minus, u[n][5], p[n -> h.backward[1]])
-      add(a5, b5, plus(t2, b5), minus(t3, a5))
-      project2(a2, b2, minus, plus, u[n][2], p[n -> h.forward[2]])
-      add(a2, b2, plus(t2, timesI(a2)), minus(t3, timesI(b2)))
-      project2(a6, b6, plus, minus, u[n][6], p[n -> h.backward[2]])
-      add(a6, b6, minus(t2, timesI(a6)), plus(t3, timesI(b6)))
-      q[n][0] = t0
-      q[n][1] = t1
-      q[n][2] = t2
-      q[n][3] = t3
+proc hopping(
+  q: var FieldView[Spinor, WriteDiscard];
+  u: FieldView[Hops, Read];
+  p: FieldView[Spinor, Read];
+  h: StencilView[Near];
+  n: Site;
+  sign: static[int]
+) {.acceleratorInline.} =
+  var
+    top = project3(u[n][3], p[n -> h.forward[3]], -sign)
+    c = if sign > 0: -top[0] else: top[0]
+    d = if sign > 0: -top[1] else: top[1]
+  let p7 = project3(u[n][7], p[n -> h.backward[3]], sign)
+  top = add(top, p7)
+  c = combine(c, p7[0], sign)
+  d = combine(d, p7[1], sign)
+  let p0 = project0(u[n][0], p[n -> h.forward[0]], -sign)
+  top = add(top, p0)
+  c = combine(c, timesI(p0[1]), sign)
+  d = combine(d, timesI(p0[0]), sign)
+  let p4 = project0(u[n][4], p[n -> h.backward[0]], sign)
+  top = add(top, p4)
+  c = combine(c, timesI(p4[1]), -sign)
+  d = combine(d, timesI(p4[0]), -sign)
+  let p1 = project1(u[n][1], p[n -> h.forward[1]], -sign)
+  top = add(top, p1)
+  c = combine(c, p1[1], -sign)
+  d = combine(d, p1[0], sign)
+  let p5 = project1(u[n][5], p[n -> h.backward[1]], sign)
+  top = add(top, p5)
+  c = combine(c, p5[1], sign)
+  d = combine(d, p5[0], -sign)
+  let p2 = project2(u[n][2], p[n -> h.forward[2]], -sign)
+  top = add(top, p2)
+  c = combine(c, timesI(p2[0]), sign)
+  d = combine(d, timesI(p2[1]), -sign)
+  let p6 = project2(u[n][6], p[n -> h.backward[2]], sign)
+  top = add(top, p6)
+  c = combine(c, timesI(p6[0]), -sign)
+  d = combine(d, timesI(p6[1]), sign)
+  q[n][0] = top[0]
+  q[n][1] = top[1]
+  q[n][2] = c
+  q[n][3] = d
 
 proc hop(
   y: var Field[Spinor];
@@ -123,8 +140,19 @@ proc hop(
   let l = x.lattice
   sequester Halo(s), Async:
     x.exchange()
-    if adjoint: hopping(`-`, `+`)
-    else: hopping(`+`, `-`)
+    within Accelerator:
+      let
+        u = hops.view(Read)
+        p = x.view(Read)
+        h = s.view(Read)
+      var q = y.view(WriteDiscard)
+
+      if adjoint:
+        parallel for n in l.sites(Packed):
+          hopping(q, u, p, h, n, -1)
+      else:
+        parallel for n in l.sites(Packed):
+          hopping(q, u, p, h, n, 1)
 
 proc pattern(x: var Field[Spinor]; spin: int) =
   ## Numbers that any library can make, at one spin
@@ -143,6 +171,22 @@ proc pattern(x: var Field[Spinor]; spin: int) =
             size*(0.1*float64((k + c) mod 11) - 0.5),
             size*(0.1*float64((k*k + 2*c) mod 13) - 0.6)
           )
+
+type WilsonOperator = object
+  t, w: ptr Field[Spinor]
+  odd, even: ptr Field[Hops]
+  fromEven, fromOdd: Stencil[Near]
+
+proc diagonalTerm(y: var Field[Spinor]; x: Field[Spinor]) =
+  within Accelerator: y = Diagonal*x - (1.0/Diagonal)*y
+
+proc apply(op: WilsonOperator; ap: var Field[Spinor]; p: Field[Spinor]) =
+  hop(op.t[], op.odd[], p, op.fromEven)
+  hop(op.w[], op.even[], op.t[], op.fromOdd)
+  diagonalTerm(op.w[], p)
+  hop(op.t[], op.odd[], op.w[], op.fromEven, adjoint = true)
+  hop(ap, op.even[], op.t[], op.fromOdd, adjoint = true)
+  diagonalTerm(ap, op.w[])
 
 proc main() {.raises.} =
   let
@@ -191,14 +235,12 @@ proc main() {.raises.} =
     t = half.newField(Spinor)
     iterations = 0
   t.setParity(Odd)
+  let op = WilsonOperator(
+    t: addr t, w: addr w, odd: addr odd, even: addr even,
+    fromEven: fromEven, fromOdd: fromOdd
+  )
   bench("wilson solve"):
-    conjugateGradient(solution, r, p, ap, b, iterations):
-      hop(t, odd, p, fromEven)
-      hop(w, even, t, fromOdd)
-      within Accelerator: w = Diagonal*p - (1.0/Diagonal)*w
-      hop(t, odd, w, fromEven, adjoint = true)
-      hop(ap, even, t, fromOdd, adjoint = true)
-      within Accelerator: ap = Diagonal*w - (1.0/Diagonal)*ap
+    iterations = conjugateGradient(solution, r, p, ap, b, op)
   report("wilson iterations", float64(iterations))
 
 remix.init()

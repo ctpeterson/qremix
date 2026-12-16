@@ -61,7 +61,7 @@ type Lowering = object
   viewTypes, iterators, packedProducts, contributions: HashSet[SymId]
   queries: HashSet[SymId]
   moves, siteIterators, unpacks: HashSet[SymId]
-  library, moduleKey: string
+  library, geometry, coordinates, moduleKey: string
   serial: int
 
 # A view read through a stencil, as p and s in p[n -> s.forward[0]]. Its sites
@@ -117,6 +117,12 @@ proc collect(f: var Lowering; n: NifCursor) =
       if name.count('.') == 1:
         f.variables.incl sym
         continue
+      # Before specialization a query still names its defining module.
+      if name.endsWith("." & f.geometry) or
+          name.endsWith("." & f.coordinates):
+        if sym.symBasename in ["coordinate", "globalCoords", "siteParity",
+                               "globalLinear"]:
+          f.queries.incl sym
       if ".I" notin name and not name.endsWith("." & f.library): continue
       case sym.symBasename
       of "siteIndices": f.iterators.incl sym
@@ -1394,12 +1400,28 @@ proc main() =
   var c = callArgs(input)
   let library = c.symText.split('.')[^1]
   skip c
+  let geometry = c.symText.split('.')[^1]
+  skip c
+  let coordinates = c.symText.split('.')[^1]
+  skip c
+  # A generic view still carries a type application. Wait for the concrete
+  # view before naming the kernel or different sizes get the same export.
+  var scan = c
+  scan.linearScan:
+    if scan.stmtKind in {LetS, VarS}:
+      let t = asLocal(scan).typ
+      if t.typeKind == AtT and firstChild(t).kind == Symbol and
+          firstChild(t).symId.symBasename == "FieldView":
+        saveTree deferExpansion()
+        return
   let
     pos = input.info.lineCol
     key = input.info.filePath & ":" & $pos.line & ":" & $pos.col & renderNode(c)
   var
     lowering = Lowering(
       library: library,
+      geometry: geometry,
+      coordinates: coordinates,
       moduleKey: ($hash(key)).replace('-', 'm')
     )
     output = createTree()

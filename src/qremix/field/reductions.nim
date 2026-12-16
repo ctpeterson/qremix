@@ -43,18 +43,18 @@ proc sumAt[T](f: Field[T]; target: Location): wideType(T) {.untyped.} =
   result = default(wideType(T))
   atLocation(target):
     let v = f.view(Read)
+    var total =
+      when wideType(T) is Real[D]: 0.0
+      else: default(wideType(T))
     if f.fieldLayout == AoSoA:
-      let total = reduce(for n in grid.sites(Packed):
+      total.reduce for n in grid.sites(Packed):
         let x = v[n]
         return x
-      )
-      result = totalValue(wideType(T), total)
     else:
-      let total = reduce(for n in grid.sites(Dense):
+      total.reduce for n in grid.sites(Dense):
         let x = v[n]
         return x
-      )
-      result = totalValue(wideType(T), total)
+    result = totalValue(wideType(T), total)
 
 template sum*[T](f: Field[T]): untyped {.untyped.} =
   ## The sum over the sites of every rank, as wideType(T). Every rank has to

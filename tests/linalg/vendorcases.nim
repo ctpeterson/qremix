@@ -92,9 +92,11 @@ func vectorEntry*(
     uniform(site, which, 2*i), if complex: uniform(site, which, 2*i + 1) else: 0
   )
 
+func distance*(x, y: Complex[D]): Real[D] {.acceleratorInline.} =
+  sqrt(norm2(x - y))
+
 func reciprocal*(z: Complex[D]): Complex[D] {.acceleratorInline.} =
-  let size = norm2(z).toDouble
-  makeComplex[D](z.re/size, -z.im/size)
+  conj(z)/norm2(z)
 
 func diagonalAt*(
   site, kind, n, k: int;

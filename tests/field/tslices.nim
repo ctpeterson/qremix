@@ -65,7 +65,7 @@ proc run() =
       assert planes[i].re == float64(expected), "real plane sum"
       assert planes[i].im == float64(l.geometry.globalDims[1 - axis] div 2),
         "imag plane sum"
-      sumAll += planes[i].re
+      sumAll = sumAll + planes[i].re
     assert sumAll == total.re, "total sum"
 
   within Host:

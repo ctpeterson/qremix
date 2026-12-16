@@ -41,7 +41,7 @@ proc make[T](
   l: Lattice[RemixLanes];
   site: typedesc[T];
   packed: bool
-): Field[T] {.untyped.} =
+): Field[T] =
   if packed: l.newField(T) else: l.newField(T, layout = Lexicographic)
 
 func pattern(site, part: int): Complex[D] {.acceleratorInline.} =
@@ -72,6 +72,13 @@ proc fillLink(u: var Field[Link]) =
       for i in 0..<3:
         for j in 0..<3: v[n][i, j] = pattern(site, 20 + 3*i + j)
 
+func part(
+  a: FieldView[Link, Read]; b: FieldView[Spinor, Read];
+  n: Site; to, other: int
+): Colour {.acceleratorInline.} =
+  let near = b[n][to]
+  a[n]*near - timesI(b[n][other])
+
 proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
   ## A part of a site's value is the same part that the whole value has.
   var
@@ -98,14 +105,8 @@ proc testComponents(l: Lattice[RemixLanes]; packed: bool) =
         for s in 0..<4: whole[s] = link*spinor[s] - timesI(spinor[3 - s])
         c[n] = whole
 
-        # The same in parts, through a template of the kernel's own
-        template part(to, other: untyped) {.untyped.} =
-          let near = b[n][to]
-          d[n][to] = a[n]*near - timesI(b[n][other])
-        part(0, 3)
-        part(1, 2)
-        part(2, 1)
-        part(3, 0)
+        # Compute the same result one spin at a time.
+        for s in 0..<4: d[n][s] = part(a, b, n, s, 3 - s)
 
   fillLink(u)
   fillSpinor(x)

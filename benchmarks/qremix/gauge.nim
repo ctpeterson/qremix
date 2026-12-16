@@ -38,12 +38,12 @@ type
 
 proc newGauge*(l: Lattice[RemixLanes]): Gauge = l.newField(Vector[Su3, 4])
 
-func algebra*[M](m: M): M {.untyped, acceleratorInline.} =
+func algebra*(m: Su3): Su3 {.acceleratorInline.} =
   ## The traceless antihermitian part
   let a = 0.5*(m - adj(m))
   a + (-1.0/3.0)*trace(a)
 
-func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
+func exponential*(x: Su3): Su3 {.acceleratorInline.} =
   ## exp(x) of a traceless 3×3 matrix. As x³ = t x + d, each step of the
   ## Taylor series is a step for the coefficients of 1, x and x².
   let

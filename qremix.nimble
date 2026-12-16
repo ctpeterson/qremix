@@ -160,6 +160,7 @@ task test, "Run the API tests (BACKEND=cpu|hip|cuda, RANKS=2)":
       mpi bin / "packing" & width
     for source in [
       "tests/backend/tdense.nim",
+      "tests/backend/tsitehelpers.nim",
       "tests/comms/tstencil.nim",
       "tests/field/tblocks.nim",
       "tests/field/tchoices.nim"

@@ -133,7 +133,9 @@ func remixShapeOn*[L: static[int]](l: Lattice[L]): SlotShape =
   ## What the slots of the sites of l need
   shapeOf(l.geometry)
 
-func remixReading*[T, M](v: KernelView[T, M]): KernelView[T, M] {.untyped.} =
+func remixReading*[T, M](
+  v: KernelView[T, M]
+): KernelView[T, M] {.untyped, acceleratorInline.} =
   ## A view read at the sites of a coarser lattice, many of whose sites share
   ## each
   when M isnot Read:

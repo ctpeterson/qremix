@@ -105,6 +105,16 @@ proc pattern(x: var Field[Color]) =
         y[n][c] = makeComplex[D](0.1*float64((k + c) mod 11) - 0.5,
                              0.1*float64((k*k + 2*c) mod 13) - 0.6)
 
+type StaggeredOperator = object
+  t: ptr Field[Color]
+  odd, even: ptr Field[Hops]
+  fromEven, fromOdd: Stencil[Near]
+
+proc apply(op: StaggeredOperator; ap: var Field[Color]; p: Field[Color]) =
+  hop(op.t[], op.odd[], p, op.fromEven)
+  hop(ap, op.even[], op.t[], op.fromOdd)
+  within Accelerator: ap = (Mass*Mass)*p - ap
+
 proc main() {.raises.} =
   let
     l = lattice()
@@ -148,11 +158,12 @@ proc main() {.raises.} =
     t = half.newField(Color)
     iterations = 0
   t.setParity(Odd)
+  let op = StaggeredOperator(
+    t: addr t, odd: addr odd, even: addr even,
+    fromEven: fromEven, fromOdd: fromOdd
+  )
   bench("staggered solve"):
-    conjugateGradient(solution, r, p, ap, b, iterations):
-      hop(t, odd, p, fromEven)
-      hop(ap, even, t, fromOdd)
-      within Accelerator: ap = (Mass*Mass)*p - ap
+    iterations = conjugateGradient(solution, r, p, ap, b, op)
   report("staggered iterations", float64(iterations))
   report("staggered solve", norm2(solution))
 

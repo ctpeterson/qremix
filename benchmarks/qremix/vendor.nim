@@ -53,11 +53,12 @@ import std/math
 
 const Budget = 1 shl 28 ## Bytes of a field of matrices, at most
 
-func reciprocal(z: Complex[D]): Complex[D] =
-  let size = norm2(z).toDouble
-  makeComplex[D](z.re/size, -z.im/size)
+func reciprocal(z: Complex[D]): Complex[D] {.acceleratorInline.} =
+  conj(z)/norm2(z)
 
-func inverted[N: static[int]](a: Matrix[Complex[D], N]): Matrix[Complex[D], N] =
+func inverted[N: static[int]](
+  a: Matrix[Complex[D], N]
+): Matrix[Complex[D], N] {.acceleratorInline.} =
   ## Gauss-Jordan elimination with partial pivoting
   var
     m = a
@@ -97,7 +98,7 @@ func eliminated[N: static[int]](
   a: Matrix[Complex[D], N];
   b: Vector[Complex[D], N];
   determinant: var Complex[D]
-): Vector[Complex[D], N] =
+): Vector[Complex[D], N] {.acceleratorInline.} =
   ## Gaussian elimination with partial pivoting and back substitution
   var
     m = a
@@ -133,7 +134,9 @@ func eliminated[N: static[int]](
     x[i] = sum*reciprocal(m[i, i])
   x
 
-func jacobi[N: static[int]](a: Matrix[Complex[D], N]): Vector[Real[D], N] =
+func jacobi[N: static[int]](
+  a: Matrix[Complex[D], N]
+): Vector[Real[D], N] {.acceleratorInline.} =
   ## The eigenvalues of a Hermitian matrix, ascending, by cyclic Jacobi
   ## rotations until the off-diagonal part is below 10⁻³⁰ of the whole
   var
@@ -206,13 +209,13 @@ proc fitted(l: Lattice[RemixLanes]; n: int): Lattice[RemixLanes] =
 proc note(what: string; n: int; value: float64) =
   print what, " N=", n, " ", value
 
-proc largest[T](l: Lattice[RemixLanes]; e: Field[T]): float64 {.untyped.} =
+proc largest(l: Lattice[RemixLanes]; e: Field[Real[D]]): float64 =
   result = 0
   within Accelerator:
     let v = e.view(Read)
     result.reduce(max) for n in l.sites(Dense): return v[n]
 
-proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
+proc measure[N: static[int]](whole: Lattice[RemixLanes]) =
   type C = Complex[D]
   let
     l = fitted(whole, N)
@@ -235,7 +238,10 @@ proc measure[N: static[int]](whole: Lattice[RemixLanes]) {.untyped.} =
   rng.gaussian(a)
   rng.gaussian(b)
   rng.gaussian(v)
-  within Accelerator: h = a + adj(a)
+  within Accelerator:
+    let p = a.view(Read)
+    var q = h.view(WriteDiscard)
+    parallel for n in l.sites(Dense): q[n] = p[n] + adj(p[n])
   note("sites", N, sites)
 
   bench("product in-house N=" & $N):

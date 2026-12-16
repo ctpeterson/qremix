@@ -379,7 +379,7 @@ proc openStencil(ctx: Context; g: StencilGeometry): StencilCore =
 proc acquireRead(ctx: Context; g: StencilGeometry): StencilCore =
   openStencil(ctx, g)
 
-func core*(s: StencilCore): StencilCore = s
+func core*(s: StencilCore): StencilCore {.acceleratorInline.} = s
 
 func `[]`*(s: StencilCore; k: int): StencilPoint {.acceleratorInline.} =
   StencilPoint(ordinal: componentIndex(k, s.count - 1))

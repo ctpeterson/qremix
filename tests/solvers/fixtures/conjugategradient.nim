@@ -83,8 +83,30 @@ proc apply*[T](op: Laplacian; dst: var Field[T]; src: Field[T]) {.untyped.} =
         for k in 0..<count: total = total - x[n -> s[k]]
         y[n] = total
 
-func realPart(x: float64): float64 = x
-func realPart(x: Complex[D]): float64 = x.re
+proc iterate[F: LinearField; Op: FieldOperator[F]](
+  x, r, p, ap: var F; b: F; op: Op; tolerance: float64; maxIterations: int
+): Solution =
+  scaled(x, 0.0, b)
+  let size = norm2(b)
+  var rho = size
+  result = Solution()
+  while rho > tolerance*tolerance*size and result.iterations < maxIterations:
+    op.apply(ap, p)
+    let alpha = rho/realInner(p, ap)
+    addScaled(x, alpha, p)
+    subtractScaled(r, alpha, ap)
+    let next = norm2(r)
+    scaleAdd(p, next/rho, r)
+    rho = next
+    inc result.iterations
+
+  # Recompute the true residual after the iteration.
+  op.apply(ap, x)
+  copyField(r, b)
+  subtractScaled(r, 1.0, ap)
+  rho = norm2(r)
+  result.residual = if size > 0.0: sqrt(rho/size) else: 0.0
+  result.converged = result.residual <= 2.0*tolerance
 
 proc solve*[Op, T](
   op: Op;
@@ -99,33 +121,5 @@ proc solve*[Op, T](
   ## |b - op x|/|b|, and converged means it is at most 2·tolerance.
   var r {.copy.} = b
   var p {.copy.} = b
-  var
-    ap = b.newLike()
-    size = 0.0
-
-  result = Solution()
-  x.fill(default(T))
-  within Accelerator: size = norm2(b)
-  var rho = size
-
-  while rho > tolerance*tolerance*size and result.iterations < maxIterations:
-    op.apply(ap, p)
-    within Accelerator:
-      let alpha = rho/realPart(innerProduct(p, ap))
-      x = x + alpha*p
-      r = r - alpha*ap
-      let
-        next = norm2(r)
-        beta = next/rho
-
-      p = r + beta*p
-      rho = next
-    inc result.iterations
-
-  # The true residual, rather than the one that the iterations kept
-  op.apply(ap, x)
-  within Accelerator:
-    r = b - ap
-    rho = norm2(r)
-  result.residual = if size > 0.0: sqrt(rho/size) else: 0.0
-  result.converged = result.residual <= 2.0*tolerance
+  var ap = b.newLike()
+  iterate(x, r, p, ap, b, op, tolerance, maxIterations)

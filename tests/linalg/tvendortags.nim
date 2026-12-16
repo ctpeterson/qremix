@@ -48,9 +48,6 @@ proc expect(ok: bool; what: string) =
     print "FAILED: ", what
     inc tally.failed
 
-proc distance(x: Complex[D]; y: Complex[D]): float64 {.acceleratorInline.} =
-  sqrt(norm2(x - y).toDouble)
-
 proc check[M; E; N: static[int]](
   l: Lattice[RemixLanes];
   name: string
@@ -126,11 +123,13 @@ proc check[M; E; N: static[int]](
           for m in 0..<N:
             adjoined = adjoined + entry(ra, i, m)*conj(entry(rb, j, m))
             product = product + entry(ra, i, m)*entry(rb, m, j)
-          e0 = max(e0, distance(widened(pk[n][i, j]), adjoined))
-          e1 = max(e1, distance(widened(pg[n][i, j]), product))
-          e1 = max(e1, distance(widened(pm[n][i, j]), product))
-          e2 = max(e2, distance(widened(pi[n][i, j]), entry(ri, i, j)))
-          e2 = max(e2, distance(widened(pj[n][i, j]), entry(ri, i, j)))
+          e0 = max(e0, distance(widened(pk[n][i, j]), adjoined).toDouble)
+          e1 = max(e1, distance(widened(pg[n][i, j]), product).toDouble)
+          e1 = max(e1, distance(widened(pm[n][i, j]), product).toDouble)
+          e2 = max(e2,
+            distance(widened(pi[n][i, j]), entry(ri, i, j)).toDouble)
+          e2 = max(e2,
+            distance(widened(pj[n][i, j]), entry(ri, i, j)).toDouble)
       for k in 0..<K:
         let
           rk = reflected(
@@ -142,8 +141,8 @@ proc check[M; E; N: static[int]](
             var product = makeComplex[D](0, 0)
             for m in 0..<N:
               product = product + conj(entry(rk, m, i))*entry(rk, m, j)
-            e6 = max(e6, distance(widened(q[i, j]), product))
-      e3 = distance(widened(pd[n]), exact)
+            e6 = max(e6, distance(widened(q[i, j]), product).toDouble)
+      e3 = distance(widened(pd[n]), exact).toDouble
       found[0] = makeReal[D](e0)
       found[1] = makeReal[D](e1)
       found[2] = makeReal[D](e2)

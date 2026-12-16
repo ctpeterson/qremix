@@ -97,12 +97,12 @@ proc newStencils*(l: Lattice[RemixLanes]): Stencils =
 
 proc newGauge*(l: Lattice[RemixLanes]): Gauge = l.newField(Vector[Su3, 4])
 
-func algebra*[M](m: M): M {.untyped.} =
+func algebra*(m: Su3): Su3 {.acceleratorInline.} =
   ## The traceless antihermitian part
   let a = 0.5*(m - adj(m))
   a + (-1.0/3.0)*trace(a)
 
-func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
+func exponential*(x: Su3): Su3 {.acceleratorInline.} =
   ## exp(x) of a traceless 3×3 matrix, from x³ = t x + d
   let
     x2 = x*x
@@ -121,7 +121,7 @@ func exponential*[M](x: M): M {.untyped, acceleratorInline.} =
     c0 = over*(last*d) + makeComplex[D](1)
   c2*x2 + c1*x + c0
 
-func inverse*[M](w: M): M {.untyped, acceleratorInline.} =
+func inverse*(w: Su3): Su3 {.acceleratorInline.} =
   ## The inverse of a 3×3 matrix, by the Cayley–Hamilton theorem
   let
     w2 = w*w
@@ -130,15 +130,15 @@ func inverse*[M](w: M): M {.untyped, acceleratorInline.} =
     det = (1.0/6.0)*(t1*t1*t1 - 3.0*t1*t2 + 2.0*trace(w2*w))
   (conj(det)/norm2(det))*(w2 - t1*w + 0.5*(t1*t1 - t2))
 
-func polarStep[M](w: M): M {.untyped.} = 0.5*(w + adj(inverse(w)))
+func polarStep(w: Su3): Su3 {.acceleratorInline.} = 0.5*(w + adj(inverse(w)))
 
-func polar[M](w: M): M {.untyped.} =
+func polar(w: Su3): Su3 {.acceleratorInline.} =
   ## The unitary factor of w, by Newton's iteration
   var x = w
   for k in 0..<Polar: x = polarStep(x)
   x
 
-func polarTangent[M](w, dw: M): M {.untyped.} =
+func polarTangent(w, dw: Su3): Su3 {.acceleratorInline.} =
   var
     x = w
     dx = dw
@@ -148,7 +148,7 @@ func polarTangent[M](w, dw: M): M {.untyped.} =
     x = 0.5*(x + a)
   dx
 
-func polarCotangent[M](w, sigma: M): M {.untyped.} =
+func polarCotangent(w, sigma: Su3): Su3 {.acceleratorInline.} =
   ## Each step dx -> (dx - a dx† a)/2 is its own adjoint, so the cotangent
   ## goes back through the steps, which are computed again
   var g = sigma
@@ -159,11 +159,19 @@ func polarCotangent[M](w, sigma: M): M {.untyped.} =
     g = 0.5*(g - a*adj(g)*a)
   g
 
-func outer[V, M](a, b: V; zero: M): M {.untyped, acceleratorInline.} =
+func outer(a, b: Color; zero: Su3): Su3 {.acceleratorInline.} =
   ## a b†, a matrix of the type of zero
   result = zero
   for i in 0..<3:
     for j in 0..<3: result[i, j] = a[i]*conj(b[j])
+
+func at(
+  v: FieldView[Vector[Su3, 4], Read];
+  s: StencilView[Rectangles];
+  n: Site;
+  mu, nu, a, b, dir: int
+): Su3 {.acceleratorInline.} =
+  v[n -> s.loop[mu, nu, a, b]][dir]
 
 proc gaugeAction(
   g: var Gauge;
@@ -196,26 +204,41 @@ proc gaugeAction(
             rectangles = 0.0*x
           for nu in 0..<4:
             if nu != mu:
-              template at(a, b, dir: untyped): untyped {.untyped.} =
-                v[n -> s.loop[mu, nu, a, b]][dir]
               let
                 y = v[n][nu]
-                up = at(1, 0, nu)*adj(y*at(0, 1, mu))
-                down = adj(at(0, -1, mu)*at(1, -1, nu))*at(0, -1, nu)
-                r1 = at(1, 0, mu)*at(2, 0, nu)*
-                     adj(y*at(0, 1, mu)*at(1, 1, mu))
-                r2 = at(1, 0, nu)*
-                     adj(at(-1, 0, nu)*at(-1, 1, mu)*at(0, 1, mu))*
-                     at(-1, 0, mu)
-                r3 = at(1, 0, mu)*
-                     adj(at(0, -1, mu)*at(1, -1, mu)*at(2, -1, nu))*
-                     at(0, -1, nu)
-                r4 = adj(at(-1, -1, mu)*at(0, -1, mu)*at(1, -1, nu))*
-                     at(-1, -1, nu)*at(-1, 0, mu)
-                r5 = at(1, 0, nu)*at(1, 1, nu)*
-                     adj(y*at(0, 1, nu)*at(0, 2, mu))
-                r6 = adj(at(0, -2, mu)*at(1, -2, nu)*at(1, -1, nu))*
-                     at(0, -2, nu)*at(0, -1, nu)
+                up = at(v, s, n, mu, nu, 1, 0, nu)*
+                     adj(y*at(v, s, n, mu, nu, 0, 1, mu))
+                down = adj(at(v, s, n, mu, nu, 0, -1, mu)*
+                     at(v, s, n, mu, nu, 1, -1, nu))*
+                     at(v, s, n, mu, nu, 0, -1, nu)
+                r1 = at(v, s, n, mu, nu, 1, 0, mu)*
+                     at(v, s, n, mu, nu, 2, 0, nu)*
+                     adj(y*at(v, s, n, mu, nu, 0, 1, mu)*
+                     at(v, s, n, mu, nu, 1, 1, mu))
+                r2 = at(v, s, n, mu, nu, 1, 0, nu)*
+                     adj(at(v, s, n, mu, nu, -1, 0, nu)*
+                     at(v, s, n, mu, nu, -1, 1, mu)*
+                     at(v, s, n, mu, nu, 0, 1, mu))*
+                     at(v, s, n, mu, nu, -1, 0, mu)
+                r3 = at(v, s, n, mu, nu, 1, 0, mu)*
+                     adj(at(v, s, n, mu, nu, 0, -1, mu)*
+                     at(v, s, n, mu, nu, 1, -1, mu)*
+                     at(v, s, n, mu, nu, 2, -1, nu))*
+                     at(v, s, n, mu, nu, 0, -1, nu)
+                r4 = adj(at(v, s, n, mu, nu, -1, -1, mu)*
+                     at(v, s, n, mu, nu, 0, -1, mu)*
+                     at(v, s, n, mu, nu, 1, -1, nu))*
+                     at(v, s, n, mu, nu, -1, -1, nu)*
+                     at(v, s, n, mu, nu, -1, 0, mu)
+                r5 = at(v, s, n, mu, nu, 1, 0, nu)*
+                     at(v, s, n, mu, nu, 1, 1, nu)*
+                     adj(y*at(v, s, n, mu, nu, 0, 1, nu)*
+                     at(v, s, n, mu, nu, 0, 2, mu))
+                r6 = adj(at(v, s, n, mu, nu, 0, -2, mu)*
+                     at(v, s, n, mu, nu, 1, -2, nu)*
+                     at(v, s, n, mu, nu, 1, -1, nu))*
+                     at(v, s, n, mu, nu, 0, -2, nu)*
+                     at(v, s, n, mu, nu, 0, -1, nu)
               plaquettes = plaquettes + up + down
               rectangles = rectangles + r1 + r2 + r3 + r4 + r5 + r6
               if mu < nu: total = total + Plaquettes*redot(x, adj(up))

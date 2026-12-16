@@ -36,6 +36,7 @@ import qremix/field/sitefields
 import qremix/field/smooth
 import qremix/field/blocks
 import qremix/field/groups
+import qremix/field/linearops
 
-export sitefields, smooth, blocks, groups
+export sitefields, smooth, blocks, groups, linearops
 export expressions, reductions, transfers, slices

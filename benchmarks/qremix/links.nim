@@ -54,6 +54,25 @@ proc flowStep(u, p, f: var Gauge; s: Stencil[Staples]; time: float64) =
 
 # Topological charge
 
+func clover(
+  v: FieldView[Vector[Su3, 4], Read];
+  h: StencilView[Planes];
+  n: Site;
+  mu, nu: int
+): Su3 {.acceleratorInline.} =
+  let
+    x = v[n][mu]
+    y = v[n][nu]
+    left = v[n -> h.backward[mu]][mu]
+    down = v[n -> h.backward[nu]][nu]
+  x*v[n -> h.forward[mu]][nu]*adj(y*v[n -> h.forward[nu]][mu]) +
+  y*adj(v[n -> h.backward[mu]][nu]*
+        v[n -> h.diagonal[mu, nu, -1, 1]][mu])*left +
+  adj(v[n -> h.diagonal[mu, nu, -1, -1]][nu]*left)*
+    (v[n -> h.diagonal[mu, nu, -1, -1]][mu]*down) +
+  adj(x*adj(v[n -> h.backward[nu]][mu]*
+            v[n -> h.diagonal[mu, nu, 1, -1]][nu])*down)
+
 proc topologicalCharge(u: Gauge; s: Stencil[Planes]): float64 =
   ## From the clover, the plaquettes at each corner of a site
   let l = u.lattice
@@ -67,21 +86,6 @@ proc topologicalCharge(u: Gauge; s: Stencil[Planes]): float64 =
       var e = density.view(WriteDiscard)
 
       parallel for n in l.sites(Packed):
-        template clover(name, mu, nu: untyped) {.untyped.} =
-          let
-            x = v[n][mu]
-            y = v[n][nu]
-            left = v[n -> h.backward[mu]][mu]
-            down = v[n -> h.backward[nu]][nu]
-            name =
-              x*v[n -> h.forward[mu]][nu]*adj(y*v[n -> h.forward[nu]][mu]) +
-              y*adj(v[n -> h.backward[mu]][nu]*
-                    v[n -> h.diagonal[mu, nu, -1, 1]][mu])*left +
-              adj(v[n -> h.diagonal[mu, nu, -1, -1]][nu]*left)*
-                (v[n -> h.diagonal[mu, nu, -1, -1]][mu]*down) +
-              adj(x*adj(v[n -> h.backward[nu]][mu]*
-                        v[n -> h.diagonal[mu, nu, 1, -1]][nu])*down)
-
         # Contract one pair at a time. The diagonal stencil keys require
         # both pairs to be in ascending order.
         var charge = default(typeof(norm2(v[n][0])))
@@ -89,8 +93,8 @@ proc topologicalCharge(u: Gauge; s: Stencil[Planes]): float64 =
           let
             rho = (if nu == 1: 2 else: 1)
             sigma = (if nu == 3: 2 else: 3)
-          clover(first, 0, nu)
-          clover(second, rho, sigma)
+            first = clover(v, h, n, 0, nu)
+            second = clover(v, h, n, rho, sigma)
           # F = (C - C†)/8. Under redot the map C → C - C† is
           # self-adjoint and its square is twice itself.
           let pair = (1.0/32.0)*redot(first - adj(first), second)

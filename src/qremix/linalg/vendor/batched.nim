@@ -162,6 +162,7 @@ func vendorFlops*(
 template requireVendor() =
   when not vendorLinalg:
     {.error: "vendor linear algebra needs a HIP or CUDA build".}
+  else: discard
 
 # The numbers that a batch holds, for products and LU factors, and for
 # eigensystems and singular value decompositions. Only their types count.

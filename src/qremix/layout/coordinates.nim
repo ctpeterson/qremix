@@ -31,6 +31,9 @@ SOFTWARE.
 import geometry
 import qremix/field/tensors
 
+# Identifies the module of packed coordinate queries to the loop compiler.
+type CoordinateLibrary* = object
+
 func globalLinear*[L: static[int]](
   l: Lattice[L];
   n: PackedIndex[L];

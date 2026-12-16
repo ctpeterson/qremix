@@ -60,7 +60,7 @@ var
 
 proc getpid(): cint {.importc: "getpid", header: "<unistd.h>".}
 
-proc lattice(dims: openArray[int]): Lattice[RemixLanes] {.untyped.} =
+proc lattice(dims: openArray[int]): Lattice[RemixLanes] =
   let ranks = worldSize()
 
   if interleaved and dims[0] mod ranks == 0:

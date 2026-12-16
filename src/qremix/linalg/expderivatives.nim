@@ -273,7 +273,7 @@ template jacobianParts(m, target: untyped): untyped {.untyped.} =
     let
       f = lieAlgebraProjection(m, target)
       t = generators(target)
-    var d = default(Matrix[R, k])
+    var d = default(Matrix[R, tensorExtent(k)])
     for c in 0..<k:
       let v = coordinates(lieAlgebraProjection(
         general(t[c])*general(m), target
@@ -426,8 +426,8 @@ func logJacobianByColumns[T; N: static[int]; E; V; R](
   const k = algebraDimension(V)
   let (v, phi) = phiOfAdjoint(general(lieAlgebraProjection(m, V)))
   var
-    j = default(Matrix[R, k])
-    order = default(Vector[R, k])
+    j = default(Matrix[R, tensorExtent(k)])
+    order = default(Vector[R, tensorExtent(k)])
   columnsOf(j, m, V, v, phi)
   factorInPlace(j, order)
   logAbsDeterminantOf(j)
@@ -455,9 +455,9 @@ func logJacobianTangentByColumns[T; N: static[int]; E, H; V; R](
     e = general(exp(x))
     l = productOf(adj(e), expTangent(x, dx))
   var
-    j = default(Matrix[R, k])
-    order = default(Vector[R, k])
-    unit = default(Vector[R, k])
+    j = default(Matrix[R, tensorExtent(k)])
+    order = default(Vector[R, tensorExtent(k)])
+    unit = default(Vector[R, tensorExtent(k)])
   columnsOf(j, m, V, v, phi)
   factorInPlace(j, order)
   result = default(R)
@@ -494,9 +494,9 @@ func logJacobianCotangentByColumns[T; N: static[int]; E; V; R](
     e = general(exp(x))
     ei = adj(e)
   var
-    j = default(Matrix[R, k])
-    order = default(Vector[R, k])
-    unit = default(Vector[R, k])
+    j = default(Matrix[R, tensorExtent(k)])
+    order = default(Vector[R, tensorExtent(k)])
+    unit = default(Vector[R, tensorExtent(k)])
     s = 0.0*f
     q = 0.0*f
     p = 0.0*f

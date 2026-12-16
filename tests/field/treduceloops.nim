@@ -47,7 +47,7 @@ proc make[T](
   l: Lattice[RemixLanes];
   site: typedesc[T];
   packed: bool
-): Field[T] {.untyped.} =
+): Field[T] =
   if packed: l.newField(T) else: l.newField(T, layout = Lexicographic)
 
 func number(site: int): float64 = float64(site*37 mod 101) - 50.0

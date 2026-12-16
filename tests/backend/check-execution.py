@@ -117,12 +117,15 @@ if args.backend!='cpu':
     compile_failures['badUnmarked']='need the pragma acceleratorInline'
 # An if or a case on fields or masks, whose branches are computed at every site
 choice_failures = {
+    'badLinearField':'does not match constraint',
     'badMaskCall':'branches of an if or a case on fields or masks assign',
     'badMaskPart':'reads b[n] after assigning a part of it',
     'badMaskElse':'that has a value needs an else',
     'badMaskType':'give values of one type',
     'badMaskLanes':'give values of one type',
 }
+if args.backend=='cpu':
+    choice_failures['badSiteBranch']='for y in n.unpack():'
 with tempfile.TemporaryDirectory() as temp:
     binary=Path(temp)/'domaincontracts.exe'
     subprocess.run(build(fixtures/'domaincontracts.nim',binary),check=True)

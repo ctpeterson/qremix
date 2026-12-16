@@ -13,6 +13,8 @@
 | Access sites | `within Host` or `within Accelerator`, with `field.view(Read)`, `Write`, or `WriteDiscard` | [View contracts](qremix.md#views) |
 | Run a kernel or reduction | `parallel for`, `total.reduce for`, `norm2`, `innerProduct`, `sliceSum` | [Loop modes and results](qremix.md#loops-over-sites) |
 | Write a procedure that kernels call | `{.acceleratorInline.}` | [Loops over sites](qremix.md#loops-over-sites) |
+| Read sites in a helper | `FieldView[T, Read]`, `StencilView[Pattern]`, `Site` | [Checked helpers](qremix.md#checked-helpers) |
+| Write a generic solver | `LinearField`, `FieldOperator[F]`, `apply(op, dest, src)` | [Checked helpers](qremix.md#checked-helpers) |
 | Choose values site by site | Comparisons of fields, `if` and `case` on fields or masks, `lattice.coordinate(axis)` | [Choosing values site by site](qremix.md#choosing-values-site-by-site) |
 | Use coarse or five-dimensional lattices | `lattice.extend(n)`, `lattice.coarsen(size)`, `n -> coarse`, `fine.sites(x)`, `x.unpack()`, `blocks.reduce(coarse) for`, `blockSum`, `blockInnerProduct`, `blockNorm2`, `blockProject`, `blockPromote` | [Lattices of a family](qremix.md#lattices-of-a-family) |
 | Shift fields | `newStencil`, `sequester Halo(stencil)`, `field.exchange()`, `field.refresh()`, `Cshift` | [Stencils and checkerboards](qremix.md#parity-and-neighbours) |
