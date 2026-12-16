@@ -93,12 +93,6 @@ proc scalars() =
   assert zero.passes() and zero.relativeError == 0.0
   assert not remixReport(NaN, 0.0).passes()
 
-  # Existing code can still call both forms.
-  var legacy = newCotangentFunctor()
-  discard legacy.run product(x, x)
-  legacy.seed(2.0)
-  assert legacy.cotangent(x) == 12.0
-
 type Scalar = Field[Real[D]]
 
 proc square(x: Scalar): Scalar {.smooth.} =

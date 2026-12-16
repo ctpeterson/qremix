@@ -132,4 +132,4 @@ assert report.passes(rtol = 1.0e-10, atol = 1.0e-12)
 
 `lhs` is Re⟨σ, Jt⟩. `rhs` sums Re⟨J†σ, t⟩ over distinct input variables. Repeated arguments share one accumulated cotangent. The check copies the output seed and evaluates both rules. `absoluteError` is the absolute difference and `relativeError` divides it by the larger absolute pairing, with zero for two zeros. Either tolerance can satisfy `passes`. This tests consistency between the two rules. The [HISQ test](../tests/smooth/thisq.nim) also uses finite differences to check the action derivatives independently.
 
-The [operator and checkpoint tests](../tests/smooth/tfunctors.nim) include an intentionally incorrect reverse rule. The older `newTangentFunctor()`, `newCotangentFunctor()` and `run` spellings remain available for existing programs.
+The [operator and checkpoint tests](../tests/smooth/tfunctors.nim) include an intentionally incorrect reverse rule.

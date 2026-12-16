@@ -157,13 +157,6 @@ template apply*(f: IdentityFunctor; call: untyped): untyped {.untyped.} =
   ## Evaluate the original call, including calls without smooth rules.
   call
 
-template run*(f: var TangentFunctor; call: untyped): untyped {.untyped.} =
-  ## Compatibility spelling for apply.
-  f.apply(call)
-
-template run*(f: var CotangentFunctor; call: untyped): untyped {.untyped.} =
-  f.apply(call)
-
 template differentiable*[T](x: Field[T]): bool = true
 template differentiable*(x: float64): bool = true
 
@@ -401,9 +394,6 @@ proc newFunctor*(kind: typedesc[Cotangent]): CotangentFunctor =
   CotangentFunctor()
 proc newFunctor*(kind: typedesc[Gradient]): GradientFunctor = GradientFunctor()
 
-proc newTangentFunctor*(): TangentFunctor = newFunctor(Tangent)
-proc newCotangentFunctor*(): CotangentFunctor = newFunctor(Cotangent)
-
 proc find(f: Functor; key: pointer): nil RootRef =
   for e in f.entries:
     if e.key == key: return e.box
@@ -442,7 +432,7 @@ template tangent*[T](f: var TangentFunctor; x: T): untyped {.untyped.} =
   remixTangentSlot(f, addr x)[]
 
 proc remixBegin*(f: var CotangentFunctor) =
-  ## Forgets what an earlier run recorded
+  ## Forgets what an earlier call recorded
   f.entries = @[]
   f.held = @[]
   f.backward = nil

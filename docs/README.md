@@ -7,7 +7,7 @@
 - [Install](install.md) the pinned Nimony toolchain and [run a stencil](first-program.md) on one or two MPI ranks.
 - [Build an application](build.md) for CPU, HIP, or CUDA.
 - Look up common operations in the [API reference](reference.md) and find details and examples in the [lattice fields guide](qremix.md).
-- [Transform a procedure](functors.md), apply a matrix-free derivative or measure a computation.
+- Use [named functors](functors.md) to transform a procedure, apply a matrix-free derivative or measure a computation.
 
 ## Developing QrEmiX
 

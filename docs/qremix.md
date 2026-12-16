@@ -442,8 +442,6 @@ Each asynchronous exchange holds its source for reading until its `Async` scope 
 
 `Cshift(f, mu, d)` materializes a completed field with `result(x) = f(x + d*unit(mu))`. A stencil read inside a kernel avoids allocating and writing that whole shifted field.
 
-**Deprecated.** `NeighbourPlan`, `NeighbourPoint`, `newNeighbourPlan` and the associated point and `prepare` operations remain available for existing programs. For neighbour reads, use [`newStencil` and `sequester Halo`](#parity-and-neighbours). For direction-dependent projection use a [projected exchange](#projected-exchanges).
-
 ## Smooth procedures
 
 A smooth procedure is a `proc` with the pragma `smooth`. It promises a forward rule by setting `tangent`, and a reverse rule by setting `cotangent`:

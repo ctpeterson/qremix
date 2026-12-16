@@ -24,20 +24,16 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ]#
 
-## Periodic shifts with Cshift and the deprecated NeighbourPlan API.
-## Use newStencil and sequester Halo for neighbour reads in a kernel.
+## Periodic shifts with Cshift.
 ##
-## Cshift comes from Grid (https://github.com/paboyle/Grid). Plans follow its
-## stencils, and projection before an exchange follows their compressors. See
-## ATTRIBUTION.md.
+## Cshift comes from Grid (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
 
 import qremix/backend/execution
 import qremix/comms/job
 import qremix/comms/packets
 import qremix/field/private/nativeaccess
 
-# The routes kept for reuse. A lattice has no more than this many neighbours
-# in four dimensions.
+# Number of recently used Cshift routes to retain.
 const KeptRoutes = 16
 
 type
@@ -45,19 +41,6 @@ type
     sites: SiteRoute
     destinationParity: int
 
-type
-  NeighbourPlan* {.deprecated: "use Stencil".} = ref object
-    ## Reusable routes to the neighbours at each of several displacements
-    domain: Lattice[RemixLanes]
-    sourceParity: int
-    routes: seq[Route]
-
-  NeighbourPoint* {.deprecated: "use a stencil entry".} = object
-    ## One displacement of a plan
-    owner: NeighbourPlan
-    index: int
-
-type
   KnownRoute = object
     lattice, sourceParity: int
     delta: Coordinates
@@ -116,46 +99,6 @@ proc routeTo(
     route: result
   )
 
-proc newNeighbourPlan*[V](
-  l: Lattice[RemixLanes];
-  displacements: openArray[V];
-  sourceParity: int = UnsetParity
-): NeighbourPlan {.untyped, deprecated: "use newStencil".} =
-  ## Build a reusable route for each displacement on this lattice. A
-  ## checkerboard plan also binds the parity of its source fields.
-  agree(
-    activeJob(), DeclaringPlan, agreed(displacements.len),
-    agreed(sourceParity), always = true
-  )
-  require(displacements.len > 0, "empty displacement set")
-  if l.geometry.checker < 0:
-    require(sourceParity == UnsetParity, "full lattice has no source parity")
-  else:
-    require(
-      sourceParity == Even or sourceParity == Odd,
-      "plan needs a source parity"
-    )
-
-  result = NeighbourPlan(domain: l, sourceParity: sourceParity, routes: @[])
-  for v in displacements: result.routes.add(routeTo(l, v, sourceParity))
-
-func points*(p: NeighbourPlan): int {.deprecated: "use a stencil".} =
-  p.routes.len
-
-proc point*(p: NeighbourPlan; index: int): NeighbourPoint {.
-  deprecated: "use a stencil entry".} =
-  ## The plan's displacement of this ordinal, for prepare
-  require(index >= 0 and index < p.routes.len, "point outside displacement set")
-  NeighbourPoint(owner: p, index: index)
-
-func ordinal(p: NeighbourPoint): int = p.index
-
-proc destinationParity*(p: NeighbourPoint): int {.
-  deprecated: "use a checkerboard stencil".} =
-  ## The parity of a field shifted by this point
-  require(p.owner != nil, "uninitialized neighbour point")
-  p.owner.routes[p.index].destinationParity
-
 proc shiftedBy[T](
   f: Field[T];
   route: Route;
@@ -169,61 +112,6 @@ proc shiftedBy[T](
       route.sites, sitesOf(f, src), sitesOf(result, dst), shapeOf(f),
       isDeviceView(src)
     )
-
-proc shifted[T](
-  plan: NeighbourPlan;
-  f: Field[T];
-  p: NeighbourPoint;
-  target: Location
-): Field[T] {.untyped.} =
-  require(
-    plan != nil and p.owner == plan,
-    "neighbour point belongs to another plan"
-  )
-  require(
-    f.lattice.geometry.identity == plan.domain.geometry.identity,
-    "neighbour source domain mismatch"
-  )
-  require(f.parity == plan.sourceParity, "neighbour source parity mismatch")
-  shiftedBy(f, plan.routes[p.index], target)
-
-template prepare*(plan, source, point: untyped): untyped {.
-  untyped, deprecated: "use sequester Halo and field.exchange()".} =
-  ## The source read lease and the completed neighbour data have the enclosing
-  ## context's lifetime. The returned view is captured like any Read view.
-  block:
-    let held = source.view(Read)
-    var snapshot = shifted(plan, source, point, executionLocation)
-
-    snapshot.view(Read)
-
-template prepare*(
-  plan: untyped,
-  source: untyped,
-  point: untyped,
-  wireType: untyped,
-  project: untyped
-): untyped {.untyped, deprecated: "use field.exchange(ProjectionType)".} =
-  ## Apply a point-dependent, device-callable projection before packing the
-  ## halo. Both local and remote neighbours have the projected site type.
-  block:
-    let
-      held = source.view(Read)
-      grid = source.lattice
-      leg = ordinal(point)
-    var projected = grid.fieldWithLayout(wireType, fieldLayout(source))
-
-    if source.parity != UnsetParity: projected.setParity(source.parity)
-
-    const location = executionLocation
-    within location:
-      let input = source.view(Read)
-      var output = projected.view(WriteDiscard)
-
-      parallel for n in grid.sites(Dense): output[n] = project(input[n], leg)
-
-    var snapshot = shifted(plan, projected, point, location)
-    snapshot.view(Read)
 
 proc shiftDirection[T](
   f: Field[T];

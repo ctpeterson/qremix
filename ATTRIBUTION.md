@@ -30,7 +30,7 @@ QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction
 | Testing both a single engine and round-robin lattice streams with TestU01 | `tests/testu01/Test_smallcrush.cc` | `tests/rng/testu01/words.nim`, `tests/rng/testu01/battery.c` |
 | Device-resident per-outer-site stencil entries, local and halo offsets, and lane permutations | `stencil/Stencil.h`, `stencil/GeneralLocalStencil.h`, `tensors/Tensor_SIMT.h` | `comms/stencilaccess.nim`, `comms/routes.nim` |
 | Reading SciDAC, ILDG and NERSC files with the headers and checksums that Grid gives them | `parallelIO` | `io/formats/scidac.nim`, `io/formats/nersc.nim` |
-| Compressors that project a site before it is sent | `stencil` | `comms/neighbours.nim`, `comms/projections.nim` |
+| Compressors that project a site before it is sent | `stencil` | `comms/projections.nim` |
 | Directional half-spinor projection | `qcd/spin/TwoSpinor.h` | `field/sitefields.nim` |
 | Shared memory and device IPC between the ranks of a node | `communicator/SharedMemoryMPI.cc` | `comms/communicator.nim`, `comms/job.nim`, `comms/packets.nim`, `backend/device.nim` |
 | Gauge groups and their representations as parameters of a type, and the compact symplectic group with its Ω | `qcd/utils/GaugeGroup.h`, `qcd/utils/GaugeGroupTwoIndex.h`, `qcd/utils/Sp2n.impl.h` | `field/groups/sets.nim` |
