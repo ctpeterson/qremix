@@ -45,7 +45,7 @@ SOFTWARE.
 ## to, is held fixed. The faces take it as it is, a type under its own name,
 ## not by a pointer, and a call passes a type argument through unchanged.
 ##
-## `run` hands a call to a functor. The functors, and the helpers that the
+## `apply` hands a call to a functor. The functors, and the helpers that the
 ## generated code calls, are in `qremix/field/smooth.nim`.
 ##
 ## Nimony hands a routine with the pragma to the template `smooth`, whose
@@ -1141,6 +1141,10 @@ proc derivedFace(r: Routine; reverse: bool): Tree =
   else: result = r.header("TangentPass", "remixTan", true)
   result.kids[8] = Tree(tag: "stmts", info: r.info, kids: o)
 
+include taylorfaces
+include lifting
+include linearize
+
 proc smoothed(node: Tree): Tree =
   result = Tree(tag: "stmts", info: node.info)
   if node.tag != "proc" or node.kids.len < 9 or node.kids[0].text.len == 0:
@@ -1158,6 +1162,8 @@ proc smoothed(node: Tree): Tree =
   r.scanRules(body, true)
   let derived = not r.forward and not r.reverse
   result.kids.add r.plainFace(derived)
+  r.addTaylorFace(result)
+  r.addLift(result)
   if derived:
     if isWord(r.label):
       let star = if r.node.kids[1].text.len > 0: "*" else: ""
@@ -1170,21 +1176,29 @@ proc smoothed(node: Tree): Tree =
     if r.forward: result.kids.add r.tangentFace()
     if r.reverse: result.kids.add r.cotangentFace()
 
-proc ran(functor, call: Tree; reverse: bool): Tree =
-  ## `functor.run f(a, b)`: f's face for the functor, with the arguments
+proc applied(functor, call: Tree; which: string): Tree =
+  let
+    reverse = which != "remixRunTangent"
+    checkpoint = which == "remixCheckpoint"
+    check = which == "remixAdjointCheck"
+  ## `functor.apply f(a, b)`: f's face for the functor, with the arguments
   ## found by where they are. An argument without an address, such as a
   ## constant or the value of a call, is held by the functor, and a type is
   ## passed as it is.
   if (call.tag != "call" and call.tag != "cmd") or
       call.kids[0].tag == "dot":
-    fail("run takes a call, as in reverse.run action(u, beta)", call.info)
+    fail("apply takes a call, as in reverse.apply action(u, beta)", call.info)
     return leaf(".", call.info)
   var
-    holes = @[Hole(name: "remixFunctor", tree: functor),
+    holes = @[Hole(name: (if check: "remixCheck" else: "remixFunctor"),
+                   tree: functor),
                   Hole(name: "remixCallee", tree: call.kids[0])]
     code = "(block:\n"
-  if reverse: code.add "  remixBegin(remixFunctor)\n"
-  var plain, pointers, slots = ""
+  if check:
+    code.add "  var remixFunctor = newFunctor(Cotangent)\n"
+  elif reverse:
+    code.add "  remixBegin(remixFunctor)\n"
+  var plain, pointers, slots, directions, pairs = ""
   for i in 1..<call.kids.len:
     let
       a = call.kids[i]
@@ -1207,12 +1221,50 @@ proc ran(functor, call: Tree; reverse: bool): Tree =
              "[]\n" &
              "    let remixRunSlot" & n & " = " & slot & "(remixFunctor, " &
              "remixArg" & n & ")\n"
+    if check:
+      # Both passes see the same arguments, even for expressions with
+      # side effects. A type parameter has neither slots nor a pairing.
+      code.add "  when compiles(remixNilSlotOf(remixArgument" & n & ")):\n" &
+        "    let remixDir" & n & " = remixNilSlotOf(int)\n" &
+        "  else:\n" &
+        "    let remixDir" & n & " = remixTangentSlot(" &
+        "remixDirections(remixCheck), remixArg" & n & ")\n"
+      directions.add ", remixDir" & n
+      pairs.add "  when not compiles(remixNilSlotOf(remixArgument" &
+        n & ")):\n" &
+        "    remixRhs += remixInputPair(remixCheck, remixFunctor, " &
+        "remixSeen, remixArg" & n & ")\n"
     if i > 1: plain.add ", "
     plain.add "remixValue" & n
     pointers.add ", remixArg" & n
     slots.add ", remixRunSlot" & n
   code.add "  var remixPoint = default(typeof(remixCallee(" & plain & ")))\n"
-  if reverse:
+  if check:
+    code.add "  var remixOther = default(typeof(remixPoint))\n" &
+      "  var remixAlong = default(typeof(remixTangentOf(remixPoint)))\n" &
+      "  remixCallee(TangentPass(), remixPoint, remixAlong" &
+      pointers & directions & ")\n" &
+      "  var remixBack = remixNoBack(remixOther)\n" &
+      "  remixCallee(CotangentPass(), remixOther, remixBack" &
+      pointers & slots & ")\n" &
+      "  remixRecord(remixFunctor, remixBack)\n" &
+      "  let remixLhs = remixOutputPair(remixCheck, remixFunctor, " &
+      "remixAlong)\n  var remixRhs = 0.0\n" &
+      "  var remixSeen: seq[pointer] = @[]\n" & pairs &
+      "  remixReport(remixLhs, remixRhs))"
+  elif checkpoint:
+    # Only the arguments and cotangent slots survive the forward pass.
+    # Rebuild and consume the pullback inside the deferred procedure.
+    code.add "  remixPoint = remixCallee(" & plain & ")\n" &
+      "  type RemixSeed = typeof(remixTangentOf(remixPoint))\n" &
+      "  let remixLater = proc (seed: RemixSeed) {.closure.} =\n" &
+      "    var value = default(typeof(remixPoint))\n" &
+      "    var back = remixNoBack(value)\n" &
+      "    remixCallee(CotangentPass(), value, back" & pointers & slots &
+      ")\n    back(seed)\n" &
+      "  remixRecord(remixFunctor, remixLater)\n" &
+      "  remixPoint)\n"
+  elif reverse:
     code.add "  var remixBack = remixNoBack(remixPoint)\n" &
              "  remixCallee(CotangentPass(), remixPoint, remixBack" &
              pointers & slots & ")\n" &
@@ -1255,10 +1307,18 @@ proc main() =
     if routine.tag == "stmts" and routine.kids.len == 1:
       routine = routine.kids[0]
     tree = smoothed(routine)
+  elif which == "remixLinearize":
+    tree = linearized(load(args))
+  elif which == "remixLift" or which == "remixBuildLift":
+    tree = lifted(which, args)
+  elif which == "remixHigher":
+    let functor = load(args)
+    skip args
+    tree = higherCall(functor, load(args))
   else:
     let functor = load(args)
     skip args
-    tree = ran(functor, load(args), which == "remixRunCotangent")
+    tree = applied(functor, load(args), which)
   let dump = getEnv("REMIX_SMOOTH_DUMP")
   if dump.len > 0:
     var o = ""

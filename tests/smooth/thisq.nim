@@ -144,67 +144,25 @@ proc main() =
   rng.gaussian(sigma)
 
   # Re⟨sigma, J t⟩ = Re⟨J† sigma, t⟩ for the Jacobian J of each smearing.
-  block:
-    var
-      forward = newTangentFunctor()
-      reverse = newCotangentFunctor()
-      a, b = 0.0
-    forward.tangent(u) = duplicate(t)
-    let (point, along) = forward.run fat7(u, First, s.staples)
-    discard reverse.run fat7(u, First, s.staples)
-    reverse.seed sigma
-    within Accelerator:
-      a = innerProduct(sigma, along).re
-      b = innerProduct(reverse.cotangent(u), t).re
-    check("fat-7, first level", a, b, 1.0e-10)
-    assert distance(point, fat7(u, First, s.staples)) == 0.0
+  template verify(name, input, call: untyped) {.untyped.} =
+    block:
+      var
+        test = newFunctor(AdjointCheck)
+        forward = newFunctor(Tangent)
+      test.tangent(input) = duplicate(t)
+      test.seed(sigma)
+      let report = test.apply(call)
+      check(name, report.lhs, report.rhs, 1.0e-10)
+      let (point, _) = forward.apply(call)
+      assert distance(point, call) == 0.0
 
-  block:
-    var
-      forward = newTangentFunctor()
-      reverse = newCotangentFunctor()
-      a, b = 0.0
-    forward.tangent(u) = duplicate(t)
-    let (point, along) = forward.run fat7(u, Second, s.staples)
-    discard reverse.run fat7(u, Second, s.staples)
-    reverse.seed sigma
-    within Accelerator:
-      a = innerProduct(sigma, along).re
-      b = innerProduct(reverse.cotangent(u), t).re
-    check("fat-7, second level", a, b, 1.0e-10)
-    assert distance(point, fat7(u, Second, s.staples)) == 0.0
-
+  verify("fat-7, first level", u, fat7(u, First, s.staples))
+  verify("fat-7, second level", u, fat7(u, Second, s.staples))
   block:
     let v = fat7(u, First, s.staples)
-    var
-      forward = newTangentFunctor()
-      reverse = newCotangentFunctor()
-      a, b = 0.0
     assert unitarity(unitarize(v)) < 1.0e-24
-    forward.tangent(v) = duplicate(t)
-    let (point, along) = forward.run unitarize(v)
-    discard reverse.run unitarize(v)
-    reverse.seed sigma
-    within Accelerator:
-      a = innerProduct(sigma, along).re
-      b = innerProduct(reverse.cotangent(v), t).re
-    check("unitarization", a, b, 1.0e-10)
-    assert distance(point, unitarize(v)) == 0.0
-
-  block:
-    var
-      forward = newTangentFunctor()
-      reverse = newCotangentFunctor()
-      a, b = 0.0
-    forward.tangent(u) = duplicate(t)
-    let (point, along) = forward.run hisq(u, s.staples)
-    discard reverse.run hisq(u, s.staples)
-    reverse.seed sigma
-    within Accelerator:
-      a = innerProduct(sigma, along).re
-      b = innerProduct(reverse.cotangent(u), t).re
-    check("HISQ smearing", a, b, 1.0e-10)
-    assert distance(point, hisq(u, s.staples)) == 0.0
+    verify("unitarization", v, unitarize(v))
+  verify("HISQ smearing", u, hisq(u, s.staples))
 
   # Along U -> exp(eps X) U, the derivative is Re⟨G, X U⟩ for the cotangent
   # G of U.
@@ -213,10 +171,10 @@ proc main() =
     xu = times(x, u)
   block:
     var
-      forward = newTangentFunctor()
+      forward = newFunctor(Tangent)
       values = [0.0, 0.0, 0.0, 0.0]
     forward.tangent(u) = duplicate(xu)
-    let (action, slope) = forward.run luscherWeisz(u, beta, s.rectangles)
+    let (action, slope) = forward.apply luscherWeisz(u, beta, s.rectangles)
     for i in 0..<4:
       values[i] = luscherWeisz(turned(x, u, steps[i]), beta, s.rectangles)
     check("gauge action", slope, derivative(values, eps), 1.0e-7)
@@ -229,12 +187,11 @@ proc main() =
   rng.gaussian(phi)
   block:
     var
-      reverse = newCotangentFunctor()
+      gradient = newFunctor(Gradient)
       slope = 0.0
       values = [0.0, 0.0, 0.0, 0.0]
-    let energy = reverse.run hamiltonian(u, p, phi, beta, mass, s)
-    reverse.seed 1.0
-    within Accelerator: slope = innerProduct(reverse.cotangent(u), xu).re
+    let energy = gradient.apply hamiltonian(u, p, phi, beta, mass, s)
+    within Accelerator: slope = innerProduct(gradient.wrt(u), xu).re
     for i in 0..<4:
       values[i] = hamiltonian(turned(x, u, steps[i]), p, phi, beta, mass, s)
     check("hamiltonian", slope, derivative(values, eps), 1.0e-6)

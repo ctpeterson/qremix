@@ -36,6 +36,7 @@ import qremix/backend/session
 import qremix/backend/target
 import qremix/comms/job
 import qremix/comms/mpi
+from qremix/field/analysisfunctors import recordReduction
 
 export session, Transport
 
@@ -71,6 +72,7 @@ proc combine[T](data: ptr T; n: int; how: Reduction) {.untyped.} =
   let j = activeJob()
   agree(j, Reducing, agreed(n), agreed(sizeof(T)), agreed(ord(how)))
   reduce(j.everyone, data, n, how)
+  recordReduction(n*sizeof(T))
 
 proc globalSum*[T](value: T): T {.untyped.} =
   ## Return the element sum across all ranks.

@@ -14,6 +14,8 @@ The [neighbour test](comms/tneighbours.nim) also counts projected bytes for over
 
 The [reduction loop test](field/treduceloops.nim) covers `total.reduce for`, extrema, tuple results, writes, stencils and checkerboards.
 
+The [named functor tests](smooth/tfunctors.nim) exercise checkpoint replay, adjoint verification, aliasing and solver products. The [functor guide](../docs/functors.md) links the lifting, higher-derivative, geometry, precision and communication tests.
+
 The [smooth procedure test](smooth/thisq.nim) differentiates a pseudofermion on HISQ links, without the Naik term, and the Lüscher–Weisz gauge action. Their [smooth procedures](smooth/hisq.nim) set tangents and cotangents, or have them derived. Forward and reverse functors must agree with each other, and with finite differences along U → exp(εX) U. The implementation includes a [compiler plugin](../src/qremix/compiler/smoothing.nim) and a [runtime](../src/qremix/field/smooth.nim).
 
 `nimble test` checks file headers and Nimony formatting. It also verifies QEX notices and the design credits for Grid, QUDA and PETSc. Run `python3 tests/check-source.py` to check these on their own.

@@ -464,20 +464,22 @@ proc action(u: Gauge; beta {.fixed.}: float64): float64 {.smooth.} =
 - A procedure that sets neither rule has both derived from the smooth procedures and the `float64` arithmetic it calls. A rule that one of those lacks is a compile error where a functor asks for it.
 - A plain call runs neither rule, and leaves out what only the rules need.
 
-A functor differentiates one call. Its arguments are known by where they are, so the variables passed to `run` must keep their values until the functor is done with them.
+A [named functor](functors.md) transforms a call with `apply` or builds a reusable procedure with `lift`. The forward and reverse functors identify variables by address. Keep the arguments to a reverse call alive and unchanged through `seed`.
 
 ```nim
-var forward = newTangentFunctor()
-forward.tangent(u) = duplicate(t) # moved in; other arguments have zero
-let (value, along) = forward.run hisq(u, staples)
+var forward = newFunctor(Tangent)
+forward.tangent(u) = duplicate(t) # Other arguments have zero tangent.
+let (value, along) = forward.apply hisq(u, staples)
 
-var reverse = newCotangentFunctor()
-let energy = reverse.run hamiltonian(u, p, phi, beta, mass, stencils)
+var reverse = newFunctor(Cotangent)
+let energy = reverse.apply hamiltonian(u, p, phi, beta, mass, stencils)
 reverse.seed 1.0 # the cotangent of the result
 within Accelerator: p -= dt*reverse.cotangent(u)
 ```
 
-`reverse.run` records the call and returns its value, and `seed` carries a cotangent back through what it recorded. Running it again forgets the last call. `reverse.cotangent(u)` is the field that the functor added the cotangent of `u` up in, and lasts as long as the functor does: `let force {.copy.} = reverse.cotangent(u)` keeps a copy.
+`reverse.apply` returns the value and records the call. `seed` propagates its output cotangent back to the arguments. A new call replaces that recording. Use `duplicate(reverse.cotangent(u))` to keep a field beyond the current recording.
+
+For a real scalar action, `newFunctor(Gradient)` supplies the unit seed and provides the result through `gradient.wrt(u)`. See [named functors](functors.md) for matrix-free operators, higher derivatives, Lie algebra conventions and measurements.
 
 Another type can be differentiated once it has `differentiable`, `zeroOf`, `duplicate` and `accumulate`, as fields and `float64` have. Rules for an operation that is not a smooth procedure are overloads that take `TangentPass()` or `CotangentPass()` first, like the ones for the arithmetic of `float64` in [smooth.nim](../src/qremix/field/smooth.nim).
 

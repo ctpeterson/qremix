@@ -120,15 +120,15 @@ proc direct(phi, t, c: Scalar; eps: float64) =
   ## cubed run through functors, with its field result paired with c
   let steps = [eps, -eps, 2.0*eps, -2.0*eps]
   var
-    forward = newTangentFunctor()
-    reverse = newCotangentFunctor()
+    forward = newFunctor(Tangent)
+    reverse = newFunctor(Cotangent)
     values = [0.0, 0.0, 0.0, 0.0]
     point, plain, recorded, along, paired = 0.0
   forward.tangent(phi) = duplicate(t)
   let
-    (value, slope) = forward.run cubed(phi, Thrice)
+    (value, slope) = forward.apply cubed(phi, Thrice)
     once = cubed(phi, Thrice)
-    kept = reverse.run cubed(phi, Thrice)
+    kept = reverse.apply cubed(phi, Thrice)
   reverse.seed c
   let gradient {.copy.} = reverse.cotangent(phi)
   within Accelerator:
@@ -151,24 +151,24 @@ proc derived(phi, t, c: Scalar; eps: float64) =
   for which in 0..<3:
     let name = ["bare", "passed", "named"][which]
     var
-      forward = newTangentFunctor()
-      reverse = newCotangentFunctor()
+      forward = newFunctor(Tangent)
+      reverse = newFunctor(Cotangent)
       values = [0.0, 0.0, 0.0, 0.0]
       paired = 0.0
     forward.tangent(phi) = duplicate(t)
     let
       (point, slope) =
-        if which == 0: forward.run bare(phi, c)
-        elif which == 1: forward.run passed(phi, c, Thrice)
-        else: forward.run named(phi, c, Thrice)
+        if which == 0: forward.apply bare(phi, c)
+        elif which == 1: forward.apply passed(phi, c, Thrice)
+        else: forward.apply named(phi, c, Thrice)
       plain =
         if which == 0: bare(phi, c)
         elif which == 1: passed(phi, c, Thrice)
         else: named(phi, c, Thrice)
       recorded =
-        if which == 0: reverse.run bare(phi, c)
-        elif which == 1: reverse.run passed(phi, c, Thrice)
-        else: reverse.run named(phi, c, Thrice)
+        if which == 0: reverse.apply bare(phi, c)
+        elif which == 1: reverse.apply passed(phi, c, Thrice)
+        else: reverse.apply named(phi, c, Thrice)
     reverse.seed 1.0
     let gradient {.copy.} = reverse.cotangent(phi)
     within Accelerator: paired = inner(gradient, t)

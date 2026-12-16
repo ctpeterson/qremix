@@ -1038,6 +1038,81 @@ proc emitLocals(o: var NifBuilder; local, field: string; count: int) =
     o.closeTree()
     o.closeTree()
 
+proc modelValue(
+  f: Lowering;
+  o: var NifBuilder;
+  n: NifCursor;
+  caps: seq[SymId]
+) =
+  ## Build a host expression from the types of operands. A dynamic call,
+  ## projection or local binding needs its own rule. Never re-evaluate it.
+  let value = sole(n)
+  if value.kind == FloatLit:
+    f.libraryCall(o, "scalarCost", n)
+  elif value.kind == Symbol and value.symId in caps:
+    f.libraryCall(o, "modeledOperand", n)
+    o.addSymUse value.symId, n.info
+  elif isCall(value) and firstChild(value).kind == Symbol:
+    var arg = firstChild(value)
+    let
+      name = arg.symId.symBasename
+      packed = arg.symId in f.packedProducts
+      access = arg.symId in f.indices
+    skip arg
+    if access and name == "[]" and arg.kind == Symbol and arg.symId in f.views:
+      f.libraryCall(o, "modeledOperand", n)
+      o.addSymUse arg.symId, n.info
+    elif access and name in ["value", "loaded"] and arg.hasMore:
+      f.modelValue(o, arg, caps)
+      return
+    elif (packed or name in ["+", "-", "*"]) and arg.hasMore:
+      let left = arg
+      skip arg
+      if arg.hasMore:
+        let op = if packed or name == "*": "productCost" else: "sumCost"
+        f.libraryCall(o, op, n)
+        f.modelValue(o, left, caps)
+        f.modelValue(o, arg, caps)
+      else:
+        f.modelValue(o, left, caps)
+        return
+    else: f.libraryCall(o, "unknownCost", n)
+  else: f.libraryCall(o, "unknownCost", n)
+  o.closeTree()
+
+proc modelLoop(
+  f: Lowering;
+  o: var NifBuilder;
+  n: NifCursor;
+  caps: seq[SymId]
+) =
+  ## Count simple whole-site assignments once, before any split into
+  ## interior and boundary work. Flag other kernels for explicit modeling.
+  f.libraryCall(o, "accountSiteLoop", n)
+  o.addIdent "exDomain"
+  var body = n
+  while body.stmtKind == StmtsS:
+    var c = firstChild(body)
+    if not c.hasMore: break
+    let first = c
+    skip c
+    if c.hasMore: break
+    body = first
+  if isCall(body) and firstChild(body).kind == Symbol and
+      firstChild(body).symId in f.indices and
+      firstChild(body).symId.symBasename == "[]=":
+    var arg = firstChild(body)
+    skip arg
+    if arg.kind == Symbol and arg.symId in f.views:
+      skip arg
+      skip arg
+      f.modelValue(o, arg, caps)
+      o.closeTree()
+      return
+  f.libraryCall(o, "unknownCost", n)
+  o.closeTree()
+  o.closeTree()
+
 proc lower(
   f: var Lowering;
   o: var NifBuilder;
@@ -1102,6 +1177,8 @@ proc lower(
   o.addIdent "exDomain"
   o.closeTree()
   o.closeTree()
+
+  f.modelLoop(o, s.body, caps)
 
   # The maps between lattices, and the shapes of the slots of words. Making
   # a map checks that its lattices are of a family.

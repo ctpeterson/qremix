@@ -41,6 +41,7 @@ from qremix/comms/communicator import globalReduce
 import qremix/comms/job
 import qremix/comms/packets
 import qremix/comms/routes
+import qremix/field/analysisfunctors
 import qremix/field/private/accesskey
 import qremix/field/private/lanes
 import qremix/field/private/packedcontract
@@ -605,6 +606,7 @@ proc open[T, M](
     "select a checkerboard parity before opening a view"
   )
 
+  recordFieldView(bytes(f.owner.buffer), how != Overwriting, how != Reading)
   FieldView[T, M](
     lease: lend(ctx, f.owner.buffer, how),
     order: f.order,
@@ -701,6 +703,7 @@ include qremix/field/fieldaccess
 include qremix/field/mappedsites
 include qremix/comms/stencilaccess
 include qremix/comms/stencildecls
+include qremix/field/private/operationcost
 include qremix/field/loopreductions
 include qremix/field/blockreductions
 

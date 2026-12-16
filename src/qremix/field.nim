@@ -37,6 +37,14 @@ import qremix/field/smooth
 import qremix/field/blocks
 import qremix/field/groups
 import qremix/field/linearops
+import qremix/field/linearization
+import qremix/field/lifting
+import qremix/field/higherfunctors
+import qremix/field/analysisfunctors
+import qremix/field/executionfunctors
+import qremix/field/geometryfunctors
 
 export sitefields, smooth, blocks, groups, linearops
 export expressions, reductions, transfers, slices
+export linearization, higherfunctors, analysisfunctors, executionfunctors
+export geometryfunctors, lifting

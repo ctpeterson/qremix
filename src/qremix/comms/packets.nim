@@ -251,6 +251,12 @@ proc finish*(p: Packets) =
 
 func received*(p: Packets): int = p.receiving.total
 
+func receivedMessages*(p: Packets): int =
+  ## One logical message per peer that supplies sites.
+  result = 0
+  for r in 0..<p.receiving.count.len:
+    if p.receiving.count[r] > 0: inc result
+
 func receivedFrom*(p: Packets; rank: int): int =
   ## Where a rank's sites start among those received
   p.receiving.first[rank]

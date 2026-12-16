@@ -249,11 +249,11 @@ template checkAlong*(
   ## differences between j(plus, c) and j(minus, c), plus and minus x
   ## moved by ±h along dx
   block:
-    var forward = newTangentFunctor()
+    var forward = newFunctor(Tangent)
     forward.tangent(x) = duplicate(dx)
-    let (value, along) = forward.run j(x, c)
-    var reverse = newCotangentFunctor()
-    discard reverse.run j(x, c)
+    let (value, along) = forward.apply j(x, c)
+    var reverse = newFunctor(Cotangent)
+    discard reverse.apply j(x, c)
     reverse.seed 1.0
     let
       adjoint = pairing(reverse.cotangent(x), dx)
@@ -269,11 +269,11 @@ template checkAlongWith*(
 ) {.untyped.} =
   ## checkAlong for j(x, other, c), other fixed
   block:
-    var forward = newTangentFunctor()
+    var forward = newFunctor(Tangent)
     forward.tangent(x) = duplicate(dx)
-    let (value, along) = forward.run j(x, other, c)
-    var reverse = newCotangentFunctor()
-    discard reverse.run j(x, other, c)
+    let (value, along) = forward.apply j(x, other, c)
+    var reverse = newFunctor(Cotangent)
+    discard reverse.apply j(x, other, c)
     reverse.seed 1.0
     let
       adjoint = pairing(reverse.cotangent(x), dx)

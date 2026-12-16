@@ -19,7 +19,8 @@
 | Use coarse or five-dimensional lattices | `lattice.extend(n)`, `lattice.coarsen(size)`, `n -> coarse`, `fine.sites(x)`, `x.unpack()`, `blocks.reduce(coarse) for`, `blockSum`, `blockInnerProduct`, `blockNorm2`, `blockProject`, `blockPromote` | [Lattices of a family](qremix.md#lattices-of-a-family) |
 | Project neighbours | `let half = field.exchange(SpinProject)`, `half.view(Read)`, `projectionKey`, `project` | [Projected exchanges](qremix.md#projected-exchanges) |
 | Shift fields | `newStencil`, `sequester Halo(stencil)`, `field.exchange()`, `field.refresh()`, `Cshift` | [Stencils and checkerboards](qremix.md#parity-and-neighbours) |
-| Differentiate | `{.smooth.}`, `newTangentFunctor()`, `newCotangentFunctor()` | [Forward and reverse rules](qremix.md#smooth-procedures) |
+| Differentiate | `{.smooth.}`, `newFunctor(Tangent)`, `newFunctor(Cotangent)` | [Forward and reverse rules](qremix.md#smooth-procedures) |
+| Transform a call or procedure | `newFunctor`, `apply`, `lift`, `compose` | [Named functors](functors.md) |
 | Sample random values | `siteStream` for a global site, `newRNGField` for persistent streams, `rng.uniform(field)`, `rng.gaussian(field)` | [Engines and seeding](qremix.md#random-numbers) |
 | Read or write fields | `sequester IO[Read](path)`, `sequester IO[Write](path)`, `field.read()`, `field.write()` | [File formats and checkpoints](qremix.md#files) |
 | Compute with site matrices | `exp`, `log`, `lieAlgebraProjection`, `lieGroupProjection`, `inverse`, `determinant`, `polar`, `eigenvalues`, on site matrices in kernels and on fields | [Site linear algebra](qremix.md#site-linear-algebra) |

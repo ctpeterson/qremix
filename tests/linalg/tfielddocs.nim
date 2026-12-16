@@ -69,8 +69,8 @@ proc fieldsExample(l: Lattice[RemixLanes]) =
   ## fields.nim
   let p = algebras(l, SU3, 0)
   let u = exp(p)                          # p a field of su(3) on each link
-  var reverse = newCotangentFunctor()
-  discard reverse.run action(exp(p))
+  var reverse = newFunctor(Cotangent)
+  discard reverse.apply action(exp(p))
   expectType(u, Field[Groups], "fields.nim u")
 
 # sitewise.nim

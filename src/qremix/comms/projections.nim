@@ -139,6 +139,7 @@ proc openProjected[T, U, P](
     let b = scope.bindings[i]
     let p = b.projection
     if p != nil and p.id == h.id:
+      recordFieldView(bytes(p.source), true, false)
       return ProjectedView[T, U, P](
         id: h.id, source: FieldView[T, Read](
           lease: lend(ctx, p.source, Reading), order: p.layout,

@@ -163,8 +163,8 @@ proc run() =
     p = l.algebraField(0)
     dp = l.algebraField(1)
     h = 1e-5
-  var reverse = newCotangentFunctor()
-  let value = reverse.run roundTrip(p)
+  var reverse = newFunctor(Cotangent)
+  let value = reverse.apply roundTrip(p)
   reverse.seed 1.0
   let gradient = duplicate(reverse.cotangent(p))
   let
@@ -176,11 +176,11 @@ proc run() =
   print "round trip: |log(e^p)|² ", value, " and |p|² ", exact,
     ", relative difference ", first, "; gradient against 2p ", gradientError
 
-  var tangent = newTangentFunctor()
+  var tangent = newFunctor(Tangent)
   tangent.tangent(p) = asGeneral(dp)
-  let (point, along) = tangent.run traced(p)
-  var back = newCotangentFunctor()
-  discard back.run traced(p)
+  let (point, along) = tangent.apply traced(p)
+  var back = newFunctor(Cotangent)
+  discard back.apply traced(p)
   back.seed 1.0
   let
     grad = duplicate(back.cotangent(p))

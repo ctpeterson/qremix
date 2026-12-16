@@ -89,19 +89,19 @@ proc main() =
   for derived in [false, true]:
     let name = if derived: "energy" else: "action"
     var
-      forward = newTangentFunctor()
-      reverse = newCotangentFunctor()
+      forward = newFunctor(Tangent)
+      reverse = newFunctor(Cotangent)
       values = [0.0, 0.0, 0.0, 0.0]
       paired = 0.0
     forward.tangent(phi) = duplicate(t)
     let
       (point, slope) =
-        if derived: forward.run energy(phi, coupling)
-        else: forward.run action(phi, coupling)
+        if derived: forward.apply energy(phi, coupling)
+        else: forward.apply action(phi, coupling)
       plain = if derived: energy(phi, coupling) else: action(phi, coupling)
       recorded =
-        if derived: reverse.run energy(phi, coupling)
-        else: reverse.run action(phi, coupling)
+        if derived: reverse.apply energy(phi, coupling)
+        else: reverse.apply action(phi, coupling)
     reverse.seed 1.0
     let gradient {.copy.} = reverse.cotangent(phi)
     within Accelerator: paired = inner(gradient, t)

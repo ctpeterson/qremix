@@ -261,22 +261,21 @@ proc action(phi: Field[Real[D]]; coupling {.fixed.}: float64): float64 {.smooth.
     within Accelerator: phi.cotangent += sigma*force
 ```
 
-A smooth procedure that sets neither has both derived from the smooth procedures and the arithmetic it calls. `{.fixed.}` parameters are not differentiated, and a plain call runs no rules at all. Functors run a call and differentiate it:
+A smooth procedure that sets neither rule derives both from the smooth procedures and arithmetic it calls. A plain call evaluates just the value. Parameters marked `{.fixed.}` stay constant during differentiation.
 
 ```nim
-var forward = newTangentFunctor()
+var forward = newFunctor(Tangent)
 forward.tangent(phi) = duplicate(direction)
-let (value, slope) = forward.run action(phi, 0.1)
+let (value, slope) = forward.apply action(phi, 0.1)
 
-var reverse = newCotangentFunctor()
-discard reverse.run action(phi, 0.1)
-reverse.seed 1.0
-within Accelerator: momentum -= 0.1*reverse.cotangent(phi)
+var gradient = newFunctor(Gradient)
+let energy = gradient.apply action(phi, 0.1)
+within Accelerator: momentum -= 0.1*gradient.wrt(phi)
 ```
 
-The functor owns the cotangent it added up. `let gradient {.copy.} = reverse.cotangent(phi)` keeps a copy.
+`Gradient` supplies the unit seed for a real scalar objective. For an arbitrary output seed, use `newFunctor(Cotangent)` and call `seed` after `apply`. The functor owns the accumulated cotangent. Use `duplicate(gradient.wrt(phi))` to keep a copy.
 
-[More on smooth procedures](docs/qremix.md#smooth-procedures)
+[Named functors](docs/functors.md) also provide reusable lifted procedures, matrix-free operators, higher derivatives and measurements. The [smooth procedure guide](docs/qremix.md#smooth-procedures) describes how to write derivative rules.
 
 ## Random numbers
 

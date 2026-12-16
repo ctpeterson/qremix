@@ -335,6 +335,13 @@ proc fetchBuffer(
       version: g.identity, data: data, pending: pending,
       projection: projection, route: route
     )
+  if observingCommunication():
+    # Count at initiation, including async work that completes later.
+    let
+      interior = partition(@[route], false).interior
+      n = received(packets)
+    recordHalo(n, n*shape.bytes, receivedMessages(packets),
+               interior, g.grid.localSites - interior)
   if i == scope.bindings.len: scope.bindings.add binding
   else: scope.bindings[i] = binding
 
