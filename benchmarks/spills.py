@@ -327,7 +327,9 @@ def base(name):
 
 def machine(path):
     """{function: [stack stores, stack loads, callees]} of an object."""
-    out = subprocess.run(["objdump", "-d", "-r", "-w", "--no-show-raw-insn",
+    # Keep relocations on their own lines. In wide mode objdump appends the
+    # callee to the call instruction, hiding out-of-line kernels from us.
+    out = subprocess.run(["objdump", "-d", "-r", "--no-show-raw-insn",
                           path], capture_output=True, text=True).stdout
     result = {}
     current = None

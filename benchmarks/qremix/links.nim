@@ -67,13 +67,13 @@ proc topologicalCharge(u: Gauge; s: Stencil[Planes]): float64 =
       var e = density.view(WriteDiscard)
 
       parallel for n in l.sites(Packed):
-        template strength(name, mu, nu: untyped) {.untyped.} =
+        template clover(name, mu, nu: untyped) {.untyped.} =
           let
             x = v[n][mu]
             y = v[n][nu]
             left = v[n -> h.backward[mu]][mu]
             down = v[n -> h.backward[nu]][nu]
-            clover =
+            name =
               x*v[n -> h.forward[mu]][nu]*adj(y*v[n -> h.forward[nu]][mu]) +
               y*adj(v[n -> h.backward[mu]][nu]*
                     v[n -> h.diagonal[mu, nu, -1, 1]][mu])*left +
@@ -81,15 +81,22 @@ proc topologicalCharge(u: Gauge; s: Stencil[Planes]): float64 =
                 (v[n -> h.diagonal[mu, nu, -1, -1]][mu]*down) +
               adj(x*adj(v[n -> h.backward[nu]][mu]*
                         v[n -> h.diagonal[mu, nu, 1, -1]][nu])*down)
-            name = 0.125*(clover - adj(clover))
 
-        strength(xy, 0, 1)
-        strength(zt, 2, 3)
-        strength(xz, 0, 2)
-        strength(yt, 1, 3)
-        strength(xt, 0, 3)
-        strength(yz, 1, 2)
-        e[n] = redot(xy, zt) - redot(xz, yt) + redot(xt, yz)
+        # Contract one pair at a time. The diagonal stencil keys require
+        # both pairs to be in ascending order.
+        var charge = default(typeof(norm2(v[n][0])))
+        for nu in 1..<4:
+          let
+            rho = (if nu == 1: 2 else: 1)
+            sigma = (if nu == 3: 2 else: 3)
+          clover(first, 0, nu)
+          clover(second, rho, sigma)
+          # F = (C - C†)/8. Under redot the map C → C - C† is
+          # self-adjoint and its square is twice itself.
+          let pair = (1.0/32.0)*redot(first - adj(first), second)
+          if nu == 2: charge = charge - pair
+          else: charge = charge + pair
+        e[n] = charge
   sum(density).toDouble/(4.0*Pi*Pi)
 
 # Molecular dynamics

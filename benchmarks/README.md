@@ -46,6 +46,13 @@ Some comparisons need care:
 
 ## QrEmiX alone
 
+[qremix/force.nim](qremix/force.nim) times the fused gauge force from `links` against one matrix product per pass over the lattice. Both use the same stencil and one halo exchange. The unfused version reuses two matrix fields, allocated before timing. The program checks the difference of the two force fields. On a CPU, using a gauge field made by `run.py` in `DIRECTORY`, run
+
+```sh
+./remix build benchmarks/qremix/force.nim --cpu-arch native -d remixUnchecked -X=--boundchecks:off -o build/force
+OMP_NUM_THREADS=8 OMP_PROC_BIND=close OMP_PLACES=cores OMP_WAIT_POLICY=active build/force 16.16.16.16 1.1.1.1 DIRECTORY
+```
+
 [qremix/vendor.nim](qremix/vendor.nim) times the batched linear algebra of the GPU's vendor (rocBLAS and rocSOLVER, or cuBLAS and cuSOLVER) against QrEmiX's own site code, for complex matrices of size 3 to 64. Only QrEmiX has it, so run.py leaves it out. It takes the usual arguments and then the sizes, and prints the arithmetic of each call and how far the two results differ:
 
 ```sh
@@ -87,4 +94,4 @@ The results arrive in `build/cluster-cpu` and `build/cluster-gpu`. They do not n
 
 ## Earlier results
 
-[results](results) has measurements worth keeping.
+[results](results) includes the [field expression, gauge force, Grid and GPU register comparisons](results/2026-12-15/README.md).
