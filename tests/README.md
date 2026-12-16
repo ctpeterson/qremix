@@ -2,6 +2,8 @@
 
 # Tests
 
+See [continuous integration](../docs/ci.md) for suite membership, local reproduction and the rules for adding or combining tests.
+
 `nimble test` runs the `t*.nim` programs in each test area with one or more MPI ranks. Set `BACKEND` and `RANKS` to select an execution target and rank count. On a device it repeats the programs with `REMIX_DEVICE_MEMORY=0`, which moves every field back to the host when its context closes. The suite also exercises eager arithmetic, compiler and runtime rejection cases, rebuilding after an edit, and alternative SIMD and tensor widths.
 
 The test directories follow the corresponding library modules. For stencil declarations, begin with the [3D stencil construction test](comms/tstencilconstruction.nim). The [halo lifetime test](comms/tstencil.nim) covers multi-field exchange, refresh, and chains of asynchronous stencil kernels, including reuse of an intermediate on a different rank.

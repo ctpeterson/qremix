@@ -26,22 +26,99 @@ name: test
 on:
   pull_request:
   push:
+    branches: [main]
+    paths-ignore:
+      - README.md
+      - 'docs/**/*.md'
+      - tests/README.md
+      - qremix.png
+      - qremix-transparent.png
+  workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# See docs/ci.md for suite membership and cache rules.
 jobs:
-  nimony:
-    name: Nimony with ${{ matrix.mpi }}
+  toolchain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        persist-credentials: false
+    - name: Check sources and test coverage
+      run: |
+        python3 tests/check-source.py
+        python3 tests/check-ci.py
+    - name: Identify the host compiler
+      id: clang
+      run: echo "version=$(clang -dumpversion)" >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v5
+      id: cache
+      with:
+        path: toolchain.tar.zst
+        key: ubuntu-24.04-${{ runner.arch }}-clang-${{ steps.clang.outputs.version }}-${{ hashFiles('.github/workflows/test.yml', 'qremix.nimble', 'patches/**') }}
+    - name: Build the pinned toolchain
+      if: steps.cache.outputs.cache-hit != 'true'
+      env:
+        NIM_VERSION: 2.2.12
+        NIM_SHA256: 7df1611449a6842af69322aa2c1206942982650a5f6bc0d37bc8ec109932f638
+      run: |
+        export XDG_CACHE_HOME="$HOME/.cache"
+        root="$XDG_CACHE_HOME/qremix"
+        mkdir -p "$root/nim"
+        curl -fsSL --retry 3 "https://nim-lang.org/download/nim-$NIM_VERSION-linux_x64.tar.xz" -o nim.tar.xz
+        echo "$NIM_SHA256  nim.tar.xz" | sha256sum -c -
+        tar -xJf nim.tar.xz --strip-components=1 -C "$root/nim"
+        export PATH="$root/nim/bin:$PATH"
+        # Only the system Nim is required. Decline the package index download.
+        nimble -n toolchain
+        tar --zstd -cf toolchain.tar.zst --exclude=.git --exclude=nimcache_static -C "$root" nim nimony
+    # Workers need the exact archive from this run even if cache storage is unavailable.
+    - uses: actions/upload-artifact@v7
+      with:
+        name: toolchain
+        path: toolchain.tar.zst
+        compression-level: 0
+        if-no-files-found: error
+        retention-days: 1
+
+  test:
+    needs: toolchain
+    name: ${{ matrix.suite }} (${{ matrix.mpi }})
     strategy:
+      fail-fast: false
       matrix:
-        mpi: [openmpi, mpich]
+        include:
+          - {suite: core, mpi: openmpi}
+          - {suite: linalg, mpi: openmpi}
+          - {suite: variants, mpi: openmpi}
+          - {suite: mpi, mpi: mpich}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
       OMP_NUM_THREADS: 2
+      HWLOC_COMPONENTS: -pci
       OMPI_MCA_rmaps_base_oversubscribe: 1
     steps:
     - uses: actions/checkout@v7
       with:
-        path: qremix
+        persist-credentials: false
+    - uses: actions/download-artifact@v8
+      with:
+        name: toolchain
+    - name: Install the shared toolchain
+      run: |
+        root="$HOME/.cache/qremix"
+        mkdir -p "$root"
+        tar --zstd -xf toolchain.tar.zst -C "$root"
+        echo "$root/nim/bin" >> "$GITHUB_PATH"
+        echo "NIMONY_ROOT=$root/nimony" >> "$GITHUB_ENV"
     - name: Install MPI
       run: |
         sudo apt-get update
@@ -53,21 +130,8 @@ jobs:
           sudo update-alternatives --set mpi /usr/bin/mpicc.mpich
           sudo update-alternatives --set mpirun /usr/bin/mpirun.openmpi
         fi
-    - uses: actions/checkout@v7
-      with:
-        repository: nim-lang/Nim
-        ref: v2.2.12
-        path: Nim
-    - name: Build Nim
-      working-directory: Nim
-      run: |
-        ./build_all.sh
-        echo "$PWD/bin" >> "$GITHUB_PATH"
-    - name: Build Nimony
-      working-directory: qremix
-      run: nimble toolchain
-    - name: Test QrEmiX
-      working-directory: qremix
-      run: |
-        nimble test
-        nimble transport
+    - name: Run the suite
+      run: python3 tests/ci_run.py "${{ matrix.suite }}" --jobs 2
+    - name: Check transport routes
+      if: matrix.suite == 'core' || matrix.suite == 'mpi'
+      run: nimble -n transport

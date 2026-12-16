@@ -11,4 +11,5 @@
 ## Developing QrEmiX
 
 - [Compiler and runtime](qremix.md#compiler-and-runtime-boundaries)
+- [Continuous integration and test coverage](ci.md)
 - [Tests](../tests/README.md) · [Benchmarks](../benchmarks/README.md) · [Attribution](../ATTRIBUTION.md)
