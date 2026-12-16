@@ -59,62 +59,56 @@ from qremix/linalg/scalars import realTimesFlops, matrixProductFlops,
 {.push noinit.}
 
 func cayleyOf[T; N: static[int]; G](x: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   inverse(1.0 - 0.5*general(x))*(1.0 + 0.5*general(x))
 
 func cayley*[T; N: static[int]; G](x: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## cay(x), general for a matrix of no algebra of a quadratic group
   cayleyOf(x)
 
 func cayley*[T; N: static[int]](
   x: TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]]
-): TaggedMatrix[T, N, Unitary[Fundamental]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Unitary[Fundamental]] {.acceleratorInline.} =
   ## cay(x) in U(n)
   trusted(TaggedMatrix[T, N, Unitary[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
   x: TaggedMatrix[T, N, Algebra[SpecialUnitary[Fundamental]]]
-): TaggedMatrix[T, N, Unitary[Fundamental]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Unitary[Fundamental]] {.acceleratorInline.} =
   ## cay(x) in U(n)
   trusted(TaggedMatrix[T, N, Unitary[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
   x: TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]]
-): TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]] {.
-  untyped, acceleratorInline
-.} =
+): TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]] {.acceleratorInline.} =
   ## cay(x) in SO(n)
   trusted(TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
   x: TaggedMatrix[T, N, Algebra[Orthogonal[Fundamental]]]
-): TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]] {.
-  untyped, acceleratorInline
-.} =
+): TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]] {.acceleratorInline.} =
   ## cay(x) in SO(n)
   trusted(TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
   x: TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]]
-): TaggedMatrix[T, N, Symplectic[Fundamental]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Symplectic[Fundamental]] {.acceleratorInline.} =
   ## cay(x) in Sp(2n)
   trusted(TaggedMatrix[T, N, Symplectic[Fundamental]], cayleyOf(x))
 
 func cayley*[T; N: static[int]](
   x: TaggedMatrix[T, N, Algebra[SpecialSymplectic[Fundamental]]]
-): TaggedMatrix[T, N, SpecialSymplectic[Fundamental]] {.
-  untyped, acceleratorInline
-.} =
+): TaggedMatrix[T, N, SpecialSymplectic[Fundamental]] {.acceleratorInline.} =
   ## cay(x) in Sp(2n)
   trusted(TaggedMatrix[T, N, SpecialSymplectic[Fundamental]], cayleyOf(x))
 
 func cayleyTangent*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   dx: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of cay at x along dx: q dx q with q = (1 - x/2)⁻¹
   let q = inverse(1.0 - 0.5*general(x))
   q*general(dx)*q
@@ -122,39 +116,34 @@ func cayleyTangent*[T; N: static[int]; G, H](
 func cayleyCotangent*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   sigma: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The cotangent of cay at x of sigma: q† sigma q†
   let q = adj(inverse(1.0 - 0.5*general(x)))
   q*general(sigma)*q
 
 func cayleyInverseOf[T; N: static[int]; G](
   u: TaggedMatrix[T, N, G]
-): Matrix[T, N] {.
-  untyped, acceleratorInline
-.} =
+): Matrix[T, N] {.acceleratorInline.} =
   2.0*((general(u) - 1.0)*inverse(general(u) + 1.0))
 
 func cayleyInverse*[T; N: static[int]; G](
   u: TaggedMatrix[T, N, G]
-): Matrix[T, N] {.
-  untyped, acceleratorInline
-.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## cay⁻¹(u) = 2 (u - 1)(u + 1)⁻¹, general for a matrix of no quadratic
   ## group in its fundamental representation
   cayleyInverseOf(u)
 
 func cayleyInverse*[T; N: static[int]](
   u: TaggedMatrix[T, N, Unitary[Fundamental]]
-): TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]] {.
-  untyped, acceleratorInline
-.} =
+): TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]] {.acceleratorInline.} =
   ## cay⁻¹(u) in u(n)
   trusted(TaggedMatrix[T, N, Algebra[Unitary[Fundamental]]], cayleyInverseOf(u))
 
 func cayleyInverse*[T; N: static[int]](
   u: TaggedMatrix[T, N, SpecialOrthogonal[Fundamental]]
-): TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]] {.untyped,
-    acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]] {.
+  acceleratorInline
+.} =
   ## cay⁻¹(u) in so(n)
   trusted(
     TaggedMatrix[T, N, Algebra[SpecialOrthogonal[Fundamental]]],
@@ -163,8 +152,7 @@ func cayleyInverse*[T; N: static[int]](
 
 func cayleyInverse*[T; N: static[int]](
   u: TaggedMatrix[T, N, Symplectic[Fundamental]]
-): TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]] {.untyped,
-    acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]] {.acceleratorInline.} =
   ## cay⁻¹(u) in sp(2n)
   trusted(
     TaggedMatrix[T, N, Algebra[Symplectic[Fundamental]]], cayleyInverseOf(u)
@@ -173,7 +161,7 @@ func cayleyInverse*[T; N: static[int]](
 func cayleyInverseTangent*[T; N: static[int]; G, H](
   u: TaggedMatrix[T, N, G];
   du: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of cay⁻¹ at u along du: 4 p du p with p = (u + 1)⁻¹
   let p = inverse(general(u) + 1.0)
   4.0*(p*general(du)*p)
@@ -181,7 +169,7 @@ func cayleyInverseTangent*[T; N: static[int]; G, H](
 func cayleyInverseCotangent*[T; N: static[int]; G, H](
   u: TaggedMatrix[T, N, G];
   sigma: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The cotangent of cay⁻¹ at u of sigma: 4 p† sigma p†
   let p = adj(inverse(general(u) + 1.0))
   4.0*(p*general(sigma)*p)
@@ -189,7 +177,7 @@ func cayleyInverseCotangent*[T; N: static[int]; G, H](
 func dcay*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   e: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## dcay_x(e) = (1 - x/2)⁻¹ e (1 + x/2)⁻¹, with cayleyTangent(x, e) =
   ## dcay_x(e) cay(x)
   inverse(1.0 - 0.5*general(x))*general(e)*inverse(1.0 + 0.5*general(x))
@@ -197,7 +185,7 @@ func dcay*[T; N: static[int]; G, H](
 func dcayInverse*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   e: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## dcay_x⁻¹(e) = (1 - x/2) e (1 + x/2)
   (1.0 - 0.5*general(x))*general(e)*(1.0 + 0.5*general(x))
 

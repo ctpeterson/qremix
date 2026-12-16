@@ -32,7 +32,7 @@ func working[T: SomeFloat](x: T): float64 {.acceleratorInline.} = float64(x)
 func working(x: Half): float64 {.acceleratorInline.} = float64(toSingle(x))
 func working[P: static[int]](
   x: Real[P]
-): float64 {.untyped, acceleratorInline.} = toDouble(x)
+): float64 {.acceleratorInline.} = toDouble(x)
 
 func rounded[T: SomeFloat|Half](
   t: typedesc[T];
@@ -43,7 +43,7 @@ func rounded[T: SomeFloat|Half](
 func rounded[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped, acceleratorInline.} = makeReal[P](x)
+): Real[P] {.acceleratorInline.} = makeReal[P](x)
 
 template unaryWord(fn, x: untyped) {.untyped.} =
   result = default(typeof(x))
@@ -164,107 +164,107 @@ func max*[T: SomeFloat|Half|Real; L: static[int]](
 
 # The same for a single real number, which is what a kernel of a GPU gets.
 
-func abs*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func abs*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](abs(toDouble(x)))
 
-func inv*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func inv*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](reciprocal(toDouble(x)))
 
 func rsqrt*[P: static[int]](
   x: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](reciprocalSqrt(toDouble(x)))
 
-func sqrt*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func sqrt*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceSqrt(toDouble(x)))
 
-func sin*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func sin*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceSin(toDouble(x)))
 
-func cos*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func cos*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceCos(toDouble(x)))
 
-func acos*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func acos*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceAcos(toDouble(x)))
 
-func tanh*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func tanh*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceTanh(toDouble(x)))
 
-func exp*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func exp*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceExp(toDouble(x)))
 
 func expm1*[P: static[int]](
   x: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceExpm1(toDouble(x)))
 
-func ln*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func ln*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceLog(toDouble(x)))
 
-func ln1p*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func ln1p*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceLog1p(toDouble(x)))
 
-func erfc*[P: static[int]](x: Real[P]): Real[P] {.untyped, acceleratorInline.} =
+func erfc*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceErfc(toDouble(x)))
 
 func arctan*[P: static[int]](
   x: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceAtan(toDouble(x)))
 
 func trunc*[P: static[int]](
   x: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceTrunc(toDouble(x)))
 
 func atan2*[P: static[int]](
   x, y: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceAtan2(toDouble(x), toDouble(y)))
 
 func copySign*[P: static[int]](
   x, y: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](deviceCopySign(toDouble(x), toDouble(y)))
 
 func min*[P: static[int]](
   x, y: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](min(toDouble(x), toDouble(y)))
 
 func max*[P: static[int]](
   x, y: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](max(toDouble(x), toDouble(y)))
 
-func `<`*[P: static[int]](x, y: Real[P]): bool {.untyped, acceleratorInline.} =
+func `<`*[P: static[int]](x, y: Real[P]): bool {.acceleratorInline.} =
   toDouble(x) < toDouble(y)
 
 func `<`*[P: static[int]](
   x: Real[P];
   y: float64
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   toDouble(x) < y
 
 func `<`*[P: static[int]](
   x: float64;
   y: Real[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   x < toDouble(y)
 
-func `<=`*[P: static[int]](x, y: Real[P]): bool {.untyped, acceleratorInline.} =
+func `<=`*[P: static[int]](x, y: Real[P]): bool {.acceleratorInline.} =
   toDouble(x) <= toDouble(y)
 
 func `<=`*[P: static[int]](
   x: Real[P];
   y: float64
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   toDouble(x) <= y
 
 func `<=`*[P: static[int]](
   x: float64;
   y: Real[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   x <= toDouble(y)
 
 func sqrt*[P: static[int]](
@@ -360,18 +360,18 @@ func `/`*[P: static[int]](
 func `/`*[P: static[int]](
   a: Real[P];
   b: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeComplex[P](toDouble(a))/b
 
 func `/`*[P: static[int]](
   a: float64;
   b: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeComplex[P](a)/b
 
 func inv*[P: static[int]](
   z: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeComplex[P](1.0)/z
 
 func modulus(x, y: float64): float64 {.acceleratorInline.} =
@@ -424,21 +424,21 @@ func ln*[P: static[int]](
 
 func sqrt*[P, L: static[int]](
   z: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, sqrt(laneValue(z, i)))
 
 func `/`*[P, L: static[int]](
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, laneValue(a, i)/laneValue(b, i))
 
 func `/`*[P, L: static[int]](
   a: PackedComplex[P, L];
   b: Complex[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a/broadcast(b, L)
 
 func `/`*[A: SomeNumber|Real|Complex; P, L: static[int]](
@@ -450,31 +450,31 @@ func `/`*[A: SomeNumber|Real|Complex; P, L: static[int]](
 
 func inv*[P, L: static[int]](
   z: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, inv(laneValue(z, i)))
 
 func abs*[P, L: static[int]](
   z: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   result = default(Word[Real[P], L])
   for i in 0..<L: result.data[i] = abs(laneValue(z, i))
 
 func arg*[P, L: static[int]](
   z: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   result = default(Word[Real[P], L])
   for i in 0..<L: result.data[i] = arg(laneValue(z, i))
 
 func exp*[P, L: static[int]](
   z: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, exp(laneValue(z, i)))
 
 func ln*[P, L: static[int]](
   z: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, ln(laneValue(z, i)))
 
@@ -482,12 +482,12 @@ func realPart[T: SomeNumber|Real|Word](x: T): T {.acceleratorInline.} = x
 
 func realPart[P: static[int]](
   x: Complex[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   Real[P](value: x.re)
 
 func realPart[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   result = default(Word[Real[P], L])
   for i in 0..<L: result.data[i] = Real[P](value: x.re.data[i])
 

@@ -64,25 +64,19 @@ func put[T; N: static[int]; K: static[int]](
   y: var Vector[T, K];
   start: int;
   m: Matrix[T, N]
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   for i in 0..<N:
     for j in 0..<N: y[start + N*i + j] = m[i, j]
 
-func spectrumOf[N: static[int]](a: Matrix[Complex[D], N]): Vector[Real[D], N] {.
-  untyped
-.} =
+func spectrumOf[N: static[int]](a: Matrix[Complex[D], N]): Vector[Real[D], N] =
   singularValues(a)
 
-func conditionOf[N: static[int]](a: Matrix[Complex[D], N]): float64 {.
-  untyped
-.} =
+func conditionOf[N: static[int]](a: Matrix[Complex[D], N]): float64 =
   ## s0/smin of a, +∞ for a singular a, zero too, as conditionNumber has it
   let s = spectrumOf(a)
   if s[N - 1].toDouble == 0.0: Inf else: s[0].toDouble/s[N - 1].toDouble
 
-func transposeError[N: static[int]](a: Matrix[Complex[D], N]): float64 {.
-  untyped
-.} =
+func transposeError[N: static[int]](a: Matrix[Complex[D], N]): float64 =
   ## |aᵀ a - 1| for a real a
   var e = 0.0
   for i in 0..<N:
@@ -93,7 +87,7 @@ func transposeError[N: static[int]](a: Matrix[Complex[D], N]): float64 {.
       e += norm2(s).toDouble
   sqrt(e)
 
-func realness[N: static[int]](a: Matrix[Complex[D], N]): float64 {.untyped.} =
+func realness[N: static[int]](a: Matrix[Complex[D], N]): float64 =
   ## The size of the imaginary parts of a
   var e = 0.0
   for i in 0..<N:
@@ -107,7 +101,7 @@ func realness[N: static[int]](a: Matrix[Complex[D], N]): float64 {.untyped.} =
 func apply[T; N: static[int]](
   f: typedesc[InverseGroup];
   x: Matrix[T, N]
-): Vector[T, 1 + 2*N*N + N] {.untyped, acceleratorInline.} =
+): Vector[T, 1 + 2*N*N + N] {.acceleratorInline.} =
   let b = column(direction(Matrix[T, N], 0, 1), 0)
   result = default(Vector[T, 1 + 2*N*N + N])
   result[0] = determinant(x)

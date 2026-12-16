@@ -222,7 +222,7 @@ func determinant*[T; N: static[int]](f: LuDecomposition[T, N]): T {.
 func solve*[T; N: static[int]](
   f: LuDecomposition[T, N];
   b: Vector[T, N]
-): Vector[T, N] {.untyped, acceleratorInline.} =
+): Vector[T, N] {.acceleratorInline.} =
   ## x with a x = b, from the LU decomposition of a
   result = f.permutation*b
   substituteForward(f.lower, result)
@@ -231,7 +231,7 @@ func solve*[T; N: static[int]](
 func solve*[T; N: static[int]; G](
   f: LuDecomposition[T, N];
   b: TaggedMatrix[T, N, G]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## x with a x = b for a matrix b
   result = f.permutation*b
   substituteForward(f.lower, result)
@@ -259,7 +259,7 @@ func factorCholesky*[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
       result.data[i][j] = s*reciprocal
 
 func cholesky*[T; N: static[int]; G](a: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## The lower triangular L with a = L L† and a real, non-negative diagonal,
   ## for a Hermitian positive semidefinite a, of which only the lower
@@ -359,9 +359,7 @@ func qrDecomposition*[T; N: static[int]; G](
 
 func gramSchmidt*[T; N: static[int]; G](
   a: TaggedMatrix[T, N, G]
-): Matrix[T, N] {.
-  untyped, acceleratorInline
-.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The columns of a made orthonormal in their order: column k is the unit
   ## vector in the span of columns 0..k orthogonal to those before it, with
   ## a positive component along column k of a. This is the q of

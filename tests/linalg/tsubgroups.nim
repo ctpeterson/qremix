@@ -91,7 +91,7 @@ proc checkSubgroups[T; N: static[int]; G](
   let zero = overrelaxation(default(Matrix[T, 2]))
   expect(near(zero, identity(Matrix[T, 2])), name & ": unit for zero")
 
-proc checkCompressed[P: static[int]]() {.untyped.} =
+proc checkCompressed[P: static[int]]() =
   type
     Su3 = SpecialUnitaryMatrix[P, 3]
     C = Complex[P]
@@ -112,7 +112,7 @@ proc checkCompressed[P: static[int]]() {.untyped.} =
   expect(near(reconstructed(compressed(one, Vector[C, 6]), Su3), one),
          name & ": the unit from 12 numbers")
 
-proc checkPrecisions[P: static[int]]() {.untyped.} =
+proc checkPrecisions[P: static[int]]() =
   let p = " " & $P
   checkSubgroups(SpecialUnitaryMatrix[P, 2], "SU(2)" & p)
   checkSubgroups(SpecialUnitaryMatrix[P, 3], "SU(3)" & p)

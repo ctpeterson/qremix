@@ -30,9 +30,10 @@ SOFTWARE.
 ## tgeneratorsprecision.nim checks single and half precision.
 
 import qremix
+from qremix/linalg/algebrakernels import times
 import generatorchecks
 
-proc checkPrecisions[P: static[int]]() {.untyped.} =
+proc checkPrecisions[P: static[int]]() =
   let p = $P
   checkAlgebra(SpecialUnitaryMatrix[P, 2], "SU(2) " & p)
   checkAlgebra(SpecialUnitaryMatrix[P, 3], "SU(3) " & p)
@@ -74,6 +75,10 @@ proc checkPrecisions[P: static[int]]() {.untyped.} =
                "Sp(4) symmetric " & p)
 
 remix.init()
+# Multiplication by i needs the complex branch of the generic kernel.
+let rotated = times(makeComplex[D](1.0, 2.0), 0.0, 1.0)
+require(rotated.re == -2.0 and rotated.im == 1.0,
+        "generators: i times (1 + 2i) must be -2 + i")
 checkPrecisions[D]()
 finish("generators")
 remix.finalize()

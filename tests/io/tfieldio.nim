@@ -74,7 +74,7 @@ func sample(index, k: int): float64 =
   ## Number k of a site. Every precision represents it exactly.
   float64((7*index + 3*k) mod 61) + float64(k mod 16)/16.0
 
-proc setNumbers[T: SomeFloat](x: var T; index: int; k: var int) {.untyped.} =
+proc setNumbers[T: SomeFloat](x: var T; index: int; k: var int) =
   x = T(sample(index, k))
   inc k
 
@@ -82,7 +82,7 @@ proc setNumbers(x: var Half; index: int; k: var int) =
   x = toHalf(float32(sample(index, k)))
   inc k
 
-proc setNumbers[T: SomeInteger](x: var T; index: int; k: var int) {.untyped.} =
+proc setNumbers[T: SomeInteger](x: var T; index: int; k: var int) =
   x = T((7*index + 3*k) mod 100)
   inc k
 
@@ -97,7 +97,7 @@ proc setNumbers[N: static[int]; T](
 ) {.untyped.} =
   for i in 0..<N: setNumbers(x[i], index, k)
 
-proc setNumbers[T: object|tuple](x: var T; index: int; k: var int) {.untyped.} =
+proc setNumbers[T: object|tuple](x: var T; index: int; k: var int) =
   for member in fields(x): setNumbers(member, index, k)
 
 proc site[T](t: typedesc[T]; index: int): T {.untyped.} =
@@ -119,7 +119,7 @@ proc numbers[N: static[int]; T](
 ) {.untyped.} =
   for i in 0..<N: numbers(x[i], values)
 
-proc numbers[T: object|tuple](x: T; values: var seq[float64]) {.untyped.} =
+proc numbers[T: object|tuple](x: T; values: var seq[float64]) =
   for member in fields(x): numbers(member, values)
 
 func fileIndex(
@@ -144,11 +144,11 @@ proc blank[T](
   t: typedesc[T];
   layout: FieldLayout;
   parity: int
-): Field[T] {.untyped.} =
+): Field[T] =
   result = l.fieldWithLayout(T, layout)
   if parity != UnsetParity: result.setParity(parity)
 
-proc fillSamples[T](f: var Field[T]) {.untyped.} =
+proc fillSamples[T](f: var Field[T]) =
   let
     l = f.lattice
     parity = f.parity
@@ -190,7 +190,7 @@ proc check[T](
   name: string;
   parity: int = UnsetParity;
   precision: int = 0
-) {.untyped, raises.} =
+) {.raises.} =
   ## Use the formats for every type, and both storage layouts.
   for format in [SciDAC, NumPy, Binary]:
     let
@@ -348,14 +348,14 @@ proc severalFields() {.raises.} =
 func unitary[P: static[int]](
   t: typedesc[Matrix[Complex[P], nc]];
   index: int
-): Matrix[Complex[P], nc] {.untyped.} =
+): Matrix[Complex[P], nc] =
   ## An SU(3) matrix made of three rotations. check-files.py has the same.
   func rotation(
     t: typedesc[Matrix[Complex[P], nc]];
     i: int,
     j: int,
     k: int
-  ): Matrix[Complex[P], nc] {.untyped.} =
+  ): Matrix[Complex[P], nc] =
     # A Pythagorean triple for exact cosines and sines
     const
       c = [0.6, 0.28, 0.8, -0.6, 0.96]
@@ -375,7 +375,7 @@ func unitary[P: static[int]](
     rotation(Matrix[Complex[P], nc], 1, 2, index + 7)*
     rotation(Matrix[Complex[P], nc], 0, 2, 2*index + 3)
 
-proc fillGauge[P: static[int]](u: var Field[Gauge[P]]) {.untyped.} =
+proc fillGauge[P: static[int]](u: var Field[Gauge[P]]) =
   let l = u.lattice
 
   within Host:
@@ -394,7 +394,7 @@ proc distance[P: static[int]](
   u: Field[Gauge[P]];
   path: string;
   format: FileFormat
-): float64 {.untyped, raises.} =
+): float64 {.raises.} =
   var x = u.lattice.newField(Gauge[P])
 
   x.fill(default(Gauge[P]))

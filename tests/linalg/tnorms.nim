@@ -54,9 +54,7 @@ type
 # relative to each; for real matrices, against their entries and the
 # singular values of the matrix as a complex one
 
-func realNorms[E; N: static[int]](x: Matrix[E, N]): array[5, float64] {.
-  untyped
-.} =
+func realNorms[E; N: static[int]](x: Matrix[E, N]): array[5, float64] =
   ## The max, 1-, ∞-, 2- and Frobenius norms of a real x
   let a = widenedMatrix(x)
   var frobenius = 0.0

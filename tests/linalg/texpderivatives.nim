@@ -56,7 +56,7 @@ import exponentialchecks
 func series[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   y: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## Σ_k ad_x^k(y)/(k + 1)! to 40 terms
   var
     term = general(y)
@@ -148,9 +148,7 @@ proc checkDerivatives[E; N: static[int]; G](
 # up to 4 × 4, with φ and its tangent by their Taylor series rather than by
 # scaling and squaring, on the host.
 
-func phiSeries[T; K: static[int]](a: Matrix[T, K]): Matrix[T, K] {.
-  untyped
-.} =
+func phiSeries[T; K: static[int]](a: Matrix[T, K]): Matrix[T, K] =
   ## φ(a) = Σ_j a^j/(j + 1)! by its first 41 terms, for a of norm below
   ## about 5, where the rest is below the rounding of double precision
   var c = 1.0
@@ -162,7 +160,7 @@ func phiSeries[T; K: static[int]](a: Matrix[T, K]): Matrix[T, K] {.
 
 func phiSeries[T; K: static[int]](
   a, da: Matrix[T, K]
-): (Matrix[T, K], Matrix[T, K]) {.untyped.} =
+): (Matrix[T, K], Matrix[T, K]) =
   ## The same with its tangent along da
   var c = 1.0
   for j in 1..41: c = c/float64(j)
@@ -537,8 +535,26 @@ proc checkJacobianOnHost[E; N: static[int]; G](
     " of their bound, cotangent against tangent ", pairs, " in units of ",
     condition, " ε; allowance ", allowance
 
+proc checkHalfSecondTangent() =
+  ## For a 1 × 1 matrix the second derivative along 1 twice is exp(x).
+  ## The four lanes need different numbers of squarings.
+  let
+    zero = default(Matrix[Real[H], 1])
+    one = identity(Matrix[Real[H], 1])
+    b = broadcast(one, 4)
+    y = expSecondTangent(zero, one, one)
+  expect(toDouble(y.data[0][0]) == 1.0, "second derivative at zero, half")
+  var x = broadcast(zero, 4)
+  for k in 0..<4: putLane(x, k, float64(k)*one)
+  let z = expSecondTangent(x, b, b)
+  for k in 0..<4:
+    let reference = makeReal[H](math.exp(float64(k)))
+    expect(toDouble(laneValue(z, k).data[0][0]) == toDouble(reference),
+           "packed second derivative, half, lane " & $k)
+
 proc run() =
   let l = newLattice([4, 4, 4, 4])
+  checkHalfSecondTangent()
   checkDerivatives(l, SpecialUnitaryMatrix[D, 2], "su(2) D", 100.0, 1e-7)
   checkDerivatives(l, SpecialUnitaryMatrix[D, 3], "su(3) D", 100.0, 1e-7)
   checkDerivatives(l, SpecialOrthogonalMatrix[D, 3], "so(3) D", 100.0, 1e-7)

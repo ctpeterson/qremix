@@ -59,19 +59,19 @@ proc report*(name: string; error, tolerance: float64) =
 func entry*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   convertPrecision(Real[P], makeReal[D](re))
 
 func entry*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: float64
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   convertPrecision(Complex[P], makeComplex[D](re, im))
 
 func entry*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   re, im: float64
-): Word[Real[P], L] {.untyped.} =
+): Word[Real[P], L] =
   ## The same number in every lane
   result = default(Word[Real[P], L])
   for i in 0..<L: result.data[i] = entry(Real[P], re, im)
@@ -79,14 +79,14 @@ func entry*[P, L: static[int]](
 func entry*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re, im: float64
-): PackedComplex[P, L] {.untyped.} =
+): PackedComplex[P, L] =
   result = default(PackedComplex[P, L])
   for i in 0..<L: putLane(result, i, entry(Complex[P], re, im))
 
-func widened*[P: static[int]](x: Real[P]): Complex[D] {.untyped.} =
+func widened*[P: static[int]](x: Real[P]): Complex[D] =
   makeComplex[D](convertPrecision(Real[D], x).value, 0)
 
-func widened*[P: static[int]](x: Complex[P]): Complex[D] {.untyped.} =
+func widened*[P: static[int]](x: Complex[P]): Complex[D] =
   convertPrecision(Complex[D], x)
 
 func roundoff*[P: static[int]](t: typedesc[Real[P]]): float64 =

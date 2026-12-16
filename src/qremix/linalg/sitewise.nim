@@ -46,7 +46,7 @@ SOFTWARE.
 
 import qremix/backend/execution
 
-proc fieldLike*[T, R](x: Field[T]; site: typedesc[R]): Field[R] {.untyped.} =
+proc fieldLike*[T, R](x: Field[T]; site: typedesc[R]): Field[R] =
   ## A field of sites of type R on the lattice of x, in its layout and with
   ## its parity. It has no contents.
   result = fieldWithLayout(x.lattice, R, x.fieldLayout)

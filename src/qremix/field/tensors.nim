@@ -147,7 +147,7 @@ func makeReal*[P: static[int]](x: Real[P]): Real[P] {.acceleratorInline.} = x
 func complex*[P: static[int]](
   re: float64;
   im: float64 = 0.0
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   ## re + i im, with each part rounded to precision P
   Complex[P](re: makeReal[P](re).value, im: makeReal[P](im).value)
 
@@ -226,68 +226,68 @@ func `*`*[P: static[int]](
 func `*`*[P: static[int]](
   a: Complex[P];
   b: Real[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   b*a
 
 # A native real coefficient is rounded once to the site's declared precision.
 func `*`*[P: static[int]](
   a: float64;
   b: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](a)*b
 
 func `*`*[P: static[int]](
   a: Real[P];
   b: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   a*makeReal[P](b)
 
 func `+`*[P: static[int]](
   a: Real[P];
   b: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   a + makeReal[P](b)
 
 func `+`*[P: static[int]](
   a: float64;
   b: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](a) + b
 
 func `-`*[P: static[int]](
   a: Real[P];
   b: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   a - makeReal[P](b)
 
 func `-`*[P: static[int]](
   a: float64;
   b: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](a) - b
 
 func `/`*[P: static[int]](
   a: Real[P];
   b: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   a/makeReal[P](b)
 
 func `/`*[P: static[int]](
   a: float64;
   b: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](a)/b
 
 func `*`*[P: static[int]](
   a: float64;
   b: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeReal[P](a)*b
 
 func `*`*[P: static[int]](
   a: Complex[P];
   b: float64
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   a*makeReal[P](b)
 
 func `+`*[P: static[int]](
@@ -299,7 +299,7 @@ func `+`*[P: static[int]](
 func `+`*[P: static[int]](
   a: Real[P];
   b: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   b + a
 
 func `-`*[P: static[int]](
@@ -323,31 +323,31 @@ func `/`*[P: static[int]](
 func `+`*[P: static[int]](
   a: Complex[P];
   b: float64
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   a + makeReal[P](b)
 
 func `+`*[P: static[int]](
   a: float64;
   b: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeReal[P](a) + b
 
 func `-`*[P: static[int]](
   a: Complex[P];
   b: float64
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   a - makeReal[P](b)
 
 func `-`*[P: static[int]](
   a: float64;
   b: Complex[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeReal[P](a) - b
 
 func `/`*[P: static[int]](
   a: Complex[P];
   b: float64
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   a/makeReal[P](b)
 
 func `==`*[P: static[int]](
@@ -376,7 +376,7 @@ func `[]=`*[T; N: static[int]](
   a: var Vector[T, N];
   i: int;
   x: T
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   a.data[i] = x
 
 template `[]`*[T; N: static[int]; G](
@@ -391,7 +391,7 @@ func `[]=`*[T; N: static[int]; G](
   i: int,
   j: int;
   x: T
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   a.data[i][j] = x
 
 func `+`*[T; N: static[int]](
@@ -435,7 +435,7 @@ func `/`*[T; A: SomeNumber|Real|Complex|Word|PackedComplex; N: static[int]](
 
 func general*[T; N: static[int]; G](
   m: TaggedMatrix[T, N, G]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## m as a matrix in no particular set. The operations of this module take a
   ## matrix of any set and give a General one, since a sum or a product with
   ## another matrix leaves a group or an algebra. field/groups.nim gives those
@@ -576,7 +576,7 @@ func accumulate[P, L: static[int]](
   sum: var PackedComplex[P, L];
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   addProduct(sum.re, a.re, b.re)
   subtractProduct(sum.re, a.im, b.im)
   addProduct(sum.im, a.re, b.im)
@@ -595,7 +595,7 @@ func `*`*[T; N: static[int]; G, H](
 func remixPackedProduct[P, L, N: static[int]; G, H](
   a: TaggedMatrix[PackedComplex[P, L], N, G];
   b: TaggedMatrix[PackedComplex[P, L], N, H]
-): Matrix[PackedComplex[P, L], N] {.untyped, acceleratorInline.} =
+): Matrix[PackedComplex[P, L], N] {.acceleratorInline.} =
   unrolled(i, N):
     unrolled(j, N):
       var sum = a.data[i][0]*b.data[0][j]
@@ -613,7 +613,7 @@ func multiplyInto*[P, L, N: static[int]; F, G, H](
   c: var TaggedMatrix[PackedComplex[P, L], N, F];
   a: TaggedMatrix[PackedComplex[P, L], N, G];
   b: TaggedMatrix[PackedComplex[P, L], N, H]
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   ## c = a*b, rounded as `*` rounds it, for c that is neither a nor b, and
   ## whose set the caller has checked
   # Each element goes to c as soon as it is summed. A product that is held
@@ -708,7 +708,7 @@ func accumulateDot[P, L: static[int]](
   sum: var PackedComplex[P, L];
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   addProduct(sum.re, a.re, b.re)
   addProduct(sum.re, a.im, b.im)
   addProduct(sum.im, a.re, b.im)
@@ -733,13 +733,13 @@ func dot*[T; N: static[int]; G, H](
 func `[]`*[T; L: static[int]](
   a: Word[T, L];
   i: int
-): T {.untyped, acceleratorInline.} = a.data[i]
+): T {.acceleratorInline.} = a.data[i]
 
 func `[]=`*[T; L: static[int]](
   a: var Word[T, L];
   i: int;
   x: T
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   a.data[i] = x
 
 template inRegisters(T: untyped; n: static[int]): bool {.untyped.} =
@@ -820,13 +820,13 @@ func `-`*[T; L: static[int]](
 func `+`*[T; L: static[int]](
   a: Word[T, L];
   b: T
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   a + splat(Word[T, L], b)
 
 func `-`*[T; L: static[int]](
   a: Word[T, L];
   b: T
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   a - splat(Word[T, L], b)
 
 func `*`*[T; A: SomeNumber|Real|Complex; L: static[int]](
@@ -841,37 +841,37 @@ func `*`*[T; A: SomeNumber|Real|Complex; L: static[int]](
 func `+`*[T; L: static[int]](
   a: T;
   b: Word[T, L]
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   splat(Word[T, L], a) + b
 
 func `-`*[T; L: static[int]](
   a: T;
   b: Word[T, L]
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   splat(Word[T, L], a) - b
 
 func `+`*[P, L: static[int]](
   a: Word[Real[P], L];
   b: float64
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   a + makeReal[P](b)
 
 func `+`*[P, L: static[int]](
   a: float64;
   b: Word[Real[P], L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   makeReal[P](a) + b
 
 func `-`*[P, L: static[int]](
   a: Word[Real[P], L];
   b: float64
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   a - makeReal[P](b)
 
 func `-`*[P, L: static[int]](
   a: float64;
   b: Word[Real[P], L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   makeReal[P](a) - b
 
 func `*`*[T; A: SomeNumber|Real|Complex; L: static[int]](
@@ -911,7 +911,7 @@ func horizontalSum*[T; L: static[int]](
 func rotate*[T; L: static[int]](
   a: Word[T, L];
   displacement: int
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   ## Lane i of the result is lane (i + displacement) mod L of a.
   let d = (displacement mod L + L) mod L
 
@@ -921,7 +921,7 @@ func loadWord*[T; L: static[int]](
   shape: typedesc[Word[T, L]];
   src: openArray[T];
   first: int
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   ## The L numbers of src from first on
   for i in 0..<L: result.data[i] = src[first+i]
 
@@ -929,14 +929,14 @@ proc storeWord*[T; L: static[int]](
   dst: var openArray[T];
   first: int;
   a: Word[T, L]
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   ## Store the lanes of a in dst from first on.
   for i in 0..<L: dst[first+i] = a.data[i]
 
 func permuteWord[T; L, level: static[int]](
   a: Word[T, L];
   index: typedesc[TensorAxis[level]]
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   when (L and (L - 1)) != 0 or level < 0 or (L shr (level + 1)) == 0:
     {.error: "invalid permutation level for this lane count".}
   for i in 0..<L: result.data[i] = a.data[i xor (L shr (level+1))]
@@ -994,37 +994,37 @@ func fma*[T; L: static[int]](
 func `+`*[P, L: static[int]](
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: a.re + b.re, im: a.im + b.im)
 
 func `-`*[P, L: static[int]](
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: a.re - b.re, im: a.im - b.im)
 
 func `-`*[P, L: static[int]](
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: -a.re, im: -a.im)
 
 func `*`*[P, L: static[int]](
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = PackedComplex[P, L](re: a.re*b.re, im: a.re*b.im)
   subtractProduct(result.re, a.im, b.im)
   addProduct(result.im, a.im, b.re)
 
 func conj*[P, L: static[int]](
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: a.re, im: -a.im)
 
 func permuteComplex[P, L, level: static[int]](
   a: PackedComplex[P, L];
   index: typedesc[TensorAxis[level]]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](
     re: permuteWord(a.re, index),
     im: permuteWord(a.im, index)
@@ -1039,7 +1039,7 @@ template permute*[P, L: static[int]](
 func rotate*[P, L: static[int]](
   a: PackedComplex[P, L];
   displacement: int
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](
     re: rotate(a.re, displacement),
     im: rotate(a.im, displacement)
@@ -1047,7 +1047,7 @@ func rotate*[P, L: static[int]](
 
 func horizontalSum*[P, L: static[int]](
   a: PackedComplex[P, L]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   Complex[P](re: horizontalSum(a.re), im: horizontalSum(a.im))
 
 func timesI*[P: static[int]](
@@ -1058,7 +1058,7 @@ func timesI*[P: static[int]](
 
 func timesI*[P, L: static[int]](
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: -a.im, im: a.re)
 
 func timesI*[T; N: static[int]](
@@ -1075,7 +1075,7 @@ func timesI*[T; N: static[int]; G](
 func laneValue*[T; L: static[int]](
   a: Word[T, L];
   lane: int
-): T {.untyped, acceleratorInline.} =
+): T {.acceleratorInline.} =
   ## The value of one site of a packed value
   a.data[lane]
 
@@ -1083,21 +1083,21 @@ func putLane*[T; L: static[int]](
   a: var Word[T, L];
   lane: int;
   v: T
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   ## Set one site of a packed value.
   a.data[lane] = v
 
 func laneValue*[P, L: static[int]](
   a: PackedComplex[P, L];
   lane: int
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   Complex[P](re: a.re.data[lane], im: a.im.data[lane])
 
 func putLane*[P, L: static[int]](
   a: var PackedComplex[P, L];
   lane: int;
   v: Complex[P]
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   a.re.data[lane] = v.re
   a.im.data[lane] = v.im
 
@@ -1118,7 +1118,7 @@ func rearrange*[P, L: static[int]](
   a: PackedComplex[P, L];
   offset: int;
   rotated: bool
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](
     re: rearrange(a.re, offset, rotated),
     im: rearrange(a.im, offset, rotated)
@@ -1176,13 +1176,13 @@ template broadcast*[T](value: T; lanes: static[int]): untyped {.untyped.} =
   ## A packed value with value in every one of its lanes
   broadcastValue[T, lanes](value)
 
-func widen*[T: SomeNumber](x: T): wideType(T) {.untyped, acceleratorInline.} =
+func widen*[T: SomeNumber](x: T): wideType(T) {.acceleratorInline.} =
   ## x exactly, at double precision or as a 64-bit integer
   wideType(T)(x)
 
 func widen*[P: static[int]](
   x: Real[P]
-): Real[D] {.untyped, acceleratorInline.} =
+): Real[D] {.acceleratorInline.} =
   makeReal[D](toDouble(x))
 
 func widen*[P: static[int]](
@@ -1198,12 +1198,12 @@ func wideValue*[T](x: T): wideType(T) {.untyped, acceleratorInline.} =
 
 func wideValue*[T; N: static[int]; G](
   x: TaggedMatrix[T, N, G]
-): Matrix[wideType(T), N] {.untyped, acceleratorInline.} =
+): Matrix[wideType(T), N] {.acceleratorInline.} =
   general(widen(x))
 
 func widen*[T; N: static[int]](
   x: Vector[T, N]
-): Vector[wideType(T), N] {.untyped, acceleratorInline.} =
+): Vector[wideType(T), N] {.acceleratorInline.} =
   ## x at double precision, with the matrices it holds in no set, as
   ## wideType has them
   unrolled(i, N): result.data[i] = wideValue(x.data[i])
@@ -1232,7 +1232,7 @@ func widen*[P, L: static[int]](
 func `*`*[P, L: static[int]](
   alpha: Real[P];
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   let scale = splat(Word[storageType(P), L], alpha.value)
 
   PackedComplex[P, L](re: scale*a.re, im: scale*a.im)
@@ -1240,25 +1240,25 @@ func `*`*[P, L: static[int]](
 func `*`*[P, L: static[int]](
   a: PackedComplex[P, L];
   alpha: Real[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   alpha*a
 
 func `*`*[P, L: static[int]](
   alpha: float64;
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   makeReal[P](alpha)*a
 
 func `*`*[P, L: static[int]](
   a: PackedComplex[P, L];
   alpha: float64
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   alpha*a
 
 func `/`*[P, L: static[int]](
   a: PackedComplex[P, L];
   alpha: Real[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   let scale = splat(Word[storageType(P), L], alpha.value)
 
   PackedComplex[P, L](re: a.re/scale, im: a.im/scale)
@@ -1266,7 +1266,7 @@ func `/`*[P, L: static[int]](
 func `/`*[P, L: static[int]](
   a: PackedComplex[P, L];
   alpha: float64
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a/makeReal[P](alpha)
 
 func `/`*[P, L: static[int]](
@@ -1284,13 +1284,13 @@ func `/`*[P, L: static[int]](
 func `*`*[P, L: static[int]](
   alpha: Complex[P];
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   broadcast(alpha, L)*a
 
 func `*`*[P, L: static[int]](
   a: PackedComplex[P, L];
   alpha: Complex[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a*broadcast(alpha, L)
 
 func `*`*[P, L: static[int]](
@@ -1308,79 +1308,79 @@ func `*`*[P, L: static[int]](
 func `*`*[P, L: static[int]](
   a: PackedComplex[P, L];
   alpha: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   alpha*a
 
 func `+`*[P, L: static[int]](
   z: Complex[P];
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   broadcast(z, L) + a
 
 func `+`*[P, L: static[int]](
   a: PackedComplex[P, L];
   z: Complex[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a + broadcast(z, L)
 
 func `-`*[P, L: static[int]](
   z: Complex[P];
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   broadcast(z, L) - a
 
 func `-`*[P, L: static[int]](
   a: PackedComplex[P, L];
   z: Complex[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a - broadcast(z, L)
 
 func `+`*[P, L: static[int]](
   r: Real[P];
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: a.re + r.value, im: a.im)
 
 func `+`*[P, L: static[int]](
   a: PackedComplex[P, L];
   r: Real[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   r + a
 
 func `-`*[P, L: static[int]](
   a: PackedComplex[P, L];
   r: Real[P]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: a.re - r.value, im: a.im)
 
 func `-`*[P, L: static[int]](
   r: Real[P];
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](re: r.value - a.re, im: -a.im)
 
 func `+`*[P, L: static[int]](
   a: PackedComplex[P, L];
   r: float64
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a + makeReal[P](r)
 
 func `+`*[P, L: static[int]](
   r: float64;
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   makeReal[P](r) + a
 
 func `-`*[P, L: static[int]](
   a: PackedComplex[P, L];
   r: float64
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   a - makeReal[P](r)
 
 func `-`*[P, L: static[int]](
   r: float64;
   a: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   makeReal[P](r) - a
 
 # An update may have the same variable on both sides, which the parameters of a
@@ -1421,28 +1421,28 @@ template `/=`*[T: Real|Complex|Vector|TaggedMatrix|Word|PackedComplex; X](
 func row*[T; N: static[int]; G](
   a: TaggedMatrix[T, N, G];
   i: int
-): Vector[T, N] {.untyped, acceleratorInline.} =
+): Vector[T, N] {.acceleratorInline.} =
   ## Return an owned row, including when the matrix came from a lane view.
   Vector[T, N](data: a.data[i])
 
 func column*[T; N: static[int]; G](
   a: TaggedMatrix[T, N, G];
   j: int
-): Vector[T, N] {.untyped, acceleratorInline.} =
+): Vector[T, N] {.acceleratorInline.} =
   unrolled(i, N): result.data[i] = a.data[i][j]
 
 func setRow*[T; N: static[int]; G](
   a: var TaggedMatrix[T, N, G];
   v: Vector[T, N];
   i: int
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   a.data[i] = v.data
 
 func setColumn*[T; N: static[int]; G](
   a: var TaggedMatrix[T, N, G];
   v: Vector[T, N];
   j: int
-) {.untyped, acceleratorInline.} =
+) {.acceleratorInline.} =
   unrolled(i, N): a.data[i][j] = v.data[i]
 
 func outerProduct*[T; N: static[int]](
@@ -1456,7 +1456,7 @@ func outerProduct*[T; N: static[int]](
 func convertPrecision*[T: SomeFloat; U: SomeFloat](
   target: typedesc[T];
   x: U
-): T {.untyped, acceleratorInline.} =
+): T {.acceleratorInline.} =
   ## x at the precision of target. A narrower one rounds to nearest.
   T(x)
 
@@ -1512,7 +1512,7 @@ func convertPrecision*[T, U; N: static[int]; G](
 func convertPrecision*[P, Q, L: static[int]](
   target: typedesc[PackedComplex[P, L]];
   x: PackedComplex[Q, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   type W = Word[storageType(P), L]
   PackedComplex[P, L](re: convertPrecision(W, x.re),
                       im: convertPrecision(W, x.im))

@@ -41,37 +41,37 @@ SOFTWARE.
 func `<`*[P: static[int]; A: SomeInteger](
   a: Real[P];
   b: A
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   toDouble(a) < float64(b)
 
 func `<`*[A: SomeInteger; P: static[int]](
   a: A;
   b: Real[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   float64(a) < toDouble(b)
 
 func `<=`*[P: static[int]; A: SomeInteger](
   a: Real[P];
   b: A
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   toDouble(a) <= float64(b)
 
 func `<=`*[A: SomeInteger; P: static[int]](
   a: A;
   b: Real[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   float64(a) <= toDouble(b)
 
 func `==`*[P: static[int]; A: SomeNumber](
   a: Real[P];
   b: A
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   toDouble(a) == float64(b)
 
 func `==`*[A: SomeNumber; P: static[int]](
   a: A;
   b: Real[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   float64(a) == toDouble(b)
 
 template comparand(T: typedesc; x: untyped): untyped {.untyped.} =
@@ -152,65 +152,65 @@ func `==`*[A: SomeNumber|Real; T; L: static[int]](
 func `==`*[P, L: static[int]](
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   (a.re == b.re) and (a.im == b.im)
 
 # Masks combine lane by lane, and with a bool as with that bool in every lane.
 
 func `not`*[L: static[int]](
   a: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = not a.data[lane]
 
 func `and`*[L: static[int]](
   a, b: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] and b.data[lane]
 
 func `and`*[L: static[int]](
   a: Word[bool, L];
   b: bool
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] and b
 
 func `and`*[L: static[int]](
   a: bool;
   b: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   b and a
 
 func `or`*[L: static[int]](
   a, b: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] or b.data[lane]
 
 func `or`*[L: static[int]](
   a: Word[bool, L];
   b: bool
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] or b
 
 func `or`*[L: static[int]](
   a: bool;
   b: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   b or a
 
 func `xor`*[L: static[int]](
   a, b: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] xor b.data[lane]
 
 func `xor`*[L: static[int]](
   a: Word[bool, L];
   b: bool
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   for lane in 0..<L: result.data[lane] = a.data[lane] xor b
 
 func `xor`*[L: static[int]](
   a: bool;
   b: Word[bool, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   b xor a
 
 # Whole numbers in packed words, such as the coordinates of their sites
@@ -265,7 +265,7 @@ func selectSites[T; L: static[int]](
   mask: Word[bool, L];
   a: Word[T, L],
   b: Word[T, L]
-): Word[T, L] {.untyped, acceleratorInline.} =
+): Word[T, L] {.acceleratorInline.} =
   for lane in 0..<L:
     result.data[lane] = if mask.data[lane]: a.data[lane] else: b.data[lane]
 
@@ -273,7 +273,7 @@ func selectSites[P, L: static[int]](
   mask: Word[bool, L];
   a: PackedComplex[P, L],
   b: PackedComplex[P, L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   PackedComplex[P, L](
     re: selectSites(mask, a.re, b.re),
     im: selectSites(mask, a.im, b.im)

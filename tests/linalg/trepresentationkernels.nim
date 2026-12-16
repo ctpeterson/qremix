@@ -111,7 +111,7 @@ proc compareUnitary[T; N: static[int]; G; A, B](
   symmetric: typedesc[A];
   antisymmetric: typedesc[B];
   name: string
-) {.untyped.} =
+) =
   compareAdjoint(m, name)
   compareTwoIndex(m, A, name & " symmetric")
   compareTwoIndex(m, B, name & " antisymmetric")

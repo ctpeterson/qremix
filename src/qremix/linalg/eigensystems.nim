@@ -608,7 +608,7 @@ func sylvesterOf*[T; N: static[int]](
 func sylvester*[T; N: static[int]; G, H](
   h: TaggedMatrix[T, N, G];
   c: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The x with h x + x h = c, for a Hermitian h (of which only the
   ## Hermitian part is read) with no two eigenvalues adding to zero, as a
   ## positive definite h has. Up to N = 3, the polynomial solution from the

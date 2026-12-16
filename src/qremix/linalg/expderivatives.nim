@@ -115,15 +115,13 @@ const
 
 func negated[T; N: static[int]; G](
   x: TaggedMatrix[T, N, G]
-): TaggedMatrix[T, N, G] {.
-  untyped, acceleratorInline
-.} =
+): TaggedMatrix[T, N, G] {.acceleratorInline.} =
   trusted(TaggedMatrix[T, N, G], -general(x))
 
 func dexp*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   y: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## dexp_x(y) = expTangent(x, y) e^(-x), in the algebra of x for x and y in
   ## it
   expTangent(x, y)*general(exp(negated(x)))
@@ -131,11 +129,19 @@ func dexp*[T; N: static[int]; G, H](
 func dexpInverse*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   z: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## y with dexp_x(y) = z: logTangent(e^x, z e^x), projected onto the algebra
   ## for x of an algebra
   let u = exp(x)
   logTangent(u, general(z)*general(u))
+
+func afterSquaring[K: int|Word; T; N: static[int]](
+  k: int;
+  s: K;
+  next, current: Matrix[T, N]
+): Matrix[T, N] {.untyped, acceleratorInline.} =
+  ## k < s gives a bool at one site and a mask on a word of sites.
+  remixChoose(k < s, next, current)
 
 # φ(a) = Σ_k a^k/(k + 1)! by scaling and doubling: φ(b) of b = a/2^s by its
 # Taylor polynomial of degree 16, r = e^b - 1 = b φ(b), then s times
@@ -152,8 +158,8 @@ func phiOne[T; N: static[int]](
   for k in countdown(Degree - 1, 0): p = b*p + InverseFactorial[k + 1]
   var r = b*p
   for k in 0..<largestLane(s):
-    p = remixChoose(k < s, 0.5*(p*(r + 2.0)), p)
-    r = remixChoose(k < s, r*(r + 2.0), r)
+    p = afterSquaring(k, s, 0.5*(p*(r + 2.0)), p)
+    r = afterSquaring(k, s, r*(r + 2.0), r)
   p
 
 func phiOne[T; N: static[int]](
@@ -181,10 +187,10 @@ func phiOne[T; N: static[int]](
       ndp = 0.5*(dp*(r + 2.0) + p*dr)
       nr = r*(r + 2.0)
       ndr = dr*(r + 2.0) + r*dr
-    p = remixChoose(k < s, np, p)
-    dp = remixChoose(k < s, ndp, dp)
-    r = remixChoose(k < s, nr, r)
-    dr = remixChoose(k < s, ndr, dr)
+    p = afterSquaring(k, s, np, p)
+    dp = afterSquaring(k, s, ndp, dp)
+    r = afterSquaring(k, s, nr, r)
+    dr = afterSquaring(k, s, ndr, dr)
   (p, dp)
 
 {.pop.}
@@ -204,16 +210,16 @@ template dexpInverseCoordinates*[T; N: static[int]; G](
 
 {.push noinit.}
 
-func secondTangent[T; N: static[int]](
-  x, a, b: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+func secondTangent[T; N: static[int]; R: Real|Word; K: int|Word](
+  x, a, b: Matrix[T, N];
+  h: R;
+  s: K;
+  steps: int
+): Matrix[T, N] {.acceleratorInline.} =
   ## e^y - 1 = Σ y^k/k! of y = x/2^s by Horner's rule and r → r (r + 2),
   ## each step differentiated along a, along b, and along both
   when N > largestGeneralExp: {.error: generalExpLimit.}
   let
-    n = sqrt(norm2(x))
-    s = squarings(n, Theta, MostSquarings)
-    h = halvings(s, n)
     y = h*x
     ya = h*a
     yb = h*b
@@ -232,7 +238,7 @@ func secondTangent[T; N: static[int]](
     ra = productOf(ya, p) + productOf(y, pa)
     rb = productOf(yb, p) + productOf(y, pb)
     rab = productOf(ya, pb) + productOf(yb, pa) + productOf(y, pab)
-  for k in 0..<largestLane(s):
+  for k in 0..<steps:
     let
       next = r + 2.0
       nrab = productOf(rab, next) + productOf(ra, rb) + productOf(rb, ra) +
@@ -240,10 +246,10 @@ func secondTangent[T; N: static[int]](
       nra = productOf(ra, next) + productOf(r, ra)
       nrb = productOf(rb, next) + productOf(r, rb)
       nr = productOf(r, next)
-    rab = remixChoose(k < s, nrab, rab)
-    ra = remixChoose(k < s, nra, ra)
-    rb = remixChoose(k < s, nrb, rb)
-    r = remixChoose(k < s, nr, r)
+    rab = afterSquaring(k, s, nrab, rab)
+    ra = afterSquaring(k, s, nra, ra)
+    rb = afterSquaring(k, s, nrb, rb)
+    r = afterSquaring(k, s, nr, r)
   rab
 
 func expSecondTangent*[T; N: static[int]; G, H, I](
@@ -253,11 +259,17 @@ func expSecondTangent*[T; N: static[int]; G, H, I](
 ): Matrix[T, N] {.untyped, acceleratorInline.} =
   ## ∂²/∂s∂t e^(x + s a + t b) at s = t = 0, a general matrix, symmetric in a
   ## and b; computed in double precision for half precision
-  when sizeof(wideType(T)) == 4*sizeof(T):
+  const half = sizeof(wideType(T)) == 4*sizeof(T)
+  let
+    y = (when half: widen(general(x)) else: general(x))
+    n = sqrt(norm2(y))
+    s = squarings(n, Theta, MostSquarings)
+    h = halvings(s, n)
+  when half:
     convertPrecision(Matrix[T, N], secondTangent(
-      widen(general(x)), widen(general(a)), widen(general(b))
+      y, widen(general(a)), widen(general(b)), h, s, largestLane(s)
     ))
-  else: secondTangent(general(x), general(a), general(b))
+  else: secondTangent(y, general(a), general(b), h, s, largestLane(s))
 
 {.pop.}
 

@@ -64,7 +64,7 @@ func spoiled(m: General3; kind: int): General3 =
 
 func gathered[T](
   a, b, c, d, e, f, g, h: T
-): Vector[T, 8] {.untyped, acceleratorInline.} =
+): Vector[T, 8] {.acceleratorInline.} =
   result = default(Vector[T, 8])
   result[0] = a
   result[1] = b

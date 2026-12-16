@@ -397,7 +397,7 @@ func errorOf[E; N: static[int]](
   site: int;
   x: Matrix[E, N];
   y: Matrix[E, N]
-): float64 {.untyped.} =
+): float64 =
   groupDefect(y, Symplectic[Fundamental])
 
 # A representation that has a projection: in the group A and unchanged when

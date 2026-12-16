@@ -54,19 +54,19 @@ proc expect*(ok: bool; what: string) =
 func entry*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: float64
-): Real[P] {.untyped.} =
+): Real[P] =
   convertPrecision(Real[P], makeReal[D](re))
 
 func entry*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: float64
-): Complex[P] {.untyped.} =
+): Complex[P] =
   convertPrecision(Complex[P], makeComplex[D](re, im))
 
-func widened*[P: static[int]](x: Real[P]): Complex[D] {.untyped.} =
+func widened*[P: static[int]](x: Real[P]): Complex[D] =
   makeComplex[D](convertPrecision(Real[D], x).value, 0)
 
-func widened*[P: static[int]](x: Complex[P]): Complex[D] {.untyped.} =
+func widened*[P: static[int]](x: Complex[P]): Complex[D] =
   convertPrecision(Complex[D], x)
 
 func roundoff*[P: static[int]](t: typedesc[Real[P]]): float64 =
@@ -185,7 +185,7 @@ proc checkValues*[E; N: static[int]; G; C](
   table: C;
   name: string;
   allowance: float64
-) {.untyped.} =
+) =
   ## checkValues computing the general method apart
   checkValues(l, m, table, name, allowance, Separately)
 

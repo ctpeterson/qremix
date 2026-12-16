@@ -35,7 +35,7 @@ import std/assertions
 
 func combo[L: static[int]](
   w: Word[float64, L]
-): Word[float64, L] {.untyped, acceleratorInline.} =
+): Word[float64, L] {.acceleratorInline.} =
   let
     a = sqrt(w) + rsqrt(w) + inv(w) + cos(w) + sin(w) + acos(w) + tanh(w)
     b = exp(w) + expm1(w) + ln(w) + ln1p(w) + erfc(w) + arctan(w) + trunc(w)

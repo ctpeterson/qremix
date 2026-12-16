@@ -124,7 +124,7 @@ func coordinatesOf*[T; N: static[int]; G; K: static[int]; R](
   x: TaggedMatrix[T, N, Algebra[G]];
   size: typedesc[Dimension[K]];
   real: typedesc[R]
-): Vector[R, K] {.untyped, acceleratorInline.} =
+): Vector[R, K] {.acceleratorInline.} =
   ## The coordinates of x. `coordinates` computes the size and the type.
   fundamentalCoordinatesInto(result, trusted(TaggedMatrix[T, N, G], x))
 
@@ -194,7 +194,7 @@ func fromCoordinatesOf*[U; N: static[int]; G: LieGroup; R; K: static[int]; E](
   target: typedesc[TaggedMatrix[U, N, G]];
   v: Vector[R, K];
   element: typedesc[E]
-): TaggedMatrix[E, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[E, N, Algebra[G]] {.acceleratorInline.} =
   ## fromCoordinates, with numbers of type E. `fromCoordinates` computes E.
   fromCoordinatesInto(result, v)
 
@@ -202,7 +202,7 @@ func fromCoordinatesOf*[U; N: static[int]; G; R; K: static[int]; E](
   target: typedesc[TaggedMatrix[U, N, Algebra[G]]];
   v: Vector[R, K];
   element: typedesc[E]
-): TaggedMatrix[E, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[E, N, Algebra[G]] {.acceleratorInline.} =
   fromCoordinatesInto(result, v)
 
 {.pop.}
@@ -256,7 +256,7 @@ func fromCoordinatesCotangent*[
   target: typedesc[TaggedMatrix[U, N, G]];
   v: Vector[R, K];
   sigma: TaggedMatrix[T, N, H]
-): Vector[R, K] {.untyped, acceleratorInline.} =
+): Vector[R, K] {.acceleratorInline.} =
   ## The vector c with Σ_a c_a dv_a = Re tr(σ† fromCoordinatesTangent(target,
   ## v, dv)) for all dv: c_a = Re tr(t'_a† σ) for the generators t'_a of
   ## target's representation
@@ -274,12 +274,12 @@ func fromCoordinatesCotangent*[
   target: typedesc[TaggedMatrix[U, N, Algebra[G]]];
   v: Vector[R, K];
   sigma: TaggedMatrix[T, N, H]
-): Vector[R, K] {.untyped, acceleratorInline.} =
+): Vector[R, K] {.acceleratorInline.} =
   fromCoordinatesCotangentInto(result, G, sigma)
 
 func lieAlgebraProjection*[T; N: static[int]; G: LieGroup](
   m: TaggedMatrix[T, N, G]
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   ## The projection of m onto the algebra of its own group, in its own
   ## representation: for u of SU(n), the traceless antihermitian part of u.
   ## A general matrix takes the form with a target.
@@ -287,7 +287,7 @@ func lieAlgebraProjection*[T; N: static[int]; G: LieGroup](
 
 func lieAlgebraProjection*[T; N: static[int]; G](
   m: TaggedMatrix[T, N, Algebra[G]]
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   ## For an algebra element, its projection again, which removes rounding
   ## that left the algebra
   algebraProjectionInto(result, G, m)
@@ -295,7 +295,7 @@ func lieAlgebraProjection*[T; N: static[int]; G](
 func lieAlgebraProjection*[T; N: static[int]; E; U; G: LieGroup](
   m: TaggedMatrix[T, N, E];
   target: typedesc[TaggedMatrix[U, N, G]]
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   ## The projection of m, of any set, onto the algebra of target's group in
   ## target's representation. target may name the group or its algebra, as
   ## `lieAlgebraProjection(staple, UnitaryMatrix[D, 3])`; only its size and
@@ -305,7 +305,7 @@ func lieAlgebraProjection*[T; N: static[int]; E; U; G: LieGroup](
 func lieAlgebraProjection*[T; N: static[int]; E; U; G](
   m: TaggedMatrix[T, N, E];
   target: typedesc[TaggedMatrix[U, N, Algebra[G]]]
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   algebraProjectionInto(result, G, m)
 
 {.pop.}

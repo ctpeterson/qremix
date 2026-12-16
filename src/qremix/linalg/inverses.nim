@@ -90,7 +90,7 @@ func determinantOf*[T; N: static[int]](
 func minor[T; N: static[int]](
   x: Matrix[T, N];
   row, col: int
-): Matrix[T, N - 1] {.untyped, acceleratorInline.} =
+): Matrix[T, N - 1] {.acceleratorInline.} =
   for i in 0..<N - 1:
     for j in 0..<N - 1:
       result.data[i][j] =
@@ -198,7 +198,7 @@ func determinant*[T; N: static[int]; G](
   convertPrecision(T, determinantOf(general(widen(m))))
 
 func adjugate*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## The adjugate, with adjugate(m)*m = determinant(m), defined for singular
   ## m too: the closed forms of QEX up to N = 4, and beyond, cofactors that
@@ -207,7 +207,7 @@ func adjugate*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
 
 func inverse*[T; N: static[int]; G: LieGroup](
   m: TaggedMatrix[T, N, G]
-): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.acceleratorInline.} =
   ## m⁻¹. For a matrix of a group, which is unitary or orthogonal, it is
   ## adj(m), in the group. Others take adjugate/determinant up to N = 4 and
   ## beyond Gaussian elimination with partial pivoting, then back
@@ -229,7 +229,7 @@ func inverse*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
 func solve*[T; N: static[int]; G: LieGroup](
   a: TaggedMatrix[T, N, G];
   b: Vector[T, N]
-): Vector[T, N] {.untyped, acceleratorInline.} =
+): Vector[T, N] {.acceleratorInline.} =
   ## x with a x = b, for a vector or a matrix b: adj(a) b for a matrix of a
   ## group, and otherwise Gaussian elimination with partial pivoting (Golub
   ## and Van Loan, "Matrix Computations", 4th ed. (2013), section 3.4) in
@@ -250,7 +250,7 @@ func solve*[T; N: static[int]; G](
 func solve*[T; N: static[int]; G: LieGroup; H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   adj(general(a))*general(b)
 
 func solve*[T; N: static[int]; G, H](
@@ -285,7 +285,7 @@ func characteristicOf[T; N: static[int]](x: Matrix[T, N]): Vector[T, N + 1] {.
 
 func characteristicPolynomial*[T; N: static[int]; G](
   m: TaggedMatrix[T, N, G]
-): Vector[T, N + 1] {.untyped, acceleratorInline.} =
+): Vector[T, N + 1] {.acceleratorInline.} =
   ## The coefficients c of det(λ - m) = Σ_k c[k] λ^k, with c[N] = 1: closed
   ## forms up to N = 3 and the Faddeev-LeVerrier recursion beyond (see
   ## Gantmacher, "The Theory of Matrices", Vol. 1 (1959), Chapter IV), in
@@ -318,7 +318,7 @@ func logDeterminant*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): T {.
 func logDeterminantTangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   dm: TaggedMatrix[T, N, H]
-): T {.untyped, acceleratorInline.} =
+): T {.acceleratorInline.} =
   ## The tangent of logDeterminant at m along dm, tr(m⁻¹ dm) (Jacobi's
   ## formula; Magnus and Neudecker, "Matrix Differential Calculus" (1988),
   ## chapter 8)

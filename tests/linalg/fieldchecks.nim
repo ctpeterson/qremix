@@ -43,7 +43,7 @@ proc generals*[E; N: static[int]](
   l: Lattice[RemixLanes];
   m: typedesc[Matrix[E, N]];
   which: int
-): Field[Vector[Matrix[E, N], 4]] {.untyped.} =
+): Field[Vector[Matrix[E, N], 4]] =
   ## General matrices on every link, of entries in [-1, 1]
   result = l.newField(Vector[Matrix[E, N], 4])
   within Host:
@@ -58,7 +58,7 @@ proc algebras*[E; N: static[int]; G: LieGroup](
   l: Lattice[RemixLanes];
   m: typedesc[TaggedMatrix[E, N, G]];
   which: int
-): Field[Vector[TaggedMatrix[E, N, Algebra[G]], 4]] {.untyped.} =
+): Field[Vector[TaggedMatrix[E, N, Algebra[G]], 4]] =
   ## Elements of the algebra of m's group on every link
   result = l.newField(Vector[TaggedMatrix[E, N, Algebra[G]], 4])
   within Host:
@@ -76,7 +76,7 @@ proc groups*[E; N: static[int]; G: LieGroup](
   m: typedesc[TaggedMatrix[E, N, G]];
   which: int;
   scale: float64
-): Field[Vector[TaggedMatrix[E, N, G], 4]] {.untyped.} =
+): Field[Vector[TaggedMatrix[E, N, G], 4]] =
   ## e^(scale x) on every link, x of the algebra of m's group
   result = l.newField(Vector[TaggedMatrix[E, N, G], 4])
   within Host:
@@ -101,7 +101,7 @@ proc generalOf*[E; N, K: static[int]; G](
 proc pairs*[E; N, K: static[int]; G, H](
   x: Field[Vector[TaggedMatrix[E, N, G], K]];
   y: Field[Vector[TaggedMatrix[E, N, H], K]]
-): float64 {.untyped.} =
+): float64 =
   ## Σ Re tr(x† y) over every link, site by site on the host
   let l = x.lattice
   within Host:
@@ -131,7 +131,7 @@ proc pairsOfVectors*[R; M, K: static[int]](
 proc distance*[E; N, K: static[int]; G, H](
   x: Field[Vector[TaggedMatrix[E, N, G], K]];
   y: Field[Vector[TaggedMatrix[E, N, H], K]]
-): float64 {.untyped.} =
+): float64 =
   ## |x - y|/|y| over every link, site by site on the host
   let l = x.lattice
   var gaps, sizes = 0.0
@@ -280,7 +280,7 @@ template checkAlongWith*(
       central = (j(plus, other, c) - j(minus, other, c))/(2.0*h)
     report(name, along, adjoint, central, tolerance)
 
-proc lexicographic*[T](x: Field[T]): Field[T] {.untyped.} =
+proc lexicographic*[T](x: Field[T]): Field[T] =
   ## A copy of x in the lexicographic layout
   let l = x.lattice
   result = l.newField(T, layout = Lexicographic)

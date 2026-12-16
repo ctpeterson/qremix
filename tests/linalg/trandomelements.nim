@@ -49,7 +49,7 @@ import algebracases
 func gaussianMatrix[T; N: static[int]; G](
   m: typedesc[TaggedMatrix[T, N, G]];
   seed: int
-): Matrix[T, N] {.untyped.} =
+): Matrix[T, N] =
   ## Fixed numbers that stand for standard normal ones
   var s = siteStream(Philox4x64, 77, uint64(seed))
   result = default(Matrix[T, N])
@@ -132,7 +132,7 @@ proc checkAlgebra[T; N: static[int]; G](
 
 func complexified[P, N: static[int]; G](
   m: TaggedMatrix[Real[P], N, G]
-): Matrix[Complex[P], N] {.untyped.} =
+): Matrix[Complex[P], N] =
   ## m as a General matrix of complex numbers
   result = default(Matrix[Complex[P], N])
   for i in 0..<N:
@@ -148,7 +148,7 @@ func flipped[T; N: static[int]](
     if a >= first and (a - first) mod step == 0:
       result.data[a][a] = constant(T, -1.0)
 
-proc checkAdjointDeviations[P: static[int]]() {.untyped.} =
+proc checkAdjointDeviations[P: static[int]]() =
   ## Ad(u) is in the image of each group, and orthogonal matrices that are
   ## automorphisms of the Lie algebra, or are not, but not Ad(u), are not
   type
@@ -202,7 +202,7 @@ proc checkAdjointDeviations[P: static[int]]() {.untyped.} =
     flipped(Matrix[Complex[P], 10], 0, 10)))) > 1e-3,
     name & ": a reflection is not Ad of Sp(4)")
 
-proc checkDeviations[P: static[int]]() {.untyped.} =
+proc checkDeviations[P: static[int]]() =
   type
     Su3 = SpecialUnitaryMatrix[P, 3]
     U3 = UnitaryMatrix[P, 3]
@@ -231,7 +231,7 @@ proc checkDeviations[P: static[int]]() {.untyped.} =
     general(x) + makeComplex[P](0.1, 0.0)))) > 1e-3,
     name & ": a real diagonal is not in su(3)")
 
-proc checkPrecisions[P: static[int]](samples: int) {.untyped.} =
+proc checkPrecisions[P: static[int]](samples: int) =
   let p = " " & $P
   checkFundamental(SpecialUnitaryMatrix[P, 2], "SU(2)" & p, samples, true)
   checkFundamental(SpecialUnitaryMatrix[P, 3], "SU(3)" & p, samples, true)

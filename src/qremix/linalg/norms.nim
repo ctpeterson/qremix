@@ -83,14 +83,14 @@ template lieInnerProduct*[T; N: static[int]; G](
 func innerProduct*[T; N: static[int]; G, H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[T, N, H]
-): T {.untyped, acceleratorInline.} =
+): T {.acceleratorInline.} =
   ## tr(a† b), complex for complex matrices: the Hermitian inner product of
   ## matrices, of a set or not
   dot(general(a), general(b))
 
 func innerProduct*[T; N: static[int]](
   a, b: Vector[T, N]
-): T {.untyped, acceleratorInline.} =
+): T {.acceleratorInline.} =
   ## Σ_i conj(a_i) b_i, tensors' dot
   dot(a, b)
 

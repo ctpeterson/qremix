@@ -209,7 +209,7 @@ proc checkSites[M, R, F](
 proc fillGroup[T; N: static[int]; G](
   l: Lattice[RemixLanes];
   m: typedesc[TaggedMatrix[T, N, G]]
-): Field[TaggedMatrix[T, N, G]] {.untyped.} =
+): Field[TaggedMatrix[T, N, G]] =
   var x = l.newField(TaggedMatrix[T, N, G])
   within Host:
     var v = x.view(WriteDiscard)
@@ -220,7 +220,7 @@ proc fillGroup[T; N: static[int]; G](
 proc fillCoordinates[R; K: static[int]](
   l: Lattice[RemixLanes];
   m: typedesc[Vector[R, K]]
-): Field[Vector[R, K]] {.untyped.} =
+): Field[Vector[R, K]] =
   var x = l.newField(Vector[R, K])
   within Host:
     var v = x.view(WriteDiscard)
@@ -228,7 +228,7 @@ proc fillCoordinates[R; K: static[int]](
       v[n] = randomVector(Vector[R, K], l.globalLinear(n, UnsetParity))
   x
 
-proc checkPrecision[P: static[int]](l: Lattice[RemixLanes]) {.untyped.} =
+proc checkPrecision[P: static[int]](l: Lattice[RemixLanes]) =
   type
     C = Complex[P]
     R = Real[P]

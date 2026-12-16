@@ -123,7 +123,7 @@ func representationOfAlgebra[T; N: static[int]; G; K: static[int]; H](
 func representation*[T; N: static[int]; G; U; K: static[int]; H](
   x: TaggedMatrix[T, N, Algebra[G]];
   target: typedesc[TaggedMatrix[U, K, Algebra[H]]]
-): TaggedMatrix[T, K, Algebra[H]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, K, Algebra[H]] {.acceleratorInline.} =
   ## The matrix of the algebra element x in the representation of target:
   ## ad(x), or S → x S + S xᵀ. It is linear in x, and a homomorphism of Lie
   ## algebras. target may name the group, as
@@ -133,7 +133,7 @@ func representation*[T; N: static[int]; G; U; K: static[int]; H](
 func representation*[T; N: static[int]; G; U; K: static[int]; H: LieGroup](
   x: TaggedMatrix[T, N, Algebra[G]];
   target: typedesc[TaggedMatrix[U, K, H]]
-): TaggedMatrix[T, K, Algebra[H]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, K, Algebra[H]] {.acceleratorInline.} =
   representationOfAlgebra(result, x, true)
 
 func representationTangent*[
@@ -223,7 +223,7 @@ func representationTangent*[T; N: static[int]; G, E; U; K: static[int]; H](
   x: TaggedMatrix[T, N, Algebra[G]];
   dx: TaggedMatrix[T, N, E];
   target: typedesc[TaggedMatrix[U, K, Algebra[H]]]
-): Matrix[T, K] {.untyped, acceleratorInline.} =
+): Matrix[T, K] {.acceleratorInline.} =
   ## representation(p, target) for p the projection of dx, a general
   ## matrix, onto the algebra: the map is linear
   representationTangentOfAlgebra(result, dx, G, H)
@@ -239,14 +239,14 @@ func representationTangent*[
   x: TaggedMatrix[T, N, Algebra[G]];
   dx: TaggedMatrix[T, N, E];
   target: typedesc[TaggedMatrix[U, K, H]]
-): Matrix[T, K] {.untyped, acceleratorInline.} =
+): Matrix[T, K] {.acceleratorInline.} =
   representationTangentOfAlgebra(result, dx, G, H)
 
 func representationCotangent*[T; N: static[int]; G, E; U; K: static[int]; H](
   x: TaggedMatrix[T, N, Algebra[G]];
   sigma: TaggedMatrix[T, K, E];
   target: typedesc[TaggedMatrix[U, K, Algebra[H]]]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The adjoint of representationTangent under Re tr(a† b): the
   ## projection onto the algebra of the adjoint of the map
   representationCotangentOfAlgebra(result, sigma, G, H)
@@ -262,7 +262,7 @@ func representationCotangent*[
   x: TaggedMatrix[T, N, Algebra[G]];
   sigma: TaggedMatrix[T, K, E];
   target: typedesc[TaggedMatrix[U, K, H]]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   representationCotangentOfAlgebra(result, sigma, G, H)
 
 {.pop.}

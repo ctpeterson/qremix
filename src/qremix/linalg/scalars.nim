@@ -46,7 +46,7 @@ func realComponent*[P: static[int]](
 
 func realComponent*[P: static[int]](
   x: Complex[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   ## The real part, as the real counterpart of x
   Real[P](value: x.re)
 
@@ -57,28 +57,28 @@ func realComponent*[P, L: static[int]](
 
 func realComponent*[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   for i in 0..<L: result.data[i] = Real[P](value: x.re.data[i])
 
 func imagPart*[P: static[int]](
   x: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   ## The imaginary part, zero for a real number
   default(Real[P])
 
 func imagPart*[P: static[int]](
   x: Complex[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   Real[P](value: x.im)
 
 func imagPart*[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   default(Word[Real[P], L])
 
 func imagPart*[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   for i in 0..<L: result.data[i] = Real[P](value: x.im.data[i])
 
 # Numbers made from their parts, and constants, of the type of a matrix's
@@ -87,52 +87,52 @@ func imagPart*[P, L: static[int]](
 func element*[P: static[int]](
   t: typedesc[Real[P]];
   re: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   ## The number of type t with real part re and no imaginary part
   re
 
 func element*[P: static[int]](
   t: typedesc[Complex[P]];
   re: Real[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   Complex[P](re: re.value, im: default(Real[P]).value)
 
 func element*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   re: Word[Real[P], L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   re
 
 func element*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: result.re.data[i] = re.data[i].value
 
 func element*[P: static[int]](
   t: typedesc[Real[P]];
   re, im: Real[P]
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   ## re + i im as a number of type t; a real t keeps re
   re
 
 func element*[P: static[int]](
   t: typedesc[Complex[P]];
   re, im: Real[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   Complex[P](re: re.value, im: im.value)
 
 func element*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   re, im: Word[Real[P], L]
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   re
 
 func element*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   re, im: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   for i in 0..<L:
     result.re.data[i] = re.data[i].value
     result.im.data[i] = im.data[i].value
@@ -140,56 +140,56 @@ func element*[P, L: static[int]](
 func constant*[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   ## x as a number of type t
   makeReal[P](x)
 
 func constant*[P: static[int]](
   t: typedesc[Complex[P]];
   x: float64
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   makeComplex[P](x)
 
 func constant*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   x: float64
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   splat(Word[Real[P], L], makeReal[P](x))
 
 func constant*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   x: float64
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   broadcast(makeComplex[P](x), L)
 
 func realConstant*[P: static[int]](
   t: typedesc[Real[P]];
   x: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   ## x as the real counterpart of the numbers of type t
   makeReal[P](x)
 
 func realConstant*[P: static[int]](
   t: typedesc[Complex[P]];
   x: float64
-): Real[P] {.untyped, acceleratorInline.} =
+): Real[P] {.acceleratorInline.} =
   makeReal[P](x)
 
 func realConstant*[P, L: static[int]](
   t: typedesc[Word[Real[P], L]];
   x: float64
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   splat(Word[Real[P], L], makeReal[P](x))
 
 func realConstant*[P, L: static[int]](
   t: typedesc[PackedComplex[P, L]];
   x: float64
-): Word[Real[P], L] {.untyped, acceleratorInline.} =
+): Word[Real[P], L] {.acceleratorInline.} =
   splat(Word[Real[P], L], makeReal[P](x))
 
 func complexified*[P: static[int]](
   x: Real[P]
-): Complex[P] {.untyped, acceleratorInline.} =
+): Complex[P] {.acceleratorInline.} =
   ## x as a complex number, unchanged if it is one
   Complex[P](re: x.value, im: default(Real[P]).value)
 
@@ -199,7 +199,7 @@ func complexified*[P: static[int]](
 
 func complexified*[P, L: static[int]](
   x: Word[Real[P], L]
-): PackedComplex[P, L] {.untyped, acceleratorInline.} =
+): PackedComplex[P, L] {.acceleratorInline.} =
   result = default(PackedComplex[P, L])
   for i in 0..<L: result.re.data[i] = x.data[i].value
 
@@ -223,7 +223,7 @@ func allLanes*[P: static[int]](
 func allLanes*[P, L: static[int]](
   x: Word[Real[P], L];
   value: bool
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   ## A mask with value in every lane, of the shape that comparing x gives
   for i in 0..<L: result.data[i] = value
 
@@ -231,7 +231,7 @@ func anyLane*(mask: bool): bool {.acceleratorInline.} = mask
 
 func anyLane*[L: static[int]](
   mask: Word[bool, L]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   ## Whether any lane of a mask is true
   result = false
   for i in 0..<L: result = result or mask.data[i]

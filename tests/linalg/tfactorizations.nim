@@ -108,7 +108,7 @@ template packedPair(T, N, first, second: untyped): untyped {.untyped.} =
 func firstOf[E; N, K: static[int]](
   y: Vector[E, K];
   n: typedesc[Size[N]]
-): Matrix[E, N] {.untyped.} =
+): Matrix[E, N] =
   result = default(Matrix[E, N])
   for i in 0..<N:
     for j in 0..<N: result[i, j] = y[N*i + j]
@@ -116,7 +116,7 @@ func firstOf[E; N, K: static[int]](
 func secondOf[E; N, K: static[int]](
   y: Vector[E, K];
   n: typedesc[Size[N]]
-): Matrix[E, N] {.untyped.} =
+): Matrix[E, N] =
   result = default(Matrix[E, N])
   for i in 0..<N:
     for j in 0..<N: result[i, j] = y[N*N + N*i + j]
@@ -128,7 +128,7 @@ func secondOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LuCheck];
   x: Matrix[T, N]
-): Vector[T, 3*N*N + 1] {.untyped, acceleratorInline.} =
+): Vector[T, 3*N*N + 1] {.acceleratorInline.} =
   let d = luDecomposition(x)
   result = default(Vector[T, 3*N*N + 1])
   for i in 0..<N:
@@ -180,7 +180,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LuSolveCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   solve(luDecomposition(x), direction(Matrix[T, N], 0, 2))
 
 func errorOf[E; N: static[int]](
@@ -200,7 +200,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[CholeskyCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   cholesky(x)
 
 func choleskyError[E; N: static[int]](
@@ -226,7 +226,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SemidefiniteCholeskyCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   cholesky(x)
 
 func errorOf[E; N: static[int]](
@@ -244,7 +244,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[QrCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
+): Vector[T, 2*N*N] {.acceleratorInline.} =
   let d = qrDecomposition(x)
   packedPair(T, N, d.q, d.r)
 
@@ -268,7 +268,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[GramSchmidtCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   gramSchmidt(x)
 
 func errorOf[E; N: static[int]](
@@ -303,7 +303,7 @@ func keptCondition[N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PseudoInverseCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   pseudoInverse(x)
 
 func errorOf[E; N: static[int]](
@@ -324,7 +324,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PenroseCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   pseudoInverse(x)
 
 func errorOf[E; N: static[int]](
@@ -352,7 +352,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LeastSquaresCheck];
   x: Matrix[T, N]
-): Vector[T, N] {.untyped, acceleratorInline.} =
+): Vector[T, N] {.acceleratorInline.} =
   leastSquares(x, column(direction(Matrix[T, N], 0, 1), 0))
 
 func errorOf[E; N: static[int]](

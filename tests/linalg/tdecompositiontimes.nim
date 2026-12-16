@@ -68,7 +68,7 @@ func positive[T; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PolarClosed];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polarUnitaryOf(x)
 
 func apply[T; N: static[int]](
@@ -97,43 +97,43 @@ func apply[T; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SylvesterClosed];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   sylvesterOf(positive(x), x)
 
 func apply[T; N: static[int]](
   f: typedesc[SylvesterGeneral];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   sylvesterGeneral(positive(x), x)
 
 func apply[T; N: static[int]](
   f: typedesc[SqrtClosed];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   sqrtOf(positive(x))
 
 func apply[T; N: static[int]](
   f: typedesc[SqrtGeneral];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianFunction(positive(x), SquareRoot())
 
 func apply[T; N: static[int]](
   f: typedesc[InverseSqrtClosed];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   inverseSqrtOf(positive(x))
 
 func apply[T; N: static[int]](
   f: typedesc[InverseSqrtGeneral];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianFunction(positive(x), InverseSquareRoot())
 
 func apply[T; N: static[int]](
   f: typedesc[CotangentClosed];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polarDerivativeOf(x, adj(x), 0.0, WithoutVectors)
 
 func apply[T; N: static[int]](
@@ -206,7 +206,7 @@ proc compare[E; N: static[int]; F, G](
   general: typedesc[G];
   name: string;
   near = false
-) {.untyped.} =
+) =
   var
     x = l.newField(Matrix[E, N])
     y = l.newField(Matrix[E, N])

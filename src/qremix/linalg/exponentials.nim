@@ -155,7 +155,7 @@ template c(k: static[int]): float64 = InverseFactorial[k]
 # tangents differentiate each step.
 
 func expm1Taylor16[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## Degree 16 in blocks of 4: six products
   let
@@ -169,7 +169,7 @@ func expm1Taylor16[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
 
 func expm1Taylor16[T; N: static[int]](
   a, da: Matrix[T, N]
-): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
+): (Matrix[T, N], Matrix[T, N]) {.acceleratorInline.} =
   ## The same and its tangent along da: eighteen products
   let
     a2 = productOf(a, a)
@@ -189,7 +189,7 @@ func expm1Taylor16[T; N: static[int]](
    c(1)*da + c(2)*da2 + c(3)*da3 + productOf(dr, a4) + productOf(r, da4))
 
 func expm1Taylor9[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## Degree 9 in blocks of 3: four products
   let
@@ -201,7 +201,7 @@ func expm1Taylor9[T; N: static[int]](a: Matrix[T, N]): Matrix[T, N] {.
 
 func expm1Taylor9[T; N: static[int]](
   a, da: Matrix[T, N]
-): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
+): (Matrix[T, N], Matrix[T, N]) {.acceleratorInline.} =
   ## The same and its tangent along da: twelve products
   let
     a2 = productOf(a, a)
@@ -261,7 +261,7 @@ func expm1Scaled[T; N: static[int]](
   (r, dr)
 
 func generalExp[T; N: static[int]](x: Matrix[T, N]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   when halfPrecision(T):
     convertPrecision(Matrix[T, N], expm1Scaled(widen(x)) + 1.0)
@@ -278,7 +278,7 @@ func generalExpTangent[T; N: static[int]](
     dr
 
 func exp*[T; N: static[int]; G](x: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## e^x of any matrix, a general matrix: by scaling and squaring a truncated
   ## Taylor series (Higham, SIAM J. Matrix Anal. Appl. 26 (2005) 1179; with
@@ -645,7 +645,7 @@ func phase[T; N: static[int]; G](
 
 func exp*[T; N: static[int]; G](
   x: TaggedMatrix[T, N, Algebra[G]]
-): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.acceleratorInline.} =
   ## e^x of x in the algebra of G, in G
   trusted(TaggedMatrix[T, N, G], generalExp(general(x)))
 
@@ -691,7 +691,7 @@ func orthogonalExp[T; N: static[int]; R; G](
 
 func exp*[T; N: static[int]; R](
   x: TaggedMatrix[T, N, Algebra[SpecialOrthogonal[R]]]
-): TaggedMatrix[T, N, SpecialOrthogonal[R]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, SpecialOrthogonal[R]] {.acceleratorInline.} =
   ## e^x in SO(n): closed forms for n ≤ 4
   type M = TaggedMatrix[T, N, SpecialOrthogonal[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
@@ -699,7 +699,7 @@ func exp*[T; N: static[int]; R](
 
 func exp*[T; N: static[int]; R](
   x: TaggedMatrix[T, N, Algebra[Orthogonal[R]]]
-): TaggedMatrix[T, N, Orthogonal[R]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Orthogonal[R]] {.acceleratorInline.} =
   ## e^x in O(n), where it is in SO(n): as for SO(n)
   type M = TaggedMatrix[T, N, Orthogonal[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
@@ -715,7 +715,7 @@ func symplecticExp[T; N: static[int]; R; G](
 
 func exp*[T; N: static[int]; R](
   x: TaggedMatrix[T, N, Algebra[Symplectic[R]]]
-): TaggedMatrix[T, N, Symplectic[R]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Symplectic[R]] {.acceleratorInline.} =
   ## e^x in Sp(2n): closed forms for sp(2) = su(2) and sp(4)
   type M = TaggedMatrix[T, N, Symplectic[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
@@ -723,7 +723,7 @@ func exp*[T; N: static[int]; R](
 
 func exp*[T; N: static[int]; R](
   x: TaggedMatrix[T, N, Algebra[SpecialSymplectic[R]]]
-): TaggedMatrix[T, N, SpecialSymplectic[R]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, SpecialSymplectic[R]] {.acceleratorInline.} =
   ## As for Sp(2n)
   type M = TaggedMatrix[T, N, SpecialSymplectic[R]]
   when halfPrecision(T): convertPrecision(M, exp(widen(x)))
@@ -734,7 +734,7 @@ func exp*[T; N: static[int]; R](
 func expTangent*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   dx: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## d e^(x + t dx)/dt at t = 0, the Fréchet derivative of the exponential at
   ## x along dx, by differentiating the general method step by step
   ## (Al-Mohy and Higham, SIAM J. Matrix Anal. Appl. 30 (2009) 1639). The
@@ -793,7 +793,7 @@ func expTangent*[T; N: static[int]; R; H](
 func expCotangent*[T; N: static[int]; G, H](
   x: TaggedMatrix[T, N, G];
   sigma: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The cotangent of exp at x: the g with Re tr(g† dx) =
   ## Re tr(σ† expTangent(x, dx)) for every dx. The exponential's power
   ## series has real coefficients, so g is its tangent at x† along σ

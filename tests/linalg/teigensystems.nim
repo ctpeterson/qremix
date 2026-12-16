@@ -254,7 +254,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SylvesterCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   sylvester(x, direction(Matrix[T, N], 0, 5))
 
 func errorOf[E; N: static[int]](
@@ -277,7 +277,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedSylvesterCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
+): Vector[T, 2*N*N] {.acceleratorInline.} =
   let
     h = hermitianPart(general(widen(x)))
     c = widen(direction(Matrix[T, N], 0, 5))

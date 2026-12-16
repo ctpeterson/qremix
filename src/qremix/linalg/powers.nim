@@ -58,26 +58,26 @@ from qremix/linalg/scalars import addFlops, realTimesFlops, matrixProductFlops,
 func scaledLog[T; N: static[int]; G: LieGroup](
   m: TaggedMatrix[T, N, G];
   t: float64
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   trusted(TaggedMatrix[T, N, Algebra[G]], t*general(log(m)))
 
 func scaledLog[T; N: static[int]; G](
   m: TaggedMatrix[T, N, G];
   t: float64
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   t*log(m)
 
 func power*[T; N: static[int]; G: LieGroup](
   u: TaggedMatrix[T, N, G];
   t: float64
-): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.acceleratorInline.} =
   ## u^t = e^(t log u), in the group of u
   exp(scaledLog(u, t))
 
 func power*[T; N: static[int]; G](
   m: TaggedMatrix[T, N, G];
   t: float64
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## m^t = e^(t log m)
   exp(scaledLog(m, t))
 
@@ -85,7 +85,7 @@ func powerTangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   dm: TaggedMatrix[T, N, H];
   t: float64
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of m^t at m along dm
   expTangent(scaledLog(m, t), t*logTangent(m, dm))
 
@@ -93,14 +93,14 @@ func powerCotangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   sigma: TaggedMatrix[T, N, H];
   t: float64
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The cotangent of m^t at m of sigma
   logCotangent(m, t*expCotangent(scaledLog(m, t), sigma))
 
 func geodesic*[T; N: static[int]; G: LieGroup](
   u, v: TaggedMatrix[T, N, G];
   t: float64
-): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.acceleratorInline.} =
   ## u (u† v)^t, the geodesic of the group from u to v
   trusted(TaggedMatrix[T, N, G], general(u)*general(power(adj(u)*v, t)))
 
@@ -109,7 +109,7 @@ func geodesicTangent*[T; N: static[int]; G: LieGroup; H, I](
   du: TaggedMatrix[T, N, H];
   dv: TaggedMatrix[T, N, I];
   t: float64
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of the geodesic along du and dv
   let
     w = adj(u)*v
@@ -120,7 +120,7 @@ func geodesicCotangent*[T; N: static[int]; G: LieGroup; H](
   u, v: TaggedMatrix[T, N, G];
   sigma: TaggedMatrix[T, N, H];
   t: float64
-): (Matrix[T, N], Matrix[T, N]) {.untyped, acceleratorInline.} =
+): (Matrix[T, N], Matrix[T, N]) {.acceleratorInline.} =
   ## The cotangents of the geodesic of sigma, for u and for v
   let
     w = adj(u)*v

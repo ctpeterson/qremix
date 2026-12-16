@@ -32,7 +32,7 @@ import qremix/comms/communicator
 
 import std/assertions
 
-proc testWords[L: static[int]]() {.untyped.} =
+proc testWords[L: static[int]]() =
   var d = default(Word[float64, L])
   for i in 0..<L: d[i] = float64(i + 1)/7.0
 

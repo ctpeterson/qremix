@@ -47,7 +47,7 @@ export algebracases
 func bound[T; N: static[int]; G; U; H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[U, N, H]
-): float64 {.untyped.} =
+): float64 =
   ## |a| |b|, which bounds Re tr(a† b) and sets the scale of its rounding
   ## when the sum cancels
   sqrt(squaredSize(a)*squaredSize(b))

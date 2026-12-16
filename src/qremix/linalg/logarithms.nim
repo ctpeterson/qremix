@@ -385,14 +385,14 @@ func groupLog[T; N: static[int]; G](u: TaggedMatrix[T, N, G]): Matrix[T, N] {.
 
 func log*[T; N: static[int]; G: LieGroup](
   u: TaggedMatrix[T, N, G]
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   ## The logarithm of u in the algebra of u's group: the principal one,
   ## projected onto the algebra, and for SU(n), n ≥ 3, the one whose
   ## eigenphases add up to zero, so that e^(log u) = u
   lieAlgebraProjection(groupLog(u), TaggedMatrix[T, N, G])
 
 func log*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## The principal logarithm of a matrix that is not of a group
   when widenedPrecision(T):
@@ -401,7 +401,7 @@ func log*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
 
 func principalLogTangent[T; N: static[int]](
   a, da: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   when widenedPrecision(T):
     convertPrecision(Matrix[T, N], generalLogTangent(widen(a), widen(da)))
   else: generalLogTangent(a, da)
@@ -409,7 +409,7 @@ func principalLogTangent[T; N: static[int]](
 func groupLogTangent[T; N: static[int]; G](
   a, da: Matrix[T, N];
   group: typedesc[G]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of the logarithm that log takes for matrices of G
   when G is SpecialUnitary[Fundamental] and N >= 3:
     when widenedPrecision(T):

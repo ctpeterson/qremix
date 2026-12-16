@@ -72,7 +72,7 @@ func product[E, F; N: static[int]; G, H](
 func apply[T; N: static[int]](
   f: typedesc[PolarCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polar(x)
 
 func errorOf[E; N: static[int]](
@@ -89,7 +89,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[UnitarityCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polar(x)
 
 func errorOf[E; N: static[int]](
@@ -97,7 +97,7 @@ func errorOf[E; N: static[int]](
   site: int;
   x: Matrix[E, N];
   y: Matrix[E, N]
-): float64 {.untyped.} =
+): float64 =
   if not finite(x): 0.0 else: unitarityError(y)
 
 # m = w p with p Hermitian and positive semidefinite
@@ -105,7 +105,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[DecompositionCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
+): Vector[T, 2*N*N] {.acceleratorInline.} =
   let d = polarDecomposition(x)
   result = default(Vector[T, 2*N*N])
   for i in 0..<N:
@@ -250,7 +250,7 @@ func filteredCondition[N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[FilteredCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polarCotangent(x, direction(Matrix[T, N], 0, 6), ForceFilter(cutoff: cutoff))
 
 func errorOf[E; N: static[int]](

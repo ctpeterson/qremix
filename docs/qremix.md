@@ -100,6 +100,8 @@ A field view has type `FieldView[T, Read]`, `FieldView[T, Write]` or `FieldView[
 
 For a generic linear solver, `LinearField` requires `scaled`, `copyField`, `norm2`, `realInner`, `addScaled`, `scaleAdd` and `subtractScaled`. A `FieldOperator[F]` supplies `apply(operator, destination, source)`. The [conjugate gradient solver](../benchmarks/qremix/fermions.nim) uses both concepts.
 
+A generic helper can also have a checked body. For example, [`secondTangent`](../src/qremix/linalg/expderivatives.nim) takes three matrices, a scale factor and the squaring counts. Its caller computes the norm once the element type is known. A count is an integer for one site and a word of integers for packed sites. Only the selection between successive values needs to distinguish a Boolean from a mask inside the loop.
+
 Write `untyped` when a template takes a block of code that only makes sense where it expands. For example, [`bench`](../benchmarks/qremix/bench.nim) inserts its body in a timing loop. Nimony needs to defer checking that block until expansion.
 
 ### Loops that return

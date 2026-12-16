@@ -58,7 +58,7 @@ func noise*(i, j, seed: int): float64 =
   sin(1.37*float64(i + 1) + 2.71*float64(j + 2) + 0.731*float64(seed) +
       0.113*float64((i + 3)*(j + 5)*(seed + 7)))
 
-func tolerance*[T](t: typedesc[T]): float64 {.untyped.} =
+func tolerance*[T](t: typedesc[T]): float64 =
   ## The largest squared error that a check of numbers of type t allows,
   ## relative to the squared size of the numbers compared
   when T is Real[S] or T is Complex[S]: 1e-9
@@ -172,19 +172,19 @@ func realProduct*[T; N: static[int]; G, H](
 func squaredDistance*[T; N: static[int]; G, H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[T, N, H]
-): float64 {.untyped.} =
+): float64 =
   let d = general(a) - general(b)
   realProduct(d, d)
 
 func squaredSize*[T; N: static[int]; G](
   a: TaggedMatrix[T, N, G]
-): float64 {.untyped.} =
+): float64 =
   realProduct(a, a)
 
 func near*[T; N: static[int]; G, H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[T, N, H]
-): bool {.untyped.} =
+): bool =
   ## Whether a and b agree to rounding
   squaredDistance(a, b) <=
     tolerance(T)*max(1.0, max(squaredSize(a), squaredSize(b)))

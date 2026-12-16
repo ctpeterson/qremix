@@ -53,7 +53,7 @@ proc expect(ok: bool; what: string) =
 proc worst[M: static[int]](
   l: Lattice[RemixLanes];
   errors: Field[Vector[Real[D], M]]
-): array[M, float64] {.untyped.} =
+): array[M, float64] =
   ## The largest of each error over all sites of all ranks
   result = default(array[M, float64])
   for k in 0..<M:
@@ -217,7 +217,7 @@ proc checkBoth[E; N: static[int]](
   l: Lattice[RemixLanes];
   narrow: bool;
   name: string
-) {.untyped.} =
+) =
   checkEigen[E, N](l, if narrow: NarrowSpectrum else: Spectrum, name)
   when vendorSupports(SingularValueDecompositions, N):
     checkSingular[E, N](l, if narrow: NarrowSingular else: Singular, name)

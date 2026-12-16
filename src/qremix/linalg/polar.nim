@@ -264,13 +264,13 @@ func polarDerivativeGeneral*[T; N: static[int]; R; V](
 func polarCotangentGeneralOf[T; N: static[int]; R](
   a, d: Matrix[T, N];
   delta: R
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polarDerivativeGeneral(a, d, delta, WithoutVectors)
 
 func polarTangentGeneralOf[T; N: static[int]; R](
   a, d: Matrix[T, N];
   delta: R
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   polarDerivativeGeneral(a, d, delta, WithVectors)
 
 func polarDerivativeOf*[T; N: static[int]; V](
@@ -299,7 +299,7 @@ func polarDerivativeOf*[T; N: static[int]; V](
 # Public functions
 
 func polar*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
-  untyped, acceleratorInline
+  acceleratorInline
 .} =
   ## The unitary factor w = m (m†m)^(-1/2) of the polar decomposition m = w
   ## h, the unitary matrix nearest to m in the Frobenius norm (Higham,
@@ -319,7 +319,7 @@ func polar*[T; N: static[int]; G](m: TaggedMatrix[T, N, G]): Matrix[T, N] {.
 
 func polarDecomposition*[T; N: static[int]; G](
   m: TaggedMatrix[T, N, G]
-): PolarDecomposition[T, N] {.untyped, acceleratorInline.} =
+): PolarDecomposition[T, N] {.acceleratorInline.} =
   ## m = unitary positive, with unitary = polar(m) and positive = the
   ## Hermitian part of unitary† m, which is (m†m)^(1/2)
   let
@@ -333,7 +333,7 @@ func polarDecomposition*[T; N: static[int]; G](
 func polarTangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   dm: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of polar at m along dm: dm z - w z L_h⁻¹(dm†m + m†dm) z
   ## with z = h⁻¹ and L_h(x) = h x + x h, the exact derivative of m (m†m)^(-1/2)
   ## (Hasenfratz, Hoffmann and Schaefer, JHEP 05 (2007) 029; as Grid-HISQ's
@@ -356,7 +356,7 @@ func polarTangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   dm: TaggedMatrix[T, N, H];
   filter: ForceFilter
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The tangent of polar with the force filter: m†m + cutoff in place of
   ## m†m where the smallest eigenvalue of m†m is below the cutoff
   ## (Bazavov et al., Phys. Rev. D 82 (2010) 074501, eqs. (B12) and (C23))
@@ -367,7 +367,7 @@ func polarTangent*[T; N: static[int]; G, H](
 func polarCotangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   g: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The cotangent of polar at m for the cotangent g of its value, under Re
   ## tr(a† b): g z - m L_h⁻¹(z (m†g + g†m) z) with z = (m†m)^(-1/2), h =
   ## (m†m)^(1/2) and L_h(x) = h x + x h, which is the force of the unitary
@@ -390,7 +390,7 @@ func polarCotangent*[T; N: static[int]; G, H](
   m: TaggedMatrix[T, N, G];
   g: TaggedMatrix[T, N, H];
   filter: ForceFilter
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## The cotangent of polar with the force filter of HISQ (Bazavov et al.,
   ## Phys. Rev. D 82 (2010) 074501, eqs. (B12) and (C23)): m†m + cutoff in
   ## place of m†m in z and h where the smallest eigenvalue of m†m is below

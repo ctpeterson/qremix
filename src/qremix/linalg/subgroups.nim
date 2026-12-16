@@ -129,7 +129,7 @@ func extractSubgroup*[T; N: static[int]; G; U; H: LieGroup](
   w: TaggedMatrix[T, N, G];
   k: int;
   target: typedesc[TaggedMatrix[U, N, H]]
-): Matrix[T, 2] {.untyped, acceleratorInline.} =
+): Matrix[T, 2] {.acceleratorInline.} =
   ## q, the projection onto the real span of SU(2) of the part of w that
   ## subgroup k of the group of target sees: for a in that span,
   ## Re tr(embedSubgroup(a, k, target) w) = Re tr(a q) + a constant. w is
@@ -140,7 +140,7 @@ func extractSubgroup*[T; N: static[int]; G; U; H: LieGroup](
 func extractSubgroup*[T; N: static[int]; G: LieGroup](
   w: TaggedMatrix[T, N, G];
   k: int
-): Matrix[T, 2] {.untyped, acceleratorInline.} =
+): Matrix[T, 2] {.acceleratorInline.} =
   ## The same for w of the group itself
   extractSubgroupOf(w, k, G)
 

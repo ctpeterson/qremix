@@ -33,7 +33,7 @@ SOFTWARE.
 import qremix
 import generatorchecks
 
-proc checkPrecisions[P: static[int]]() {.untyped.} =
+proc checkPrecisions[P: static[int]]() =
   let p = $P
   checkAlgebra(SpecialUnitaryMatrix[P, 3], "SU(3) " & p)
   checkAlgebra(UnitaryMatrix[P, 3], "U(3) " & p)

@@ -100,7 +100,7 @@ template usableDefinite(e, n, x, site: untyped): bool {.untyped.} =
 func relative[E; N: static[int]; K: static[int]](
   y: Matrix[E, N];
   reference: array[K, float64]
-): float64 {.untyped.} =
+): float64 =
   distance(y, reference)/max(size(reference), 1e-300)
 
 # Each function against numpy, relative to the size of the reference and
@@ -110,7 +110,7 @@ func relative[E; N: static[int]; K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SqrtCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianSqrt(x)
 
 func errorOf[E; N: static[int]](
@@ -125,7 +125,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[InverseSqrtCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianInverseSqrt(x)
 
 func errorOf[E; N: static[int]](
@@ -140,7 +140,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[LogCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianLog(x)
 
 func errorOf[E; N: static[int]](
@@ -157,7 +157,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ExpCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianExp(x)
 
 func errorOf[E; N: static[int]](
@@ -172,7 +172,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[PowerCheck];
   x: Matrix[T, N]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   hermitianPower(x, exponent)
 
 func errorOf[E; N: static[int]](
@@ -192,7 +192,7 @@ func errorOf[E; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[SemidefiniteCheck];
   x: Matrix[T, N]
-): Vector[T, 2*N*N] {.untyped, acceleratorInline.} =
+): Vector[T, 2*N*N] {.acceleratorInline.} =
   let
     s = hermitianSqrt(x)
     p = hermitianPower(x, exponent)
@@ -224,7 +224,7 @@ func errorOf[E; N, K: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[ClosedRootsCheck];
   x: Matrix[T, N]
-): Vector[T, 4*N*N] {.untyped, acceleratorInline.} =
+): Vector[T, 4*N*N] {.acceleratorInline.} =
   let
     h = hermitianPart(general(widen(x)))
     a = convertPrecision(Matrix[T, N], sqrtOf(h))
@@ -297,13 +297,13 @@ func errorOf[E; N, K: static[int]](
 # Every tangent against fourth-order differences in double precision, for
 # condition up to 20, relative to the size of the derivative
 
-func lnOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func lnOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] =
   hermitianLog(h)
 
-func expOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func expOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] =
   hermitianExp(h)
 
-func powerOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] {.untyped.} =
+func powerOf[T; N: static[int]](h: Matrix[T, N]): Matrix[T, N] =
   hermitianPower(h, exponent)
 
 func apply[T; N: static[int]](
@@ -330,7 +330,7 @@ func part[E; N, K: static[int]](
   y: Vector[E, K];
   which: int;
   n: typedesc[Size[N]]
-): Matrix[E, N] {.untyped.} =
+): Matrix[E, N] =
   result = default(Matrix[E, N])
   for i in 0..<N:
     for j in 0..<N: result[i, j] = y[which*N*N + N*i + j]
@@ -386,7 +386,7 @@ func cotangentDirection[T; N: static[int]](
 func apply[T; N: static[int]](
   f: typedesc[CotangentsCheck];
   x: Matrix[T, N]
-): Vector[T, 10*N*N] {.untyped, acceleratorInline.} =
+): Vector[T, 10*N*N] {.acceleratorInline.} =
   let
     g = direction(Matrix[T, N], 0, 4)
     dh = cotangentDirection(x)

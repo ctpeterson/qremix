@@ -33,7 +33,7 @@ SOFTWARE.
 import qremix
 import representationchecks
 
-proc checkPrecisions[P: static[int]]() {.untyped.} =
+proc checkPrecisions[P: static[int]]() =
   let p = " " & $P
   type
     Su3 = SpecialUnitaryMatrix[P, 3]

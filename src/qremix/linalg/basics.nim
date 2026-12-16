@@ -43,7 +43,7 @@ export scalars
 
 func transpose*[T; N: static[int]; G](
   m: TaggedMatrix[T, N, G]
-): TaggedMatrix[T, N, G] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, G] {.acceleratorInline.} =
   ## mᵀ. Every group and algebra here is closed under it, as their
   ## representations are given in real bases, so the set of m is kept.
   for i in 0..<N:
@@ -64,21 +64,21 @@ func conj*[T; N: static[int]](
 func commutator*[T; N: static[int]; G, H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## [a, b] = a b - b a. That of two matrices of one Lie algebra is in it.
   general(a)*general(b) - general(b)*general(a)
 
 func commutator*[T; N: static[int]; G](
   a: TaggedMatrix[T, N, Algebra[G]];
   b: TaggedMatrix[T, N, Algebra[G]]
-): TaggedMatrix[T, N, Algebra[G]] {.untyped, acceleratorInline.} =
+): TaggedMatrix[T, N, Algebra[G]] {.acceleratorInline.} =
   trusted(TaggedMatrix[T, N, Algebra[G]],
           general(a)*general(b) - general(b)*general(a))
 
 func anticommutator*[T; N: static[int]; G, H](
   a: TaggedMatrix[T, N, G];
   b: TaggedMatrix[T, N, H]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## {a, b} = a b + b a
   general(a)*general(b) + general(b)*general(a)
 
@@ -131,7 +131,7 @@ func productAdjointOf*[T; N: static[int]](a, b: Matrix[T, N]): Matrix[T, N] {.
 
 func gram*[T; N: static[int]; G](
   a: TaggedMatrix[T, N, G]
-): Matrix[T, N] {.untyped, acceleratorInline.} =
+): Matrix[T, N] {.acceleratorInline.} =
   ## a† a, Hermitian and positive semidefinite
   adj(general(a))*general(a)
 
@@ -147,24 +147,24 @@ func hermitianPart*[T; N: static[int]; G](
 
 func isFinite*[P: static[int]](
   x: Real[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   ## Whether x is neither infinite nor NaN
   x - x == makeReal[P](0.0)
 
 func isFinite*[P: static[int]](
   x: Complex[P]
-): bool {.untyped, acceleratorInline.} =
+): bool {.acceleratorInline.} =
   isFinite(realComponent(x)) and isFinite(imagPart(x))
 
 func isFinite*[P, L: static[int]](
   x: Word[Real[P], L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   ## Whether each lane is finite
   x - x == makeReal[P](0.0)
 
 func isFinite*[P, L: static[int]](
   x: PackedComplex[P, L]
-): Word[bool, L] {.untyped, acceleratorInline.} =
+): Word[bool, L] {.acceleratorInline.} =
   isFinite(realComponent(x)) and isFinite(imagPart(x))
 
 template isFinite*[T; N: static[int]](
