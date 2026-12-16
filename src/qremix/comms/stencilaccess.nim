@@ -35,6 +35,16 @@ const
   MixedDestinations = -2
 
 type
+  StencilEntry* = object
+    ## Original displacement, before periodic wrapping, and its flat index.
+    ordinal*, dimensions*: int
+    offset*: Coordinates
+
+  ProjectionRoute = ref object
+    keys: seq[int]
+    table: Buffer
+    route: StencilRoute
+
   StencilGeometry* = ref object
     ## Periodic offsets and their compiled routes on one lattice.
     grid: Lattice[RemixLanes]
@@ -42,6 +52,7 @@ type
     offsets: seq[Coordinates]
     parities: seq[int]
     route: nil StencilRoute
+    projections: seq[ProjectionRoute]
 
 type
   ExchangeMode* = enum
@@ -50,7 +61,17 @@ type
     Sync, Async
 
 type
+  Projection = ref object
+    id: int
+    source: Buffer
+    layout: FieldLayout
+    shape: SiteShape
+    pack: SitePacker
+    plan: ProjectionRoute
+
   HaloBinding = object
+    projection: nil Projection
+    route: StencilRoute
     stencil: StencilGeometry
     field, revision, version: int
     data: Buffer
@@ -88,6 +109,14 @@ type
     mappedPartitions: seq[MappedPartition]
 
 type
+  ProjectedHalo*[T, U, P] = object
+    ## A projected exchange in the current Halo scope. No field storage.
+    id: int
+  ProjectedView*[T, U, P] = object
+    ## Only shifted reads are defined. The stencil point selects the key.
+    id: int
+    source: FieldView[T, Read]
+
   StencilCore* = object
     ## A read view tied to the context that opened the stencil.
     stencil, context, count: int
@@ -160,7 +189,7 @@ proc newStencilGeometry*(
 
   StencilGeometry(
     grid: l, identity: newIdentity(), srcParity: sourceParity,
-    route: nil, offsets: @[], parities: @[]
+    route: nil, offsets: @[], parities: @[], projections: @[]
   )
 
 proc newStencil*(l: Lattice[RemixLanes]): StencilGeometry =
@@ -193,6 +222,7 @@ proc addStencilEntry*(g: StencilGeometry; delta: openArray[int]): int =
 
   if g.route != nil:
     g.route = nil
+    g.projections = @[]
     g.identity = newIdentity()
 
   result = g.points
@@ -238,18 +268,35 @@ proc compiled(g: StencilGeometry): StencilRoute =
     panic("finish or exchange the stencil before opening its view\n")
   route
 
+func projectionId(p: nil Projection): int =
+  if p == nil: 0 else: p.id
+
+func projectionId[T](v: FieldView[T, Read]): int = 0
+
+func projectionId[T, U, P](v: ProjectedView[T, U, P]): int = v.id
+
+func sourceView[T](v: FieldView[T, Read]): FieldView[T, Read] = v
+
+func sourceView[T, U, P](v: ProjectedView[T, U, P]): FieldView[T, Read] =
+  v.source
+
+func order[T, U, P](v: ProjectedView[T, U, P]): FieldLayout = v.source.order
+
 proc fetchBuffer(
   scope: HaloScope;
   g: StencilGeometry;
   source: Buffer;
   shape: SiteShape;
-  packed: bool
+  packed: bool;
+  projection: nil Projection = nil
 ) =
   # Exchange where the source is current. Only the compact halo needs to
   # migrate if a later view opens at the other location.
   let
     device = onDevice(source)
-    packets = compiled(g).packets
+    route = if projection == nil: compiled(g) else: projection.plan.route
+    packets = route.packets
+    pack: nil SitePacker = if projection == nil: nil else: projection.pack
     asynchronous = scope.exchanges.len > 0 and
       scope.exchanges[scope.exchanges.len-1].mode == Async
   var
@@ -259,7 +306,9 @@ proc fetchBuffer(
   # The field's binding to this stencil, if it has one
   while i < scope.bindings.len:
     if scope.bindings[i].field == identity(source) and
-        scope.bindings[i].stencil == g: break
+        scope.bindings[i].stencil == g and
+        projectionId(scope.bindings[i].projection) == projectionId(projection):
+      break
     inc i
   if i < scope.bindings.len:
     require(
@@ -271,19 +320,20 @@ proc fetchBuffer(
     sites = places(open(source, device, Reading), packed)
     data =
       if asynchronous:
-        let transfer = startFetch(packets, sites, shape, packed, device)
+        let transfer = startFetch(packets, sites, shape, packed, device, pack)
         pending = transfer
         scope.exchanges[scope.exchanges.len-1].holds.add(
           HaloHold(source: source, onDevice: device, binding: i)
         )
         transfer.data
       else:
-        let buffer = fetch(packets, sites, shape, packed, device)
+        let buffer = fetch(packets, sites, shape, packed, device, pack)
         close(source, device, Reading)
         buffer
     binding = HaloBinding(
       stencil: g, field: identity(source), revision: version(source),
-      version: g.identity, data: data, pending: pending
+      version: g.identity, data: data, pending: pending,
+      projection: projection, route: route
     )
   if i == scope.bindings.len: scope.bindings.add binding
   else: scope.bindings[i] = binding
@@ -366,7 +416,16 @@ proc refresh*[T](f: Field[T]) {.untyped.} =
   var found = false
   for i in 0..<scope.bindings.len:
     if scope.bindings[i].field == id:
-      fetch(scope, scope.bindings[i].stencil, f)
+      let
+        b = scope.bindings[i]
+        p = b.projection
+      if p == nil:
+        fetch(scope, b.stencil, f)
+      else:
+        require(b.version == b.stencil.identity and
+                f.parity == b.stencil.srcParity,
+                "repeat projected exchange after changing stencil or parity")
+        fetchBuffer(scope, b.stencil, p.source, p.shape, p.layout == AoSoA, p)
       found = true
   require(found, "refresh requires an exchanged field")
 
@@ -403,9 +462,9 @@ func stencilIndex(
 ): int {.acceleratorInline.} =
   if order == nil: i else: int(order[i])
 
-proc needHalo[T, S, K; L: static[int]](
+proc needHalo[V, S, K; L: static[int]](
   plan: var StencilSchedule;
-  field: FieldView[T, Read];
+  field: V;
   stencil: S;
   ctx: Context;
   d: Domain[K, L]
@@ -414,28 +473,29 @@ proc needHalo[T, S, K; L: static[int]](
   let scope = haloScopes[haloScopes.len-1]
   if scope.exchanges.len == 0: return
   require(
-    field.identity == d.lattice.geometry.identity,
+    sourceView(field).identity == d.lattice.geometry.identity,
     "field and loop lattice identities differ"
   )
   require(
     stencil.core.context == active(ctx).identity,
     "stencil view belongs to a different execution context"
   )
-  let id = identity(leased(field.lease, ctx))
+  let id = identity(leased(sourceView(field).lease, ctx))
   for i in 0..<scope.bindings.len:
     let
       b = scope.bindings[i]
       t = b.pending
-    if b.version == stencil.core.stencil and b.field == id and t != nil:
+    if b.version == stencil.core.stencil and b.field == id and t != nil and
+        projectionId(b.projection) == projectionId(field):
       if not available(t):
-        let route = compiled(b.stencil)
+        let route = b.route
         if route notin plan.routes: plan.routes.add route
         if t notin plan.pending: plan.pending.add t
       return
 
-proc needMappedHalo[T, S, K; L: static[int]](
+proc needMappedHalo[V, S, K; L: static[int]](
   plan: var StencilSchedule;
-  field: FieldView[T, Read];
+  field: V;
   stencil: S;
   ctx: Context;
   d: Domain[K, L];
@@ -447,21 +507,22 @@ proc needMappedHalo[T, S, K; L: static[int]](
   let scope = haloScopes[haloScopes.len-1]
   if scope.exchanges.len == 0: return
   require(
-    field.identity == m.target.identity,
+    sourceView(field).identity == m.target.identity,
     "a field read at `n -> lattice` has to be on that lattice"
   )
   require(
     stencil.core.context == active(ctx).identity,
     "stencil view belongs to a different execution context"
   )
-  let id = identity(leased(field.lease, ctx))
+  let id = identity(leased(sourceView(field).lease, ctx))
   for i in 0..<scope.bindings.len:
     let
       b = scope.bindings[i]
       t = b.pending
-    if b.version == stencil.core.stencil and b.field == id and t != nil:
+    if b.version == stencil.core.stencil and b.field == id and t != nil and
+        projectionId(b.projection) == projectionId(field):
       if not available(t):
-        let route = compiled(b.stencil)
+        let route = b.route
         var known = false
         for k in 0..<plan.mapped.len:
           if plan.mapped[k].route == route and
@@ -471,8 +532,8 @@ proc needMappedHalo[T, S, K; L: static[int]](
         if t notin plan.pending: plan.pending.add t
       return
 
-proc awaitHalo[T, S](
-  field: FieldView[T, Read];
+proc awaitHalo[V, S](
+  field: V;
   stencil: S;
   ctx: Context
 ) {.untyped.} =
@@ -480,12 +541,13 @@ proc awaitHalo[T, S](
   if haloScopes.len == 0: return
   let
     scope = haloScopes[haloScopes.len-1]
-    id = identity(leased(field.lease, ctx))
+    id = identity(leased(sourceView(field).lease, ctx))
   for i in 0..<scope.bindings.len:
     let
       b = scope.bindings[i]
       t = b.pending
-    if b.version == stencil.core.stencil and b.field == id and t != nil:
+    if b.version == stencil.core.stencil and b.field == id and t != nil and
+        projectionId(b.projection) == projectionId(field):
       if not available(t): makeReady(t)
       return
 
@@ -609,8 +671,9 @@ proc haloData(
     return cast[pointer](0)
   reading(ctx, binding.data)
 
-proc bindStencil[T, S, K; L: static[int]](
+proc bindInput[T, S, K; L: static[int]](
   v: FieldView[T, Read];
+  projection: int;
   s: S;
   ctx: Context;
   d: Domain[K, L];
@@ -636,14 +699,15 @@ proc bindStencil[T, S, K; L: static[int]](
       g = binding.stencil
 
     if binding.field != id or binding.version != selected.stencil or
-        g.identity != selected.stencil: continue
+        g.identity != selected.stencil or
+        projectionId(binding.projection) != projection: continue
     require(
       binding.revision == version(storage),
       "stale halo: call field.refresh()"
     )
 
     let
-      route = compiled(g)
+      route = binding.route
       loopParity =
         if g.dstParity == MixedDestinations: active(ctx).parity
         else: g.dstParity
@@ -791,14 +855,35 @@ template readShifted[T, K, C; L: static[int]](
   var room {.noinit.}: Room
   placeShifted(v, n, entry, offset, C, room)[]
 
-template stencilRead[T, K, I](
+template bindStencil(v, s, ctx, d, plan: untyped): untyped {.untyped.} =
+  bindView(v, s, ctx, d, plan)
+
+proc bindView[T, S, K; L: static[int]](
+  v: FieldView[T, Read];
+  s: S;
+  ctx: Context;
+  d: Domain[K, L];
+  plan: StencilSchedule
+): StencilInput[T, K] {.untyped.} =
+  bindInput(v, 0, s, ctx, d, plan)
+
+template stencilRead(v, n, entry: untyped): untyped {.untyped.} =
+  readEntry(v, n, entry)
+
+template stencilPart(v, n, entry, i: untyped): untyped {.untyped.} =
+  readPart(v, n, entry, i)
+
+template stencilPart(v, n, entry, i, j: untyped): untyped {.untyped.} =
+  readPart(v, n, entry, i, j)
+
+template readEntry[T, K, I](
   v: StencilInput[T, K];
   n: I;
   entry: StencilPoint
 ): untyped {.untyped.} =
   readShifted(v, n, entry, 0, T)
 
-template stencilPart[T, K, I; N: static[int]](
+template readPart[T, K, I; N: static[int]](
   v: StencilInput[Vector[T, N], K];
   n: I;
   entry: StencilPoint;
@@ -808,7 +893,7 @@ template stencilPart[T, K, I; N: static[int]](
     v, n, entry, componentIndex(i, N - 1)*sizeof(packedType(T, RemixLanes)), T
   )
 
-template stencilPart[T, K, I; N: static[int]; G](
+template readPart[T, K, I; N: static[int]; G](
   v: StencilInput[TaggedMatrix[T, N, G], K];
   n: I;
   entry: StencilPoint;
@@ -835,3 +920,5 @@ proc `[]`*[T; L: static[int]](
   n: ShiftedSite[PackedIndex[L]]
 ): packedType(T, L) {.untyped.} =
   panic("shifted field indexing requires a parallel site loop")
+
+include qremix/comms/projections

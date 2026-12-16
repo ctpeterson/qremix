@@ -39,7 +39,21 @@ proc readAt(
 let grid = newLattice([16])
 var f = grid.newField(Real[D])
 
-when defined(badRead):
+when defined(badProjectionResult) or defined(badProjectionIndex):
+  type First = object
+  func projectionKey(p: typedesc[First]; e: StencilEntry): int = 0
+  func project(p: typedesc[First]; x: Real[D]; key: int): Real[D] = x
+
+  let st = grid.newStencil(forwardStencil(1))
+  sequester Halo(st):
+    when defined(badProjectionResult):
+      f.exchange(First)
+    else:
+      let first = f.exchange(First)
+      within Host:
+        let v = first.view(Read)
+        for n in grid.sites(Dense): discard v[n]
+elif defined(badRead):
   within Host:
     let r = f.view(Read)
 
