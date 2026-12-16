@@ -325,18 +325,27 @@ proc requestFaces(
             f.among[faceSlot(f, site, plane)] = int32(wanted.len)
             wanted.add int32(site)
 
+type ProjectionGroups = object
+  ## Entries with the same projection share the same planes or sites.
+  ## No keys means a full exchange, with just one group.
+  keys, groups: seq[int]
+
+func group(p: ProjectionGroups; point: int): int {.inline.} =
+  if p.keys.len == 0: 0 else: p.groups[point]
+
 proc axialPackets(
   l: Lattice[RemixLanes];
   shifts: seq[AxialShift];
   parities: seq[int];
   packed, dense: seq[int32];
+  projections: ProjectionGroups;
   words, mixed: var seq[int32]
 ): Packets =
   let
     g = l.geometry
     j = activeJob()
   var
-    faces = newSeq[Faces](j.size)
+    faces = newSeq[Faces](j.size*max(1, projections.keys.len))
     wanted = newSeq[seq[int32]](j.size)
     odd: seq[int] = @[]
 
@@ -349,12 +358,13 @@ proc axialPackets(
     let
       s = shifts[k]
       d = s.axis
-      a = s.firstRank
-      b = s.lastRank
-    if a != j.rank:
+      base = j.size*projections.group(k)
+      a = base + s.firstRank
+      b = base + s.lastRank
+    if s.firstRank != j.rank:
       faces[a].axis = d
       faces[a].suffix = max(faces[a].suffix, g.full[d] - s.step)
-    if b != j.rank and s.step != 0:
+    if s.lastRank != j.rank and s.step != 0:
       faces[b].axis = d
       faces[b].prefix = max(faces[b].prefix, s.step)
     if d == g.checker and odd.len == 0:
@@ -365,18 +375,26 @@ proc axialPackets(
       odd = newSeq[int](g.outer)
       for w in 0..<g.outer:
         odd[w] = l.globalCoords(int(dense[w*RemixLanes]), source)[d] and 1
-  for r in 0..<j.size:
-    if faces[r].prefix + faces[r].suffix > 0:
-      requestFaces(g, faces[r], dense, odd, wanted[r])
+  for i in 0..<faces.len:
+    if faces[i].prefix + faces[i].suffix > 0:
+      let
+        r = i mod j.size
+        first = wanted[r].len
+        base = (i div j.size)*l.localSites
+      requestFaces(g, faces[i], dense, odd, wanted[r])
+      if base > 0:
+        for k in first..<wanted[r].len: wanted[r][k] += int32(base)
 
-  result = newPackets(l, wanted, newSlots(l))
+  result = newPackets(l, wanted, newSlots(l), projections.keys)
   finish(result)
 
   # Only the shifted coordinate changes in dense order. Compute each
   # neighbour directly, without owner and slot tables per point and site.
   var lane = default(array[RemixLanes, int])
-  for s in shifts:
+  for k in 0..<shifts.len:
     let
+      s = shifts[k]
+      faceBase = j.size*projections.group(k)
       d = s.axis
       scale = if d == g.checker: 2 else: 1
       length = g.full[d] div scale
@@ -408,9 +426,9 @@ proc axialPackets(
         if peer == j.rank: lane[i] = int(packed[there])
         else:
           let plane = scale*(y - wrap) + bit
-          let slot = faceSlot(faces[peer], there, plane)
+          let slot = faceSlot(faces[faceBase + peer], there, plane)
           lane[i] = not (receivedFrom(result, peer) +
-                         int(faces[peer].among[slot]))
+                         int(faces[faceBase + peer].among[slot]))
       words.add wordEntry(lane, mixed)
 
 proc sitePackets(
@@ -418,6 +436,7 @@ proc sitePackets(
   offsets: seq[Coordinates];
   parities: seq[int];
   packed, dense: seq[int32];
+  projections: ProjectionGroups;
   words, mixed: var seq[int32]
 ): Packets =
   const lanes = RemixLanes
@@ -428,7 +447,7 @@ proc sitePackets(
   var
     owners = newSeq[seq[int32]](points)
     places = newSeq[seq[int32]](points)
-    among = newSeq[seq[int32]](j.size) # Where a slot's site is among those
+    among = newSeq[seq[int32]](j.size*max(1, projections.keys.len))
     wanted = newSeq[seq[int32]](j.size)
     lane = default(array[RemixLanes, int])
 
@@ -442,21 +461,26 @@ proc sitePackets(
     for i in 0..<n:
       let r = int(owner[i])
       if r != j.rank:
-        if among[r].len == 0: among[r] = newSeq[int32](n)
-        among[r][packed[place[i]]] = 1
+        let group = j.size*projections.group(k) + r
+        if among[group].len == 0: among[group] = newSeq[int32](n)
+        among[group][packed[place[i]]] = 1
     owners[k] = owner
     places[k] = place
-  for r in 0..<j.size:
-    if among[r].len > 0:
+  for i in 0..<among.len:
+    if among[i].len > 0:
+      let
+        r = i mod j.size
+        base = int32((i div j.size)*n)
       for slot in 0..<n:
-        if among[r][slot] != 0:
-          among[r][slot] = int32(wanted[r].len)
-          wanted[r].add dense[slot]
+        if among[i][slot] != 0:
+          among[i][slot] = int32(wanted[r].len)
+          wanted[r].add base + dense[slot]
 
   # The entry of every point and word
-  result = newPackets(l, wanted, newSlots(l))
+  result = newPackets(l, wanted, newSlots(l), projections.keys)
   finish(result)
   for k in 0..<points:
+    let base = j.size*projections.group(k)
     for word in 0..<n div lanes:
       for i in 0..<lanes:
         let
@@ -465,14 +489,16 @@ proc sitePackets(
           slot = packed[places[k][site]]
         lane[i] =
           if owner == j.rank: int(slot)
-          else: not (receivedFrom(result, owner) + int(among[owner][slot]))
+          else:
+            not (receivedFrom(result, owner) + int(among[base + owner][slot]))
       words.add wordEntry(lane, mixed)
 
 proc newStencilRoute*(
   l: Lattice[RemixLanes];
   offsets: seq[Coordinates];
   parities: seq[int];
-  signature: uint64
+  signature: uint64;
+  keys: seq[int] = @[]
 ): StencilRoute =
   ## Collectively build a route. Its points start from sites of the parities.
   const lanes = RemixLanes
@@ -490,6 +516,14 @@ proc newStencilRoute*(
   # Entries less a site's own stay within 32 bits.
   if n > (1 shl 28) div points: endJob("too many sites for a stencil")
 
+  var projections = ProjectionGroups(keys: @[], groups: @[])
+  for key in keys:
+    var group = projections.keys.find(key)
+    if group < 0:
+      group = projections.keys.len
+      projections.keys.add key
+    projections.groups.add group
+
   # Packed slots by site, and sites by packed slot
   for i in 0..<n:
     packed[i] = int32(l.packedSlot(i))
@@ -499,9 +533,13 @@ proc newStencilRoute*(
     shifts = axialShifts(l, offsets)
     packets =
       if shifts.len > 0:
-        axialPackets(l, shifts, parities, packed, dense, words, mixed)
+        axialPackets(
+          l, shifts, parities, packed, dense, projections, words, mixed
+        )
       else:
-        sitePackets(l, offsets, parities, packed, dense, words, mixed)
+        sitePackets(
+          l, offsets, parities, packed, dense, projections, words, mixed
+        )
   for parity in parities: several = several or parity != parities[0]
   StencilRoute(
     packets: packets, points: points, sites: n, denseSlots: dense,

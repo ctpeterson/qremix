@@ -203,7 +203,7 @@ template prepare*(
   point: untyped,
   wireType: untyped,
   project: untyped
-): untyped {.untyped, deprecated: "exchange an explicitly projected field".} =
+): untyped {.untyped, deprecated: "use field.exchange(ProjectionType)".} =
   ## Apply a point-dependent, device-callable projection before packing the
   ## halo. Both local and remote neighbours have the projected site type.
   block:

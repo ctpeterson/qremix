@@ -44,6 +44,9 @@ def build(source,binary,*options):
             f'-d:remixBackend={args.backend}',*options,f'-o:{binary}',source]
 
 domains = {
+    'projectedOnly':'field has no exchange',
+    'expiredProjection':'projected exchange belongs to a different Halo scope',
+    'staleProjection':'stale halo',
     'orphanAsync':'exchange modes require sequester Halo',
     'pendingWrite':'conflicting field views',
     'pendingRefresh':'halo exchange already pending',
@@ -83,6 +86,8 @@ cases = {
     'untagged':'select a checkerboard parity'
 }
 compile_failures = {
+    'badProjectionResult':'must be discarded',
+    'badProjectionIndex':'ProjectedView[',
     'badStencilLabel':'duplicate stencil label',
     'badStencilKey':'duplicate stencil label',
     'badPattern':'duplicate stencil label',

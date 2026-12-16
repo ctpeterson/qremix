@@ -532,7 +532,7 @@ template remixReduceInto*(target, how, body: untyped) {.untyped.} =
       lowerReductionInto(Context, SiteKind, target, how, body)
   else: {.error: "site loop requires a lexical execution context".}
 
-func packedView[T, M](v: FieldView[T, M]): bool {.untyped.} = v.order == AoSoA
+func packedView[V](v: V): bool {.untyped.} = v.order == AoSoA
 
 # A dense loop over packed views alone visits each outer site's lanes together.
 # In lexicographic order it would reload every packed word once per lane.

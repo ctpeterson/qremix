@@ -57,12 +57,17 @@ type
     total: int
 
 type
+  SitePacker* = proc(
+    source: SitePlaces; target, keys: Address; count: int; device: bool
+  )
+
   Packets* = ref object
     ## Which sites each rank sends to each other one, and where they go
     id: int
     sending, receiving: Share
     theirFirst: seq[int] ## Where this rank's sites are in each rank's packet
     outgoing, incoming: Slots
+    keys: nil Buffer ## Projection key of each outgoing slot
     withinNode: bool ## Whether any ranks of this node trade with each other
 
   SiteRoute* = ref object
@@ -186,7 +191,8 @@ proc finish(s: var Share) =
 proc newPackets*(
   source: Lattice[RemixLanes];
   wanted: seq[seq[int32]];
-  incoming: Slots
+  incoming: Slots;
+  keys: seq[int] = @[]
 ): Packets =
   ## Collectively ask every rank for some of its sites, in any order. They
   ## are placed into the slots of `incoming`, one rank's after another's.
@@ -216,7 +222,17 @@ proc newPackets*(
     if n > 0:
       send(messages, j.everyone, r, addr requests[r][0], n*sizeof(int32))
   complete(messages)
-  for site in sites: add(result.outgoing, int(site))
+  if keys.len == 0:
+    for site in sites: add(result.outgoing, int(site))
+  else:
+    # Each key group occupies a separate range of site numbers. The
+    # stencil size bound keeps the combined index within int32.
+    var outgoing = newSeq[int](sites.len)
+    for i in 0..<sites.len:
+      let site = int(sites[i])
+      outgoing[i] = keys[site div source.localSites]
+      add(result.outgoing, site mod source.localSites)
+    result.keys = newTable(outgoing)
 
 proc reverse(p: Packets) =
   swap(p.sending, p.receiving)
@@ -375,7 +391,8 @@ proc start(
   source: SitePlaces;
   shape: SiteShape;
   onDevice: bool;
-  overlap = false
+  overlap = false;
+  pack: nil SitePacker = nil
 ): Exchange =
   ## Collectively pack the sites of a field and send them.
   let
@@ -400,7 +417,14 @@ proc start(
     result.packet = result.ours.data
   if length > 0:
     let sites = open(p.outgoing, source, onDevice)
-    moveSites(sites, places(result.packet), p.sending.total, shape, onDevice)
+    if pack == nil:
+      moveSites(sites, places(result.packet), p.sending.total, shape, onDevice)
+    else:
+      let keys = p.keys
+      if keys == nil: endJob("missing projection keys")
+      pack(sites, result.packet, open(keys, onDevice, Reading),
+           p.sending.total, onDevice)
+      close(keys, onDevice, Reading)
     close(p.outgoing, source, onDevice)
   elif onDevice:
     # Messages do not wait for kernels that use the memory they go to.
@@ -554,7 +578,8 @@ proc fetch*(
   source: SitePlaces;
   shape: SiteShape;
   packed: bool,
-  onDevice: bool
+  onDevice: bool;
+  pack: nil SitePacker = nil
 ): Buffer =
   ## Collectively receive sites into a new buffer.
   let
@@ -567,7 +592,7 @@ proc fetch*(
   result = newBuffer(product(words*lanes, shape.bytes))
   let sites = places(open(result, onDevice, Overwriting), packed)
   if not idle(p):
-    var e = start(p, source, shape, onDevice)
+    var e = start(p, source, shape, onDevice, false, pack)
     finish(p, e, sites)
   close(result, onDevice, Overwriting)
 
@@ -576,7 +601,8 @@ proc startFetch*(
   source: SitePlaces;
   shape: SiteShape;
   packed: bool,
-  onDevice: bool
+  onDevice: bool;
+  pack: nil SitePacker = nil
 ): PendingFetch =
   ## Collectively start to receive sites into a new buffer. Computation can
   ## go on meanwhile; finishFetch ends the exchange.
@@ -594,7 +620,7 @@ proc startFetch*(
     work: Work(), unpacked: idle(p)
   )
   if not result.unpacked:
-    result.exchange = start(p, source, shape, onDevice, true)
+    result.exchange = start(p, source, shape, onDevice, true, pack)
     transfers.add result
 
 proc progressing*(): bool =

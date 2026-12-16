@@ -81,7 +81,7 @@ func strideOf(
   ## The distance between two components of a site
   uint(if p.packed: RemixLanes*shape.leaf else: shape.leaf)
 
-func slotOf(p: SitePlaces; i: int): int {.acceleratorInline.} =
+func slotOf*(p: SitePlaces; i: int): int {.acceleratorInline.} =
   if p.slots == nil: p.first + i
   else: int(cast[ptr UncheckedArray[int32]](p.slots)[p.first + i])
 

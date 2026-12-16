@@ -10,6 +10,8 @@ The test directories follow the corresponding library modules. For stencil decla
 
 The [axial halo test](comms/fixtures/axialhalos.nim) in [tneighbours](comms/tneighbours.nim) checks every shifted value and counts the distinct remote sites independently to verify the received bytes. It covers long periodic hops, checkerboard masks, SIMD layouts and the fallback for diagonals. The four-rank `nimble transport` run exercises hops beyond the next rank and a two-dimensional rank grid.
 
+The [neighbour test](comms/tneighbours.nim) also counts projected bytes for overlapping hops that share a projection and for periodic aliases that select different projections. It checks full and projected reads together after refresh. The [checked helper test](backend/tsitehelpers.nim) exercises projected reads by name and ordinal under `Async`. The [spinor comparison](grid/projected.nim) checks two directions against Grid.
+
 The [reduction loop test](field/treduceloops.nim) covers `total.reduce for`, extrema, tuple results, writes, stencils and checkerboards.
 
 The [smooth procedure test](smooth/thisq.nim) differentiates a pseudofermion on HISQ links, without the Naik term, and the Lüscher–Weisz gauge action. Their [smooth procedures](smooth/hisq.nim) set tangents and cotangents, or have them derived. Forward and reverse functors must agree with each other, and with finite differences along U → exp(εX) U. The implementation includes a [compiler plugin](../src/qremix/compiler/smoothing.nim) and a [runtime](../src/qremix/field/smooth.nim).

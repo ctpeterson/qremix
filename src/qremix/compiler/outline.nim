@@ -127,7 +127,7 @@ proc collect(f: var Lowering; n: NifCursor) =
       case sym.symBasename
       of "siteIndices": f.iterators.incl sym
       of "[]", "[]=", "partAt", "value", "loaded": f.indices.incl sym
-      of "FieldView": f.viewTypes.incl sym
+      of "FieldView", "ProjectedView": f.viewTypes.incl sym
       of "->": f.arrows.incl sym
       of "contribute": f.contributions.incl sym
       of "remixOnLattice": f.moves.incl sym
@@ -1411,7 +1411,7 @@ proc main() =
     if scan.stmtKind in {LetS, VarS}:
       let t = asLocal(scan).typ
       if t.typeKind == AtT and firstChild(t).kind == Symbol and
-          firstChild(t).symId.symBasename == "FieldView":
+          firstChild(t).symId.symBasename in ["FieldView", "ProjectedView"]:
         saveTree deferExpansion()
         return
   let

@@ -294,7 +294,7 @@ A scalar declaration such as `east: [1, 0]` gives `s.east`. Nested loops can dec
 
 The [3D stencil construction test](../tests/comms/tstencilconstruction.nim) declares axial neighbors, three-link hops, and all twelve face diagonals in one block. Its packed kernel reads each diagonal as `p[n -> s.diagonal[mu, nu, a, b]]`, where `mu < nu` selects the plane and `a` and `b` select the signs.
 
-`sequester Halo(near, far)` opens a scope for two stencils. In it, `psi.exchange(chi)` exchanges both fields for both stencils, and `near.exchange(eta)` one field for one stencil. Each field keeps its own compact halo for each stencil until the end of the scope. All entries share one packing schedule, and each remote site is requested once per peer and field. Local neighbors read directly from the source field. A packed entry selects a source word and its lane permutation. Irregular words, including ones that span a rank boundary, use a per-lane table. Sites whose neighbours lie in the same directions share one row of offsets, so a site needs four bytes for all its neighbours. Only sites near a rank's boundary have rows of their own. The outliner binds each field and stencil before launching the kernel.
+`sequester Halo(near, far)` opens a scope for two stencils. In it, `psi.exchange(chi)` exchanges both fields for both stencils, and `near.exchange(eta)` one field for one stencil. Each field keeps its own compact halo for each stencil until the end of the scope. For an ordinary exchange all entries share one packing schedule, and each remote site is requested once per peer and field. Local neighbors read directly from the source field. A packed entry selects a source word and its lane permutation. Irregular words, including ones that span a rank boundary, use a per-lane table. Sites whose neighbours lie in the same directions share one row of offsets, so a site needs four bytes for all its neighbours. Only sites near a rank's boundary have rows of their own. The outliner binds each field and stencil before launching the kernel.
 
 After writing an exchanged field, call `psi.refresh()` on every rank before its next shifted read. This refreshes all exchanges of that field in the active Halo scope, including ranks where its local data stayed current. Subsequent contexts can reopen the field and stencil and reuse the same halo.
 
@@ -362,7 +362,56 @@ At construction, QrEmiX wraps each displacement by the lattice periods. If every
 
 An axial hop translates the local box along one axis. It reaches at most two rank boxes, even when it skips several ranks. On each remote rank it needs planes at the start or end of that box. QrEmiX combines these ranges per peer, keeps gaps between disjoint ranges and includes overlapping planes only once. For example, if a rank has eight planes along an axis and its neighbour requests forward hops of two and five sites, the two planes are already among the five.
 
-On a checkerboard only sites of the source parity enter the halo. The selected sites are placed in packed order so whole SIMD words stay together where possible. A stencil with any diagonal uses the general site-by-site construction for all its entries. Both paths produce the same kind of lookup tables and communicate each requested site once per peer, field and exchange. Selection happens when building the [route](../src/qremix/comms/routes.nim), outside the kernel and subsequent exchanges.
+On a checkerboard only sites of the source parity enter the halo. The selected sites are placed in packed order so whole SIMD words stay together where possible. A stencil with any diagonal uses the general site-by-site construction for all its entries. Both paths produce the same kind of lookup tables and communicate each requested site once per peer, field and projection key in an exchange. Selection happens when building the [route](../src/qremix/comms/routes.nim), outside the kernel and subsequent exchanges.
+
+### Projected exchanges
+
+A kernel can use a different part of a neighbour in each direction. Pass a projection type to `exchange` and keep the returned handle. For example, `SpinProject` reads a four-spinor and returns a two-spinor.
+
+```nim
+let near = lattice.newStencil(axialStencil(4))
+var
+  psi = lattice.DiracFermion()
+  dst = lattice.HalfFermion()
+
+psi.fill(default(SpinorSite[D, 4]))
+sequester Halo(near), Async:
+  let half = psi.exchange(SpinProject)
+  within Accelerator:
+    let
+      h = half.view(Read)
+      s = near.view(Read)
+    var w = dst.view(WriteDiscard)
+
+    parallel for n in lattice.sites(Packed):
+      w[n] = h[n -> s.forward[0]] + h[n -> s.backward[0]]
+```
+
+`psi.view(Read)` still gives full spinors. The read-only view of `half` accepts shifted indices only, since the stencil entry selects the projection. Full shifted reads require an ordinary `psi.exchange()` in the same scope. Both exchanges can coexist. After writing the source, `psi.refresh()` updates both. The handle belongs to the enclosing `Halo` scope. Each view belongs to its execution context.
+
+`SpinProject` uses the first two spin components of `(1 + sign(delta) gamma_mu) psi` in Grid's basis, without a factor of one half. It accepts a nonzero hop on one axis, in X, Y, Z, T order. On an extended lattice it uses the last four axes. The sign comes from the original displacement, even when periodic wrapping takes opposite directions to the same site. The two-spinor carries all the information in this projection at the original precision. It cannot recover the full source spinor.
+
+#### Defining a projection
+
+A projection type supplies two operations. This example takes the second vector component for negative X displacements and the first otherwise.
+
+```nim
+type Component = object
+
+func projectionKey(p: typedesc[Component]; entry: StencilEntry): int =
+  ord(entry.offset[0] < 0)
+
+func project(
+  p: typedesc[Component]; v: Vector[Real[D], 2]; key: int
+): Real[D] = v[key]
+```
+
+- `projectionKey` runs on the host. The entry contains its flat `ordinal`, the lattice rank `dimensions` and its original `offset` with leading zeros for omitted dimensions. Keys must agree on all ranks. Give entries the same key when they need the same transformation.
+- `project` takes the type, a site and a key. It must give the same result during packing and in a kernel. Its result determines the halo type. A packed overload can process a local SIMD word together. Without one, QrEmiX applies the scalar operation to each lane.
+
+For a source field named `x`, use `let part = x.exchange(Component)`. A checked site helper can take the resulting view as `ProjectedView[Vector[Real[D], 2], Real[D], Component]`. Named and flat selectors use the same route.
+
+For each peer, the planner combines overlapping planes or sites separately for each key. The sender projects directly into the outgoing packet. A local read projects the source in the kernel, a remote read takes the received value, and a mixed SIMD word combines both. No projected lattice field is allocated. Two distinct projections of one site use two payloads, so total traffic depends on how the requested sites overlap. [Projection implementation](../src/qremix/comms/projections.nim) · [Transport tests](../tests/comms/tneighbours.nim)
 
 ### Overlapping halo exchange with computation
 
@@ -391,7 +440,7 @@ Each asynchronous exchange holds its source for reading until its `Async` scope 
 
 `Cshift(f, mu, d)` materializes a completed field with `result(x) = f(x + d*unit(mu))`. A stencil read inside a kernel avoids allocating and writing that whole shifted field.
 
-**Deprecated.** `NeighbourPlan`, `NeighbourPoint`, `newNeighbourPlan` and the associated point and `prepare` operations remain available for existing programs. For neighbour reads, use [`newStencil` and `sequester Halo`](#parity-and-neighbours). Stencils exchange the full value of each requested site. The direction-dependent projection overload of `prepare` has no direct stencil equivalent yet.
+**Deprecated.** `NeighbourPlan`, `NeighbourPoint`, `newNeighbourPlan` and the associated point and `prepare` operations remain available for existing programs. For neighbour reads, use [`newStencil` and `sequester Halo`](#parity-and-neighbours). For direction-dependent projection use a [projected exchange](#projected-exchanges).
 
 ## Smooth procedures
 
@@ -587,7 +636,7 @@ For accelerators, `src/qremix/compiler/deviceclosure.nim` walks Nimony's lowered
 
 The plugin in `src/qremix/compiler/smoothing.nim` compiles each smooth procedure into overloads of its name: the plain procedure, and the tangent and cotangent faces that take `TangentPass()` or `CotangentPass()` first. It derives the rules a procedure does not set from the faces of what it calls. Nimony passes a procedure with the pragma to the template `smooth`, which runs the plugin. Set `REMIX_SMOOTH_DUMP` to a file name to have the plugin append what it generates there.
 
-The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The [projected-spinor case](../tests/grid/projected.nim) still exercises the deprecated `prepare` overload. It compares Grid's projection after shifting a full field with QrEmiX's projection of the whole local field before exchange.
+The public numerical checks can be rerun with `nimble grid`. In the geometry case, Grid's full-field shifts supply the reference for the QrEmiX composed checkerboard shifts. Grid's red-black scatter routine aborts for an odd displacement on an axis split across both SIMD and MPI at the pinned revision. The [projected-spinor case](../tests/grid/projected.nim) compares Grid's projection after shifting a full field with QrEmiX's `psi.exchange(SpinProject)` for two directions.
 
 ## Performance measurements
 

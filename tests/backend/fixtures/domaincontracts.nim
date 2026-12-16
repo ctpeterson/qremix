@@ -36,6 +36,30 @@ proc run(which: string) =
     half = full.newCheckerboardLattice()
 
   case which
+  of "projectedOnly", "expiredProjection", "staleProjection":
+    let st = full.newStencil(forwardStencil(2))
+    var
+      src = full.DiracFermion()
+      dst = full.HalfFermion()
+    src.fill(default(SpinorSite[D, 4]))
+    sequester Halo(st):
+      let halfSpin = src.exchange(SpinProject)
+      if which == "expiredProjection":
+        sequester Halo(st):
+          within Host: discard halfSpin.view(Read)
+      if which == "staleProjection": src.fill(default(SpinorSite[D, 4]))
+      within Host:
+        let
+          s = st.view(Read)
+          h = halfSpin.view(Read)
+          v = src.view(Read)
+        var w = dst.view(WriteDiscard)
+        if which == "projectedOnly":
+          parallel for n in full.sites(Dense): w[n] = project(
+            SpinProject, v[n -> s.forward[0]], 1
+          )
+        else:
+          parallel for n in full.sites(Dense): w[n] = h[n -> s.forward[0]]
   of "orphanAsync":
     sequester Async: discard
   of "pendingWrite", "pendingRefresh":

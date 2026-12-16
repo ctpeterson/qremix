@@ -34,7 +34,14 @@ import fixtures/axialhalos
 
 import std/envvars
 
-func component(v: Vector[Real[D], 2]; leg: int): Real[D] = v[leg]
+type Component = object
+
+func projectionKey(p: typedesc[Component]; entry: StencilEntry): int =
+  ord(entry.offset[0] < 0)
+
+func project(
+  p: typedesc[Component]; v: Vector[Real[D], 2]; key: int
+): Real[D] = v[key]
 
 proc checkShift(
   l: Lattice[RemixLanes];
@@ -46,11 +53,8 @@ proc checkShift(
     height = l.geometry.globalDims[1]
     diagonal = l.newStencil(tag)
     corner = diagonal.add([-3, 1])
-    # Keep the direction-dependent projection until stencils support it.
-    offsets = [[-3, 1], [1 - width, 0]]
-    plan = l.newNeighbourPlan(offsets, tag)
-    axialPoint = plan.point(1)
-    axialParity = axialPoint.destinationParity
+    axial = l.newStencil(tag)
+    point = axial.add([1 - width, 0])
     expectedTag = if tag == UnsetParity: tag else: tag xor 1
   var f = l.fieldWithLayout(Vector[Real[D], 2], layout)
 
@@ -60,7 +64,7 @@ proc checkShift(
       sample = newLike(f, tag)
       reduced = l.fieldWithLayout(Real[D], layout)
 
-    if tag != UnsetParity: reduced.setParity(axialParity)
+    if tag != UnsetParity: reduced.setParity(expectedTag)
     within Host:
       var v = f.view(WriteDiscard)
 
@@ -98,17 +102,21 @@ proc checkShift(
           "diagonal stencil mismatch"
         )
 
-    within Accelerator:
-      let projected = plan.prepare(f, axialPoint, Real[D], component)
-      var outp = reduced.view(WriteDiscard)
+    sequester Halo(axial):
+      let half = f.exchange(Component)
+      within Accelerator:
+        let
+          projected = half.view(Read)
+          s = axial.view(Read)
+        var outp = reduced.view(WriteDiscard)
 
-      parallel for n in l.sites(Dense): outp[n] = projected[n]
+        parallel for n in l.sites(Dense): outp[n] = projected[n -> s[point]]
     within Host:
       let view = reduced.view(Read)
 
       for n in l.sites(Dense):
         let
-          x = l.globalCoords(n, axialParity)
+          x = l.globalCoords(n, expectedTag)
           expected = makeReal[D](
             (x[0] + 1) mod width + width*x[1] + 100000*epoch
           )
@@ -182,6 +190,67 @@ proc checkRebinding(l: Lattice[RemixLanes]) =
           ),
           "rebound halo mismatch"
         )
+
+proc checkProjection(l: Lattice[RemixLanes]; diagonal: bool) =
+  # A +1 shift lies inside the +3 face. Its periodic alias selects the
+  # other component. The diagonal, when present, reuses the +1 face.
+  let
+    width = l.geometry.globalDims[0]
+    height = l.geometry.globalDims[1]
+    st = l.newStencil()
+    near = st.add([1, 0])
+    far = st.add([3, 0])
+    alias = st.add([1 - width, 0])
+    extra = if diagonal: st.add([1, 1]) else: st.add([1, 0])
+  var
+    src = l.newField(Vector[Real[D], 2])
+    dst = l.newField(Real[D])
+
+  proc bytes(): int =
+    transportBytes(GlobalMpi) + transportBytes(SharedMemory) +
+      transportBytes(DevicePeer)
+
+  template initialize(epoch: int) {.untyped.} =
+    within Accelerator:
+      var w = src.view(WriteDiscard)
+      parallel for n in l.sites(Dense):
+        var x = default(Vector[Real[D], 2])
+        x[0] = makeReal[D](l.globalLinear(n, UnsetParity) + epoch)
+        x[1] = x[0] + makeReal[D](1000)
+        w[n] = x
+
+  initialize(0)
+  sequester Halo(st):
+    let
+      before = bytes()
+      half = src.exchange(Component)
+      count = if worldSize() == 1: 0 else: 4*height
+    require(bytes() - before == count*sizeof(Real[D]),
+            "wrong number of distinct projected sites")
+    src.exchange()
+    for epoch in 0..<2:
+      if epoch > 0:
+        initialize(epoch)
+        src.refresh()
+      within Accelerator:
+        let
+          h = half.view(Read)
+          f = src.view(Read)
+          s = st.view(Read)
+        var w = dst.view(WriteDiscard)
+        parallel for n in l.sites(Packed):
+          w[n] = h[n -> s[near]] + h[n -> s[far]] + h[n -> s[alias]] +
+            h[n -> s[extra]] + f[n -> s[alias]][0]
+      within Host:
+        let v = dst.view(Read)
+        for n in l.sites(Dense):
+          let
+            x = l.globalCoords(n, UnsetParity)
+            a = (x[0] + 1) mod width + width*x[1]
+            b = (x[0] + 3) mod width + width*x[1]
+            c = (x[0] + 1) mod width + width*((x[1] + ord(diagonal)) mod height)
+          require(v[n] == makeReal[D](3*a + b + c + 1000 + 5*epoch),
+                  "projected and full halos differ")
 
 remix.init()
 let ranks = worldSize()
@@ -286,6 +355,8 @@ else: panic("unknown expected test transport")
 
 checkRebinding(l)
 checkAxialHalos()
+checkProjection(l, false)
+checkProjection(l, true)
 print "checked neighbours; ranks=", ranks, " shared=", shared, " peer=", peer,
   " mpi=", mpi
 remix.finalize()

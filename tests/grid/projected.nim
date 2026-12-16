@@ -29,20 +29,12 @@ SOFTWARE.
 
 import qremix
 
-func projector(x: SpinorSite[D, 4]; point: int): SpinorSite[D, 2] =
-  result = default(SpinorSite[D, 2])
-  if point == 0:
-    let i = makeComplex[D](0.0, 1.0)
-    result[0] = x[0] + i*x[3]
-    result[1] = x[1] + i*x[2]
-  else:
-    result[0] = x[0] + x[3]
-    result[1] = x[1] - x[2]
-
 proc run() =
   let
     grid = newLattice([16, 8], mpi = [worldSize(), 1], simd = [2, 2])
-    plan = grid.newNeighbourPlan([[1, 0], [0, -1]])
+    stencil = grid.newStencil:
+      east: [1, 0]
+      south: [0, -1]
   var
     src = grid.DiracFermion()
     samples = newSeq[float64](24*grid.globalSites)
@@ -62,27 +54,30 @@ proc run() =
           )
       w[n] = site
 
-  for leg in 0..<2:
-    let token = plan.point(leg)
-    var dst = grid.HalfFermion()
+  sequester Halo(stencil), Async:
+    let half = src.exchange(SpinProject)
+    for leg in 0..<2:
+      var dst = grid.HalfFermion()
 
-    within Accelerator:
-      let neighbour = plan.prepare(src, token, SpinorSite[D, 2], projector)
-      var w = dst.view(WriteDiscard)
+      within Accelerator:
+        let
+          h = half.view(Read)
+          s = stencil.view(Read)
+        var w = dst.view(WriteDiscard)
 
-      parallel for n in grid.sites(Packed): w[n] = neighbour[n]
+        parallel for n in grid.sites(Packed): w[n] = h[n -> s[leg]]
 
-    within Host:
-      let v = dst.view(Read)
+      within Host:
+        let v = dst.view(Read)
 
-      for n in grid.sites(Dense):
-        let base = 24*grid.globalLinear(n, UnsetParity) + 12*leg
+        for n in grid.sites(Dense):
+          let base = 24*grid.globalLinear(n, UnsetParity) + 12*leg
 
-        for spin in 0..<2:
-          for color in 0..<nc:
-            let z = v[n][spin][color]
-            samples[base + 6*spin + 2*color] = z.re
-            samples[base + 6*spin + 2*color + 1] = z.im
+          for spin in 0..<2:
+            for color in 0..<nc:
+              let z = v[n][spin][color]
+              samples[base + 6*spin + 2*color] = z.re
+              samples[base + 6*spin + 2*color + 1] = z.im
 
   globalSumInPlace(samples)
   for i in 0..<samples.len: print "sample ", i, " ", samples[i]
