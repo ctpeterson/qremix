@@ -30,6 +30,7 @@ SOFTWARE.
 import qremix/comms/communicator
 import qremix/backend/execution
 import qremix/comms/neighbours
+import fixtures/axialhalos
 
 import std/envvars
 
@@ -188,7 +189,9 @@ require(
 require(globalSum(worldRank()) == ranks*(ranks - 1) div 2, "global rank sum")
 require(globalSum(1.0) == float64(ranks), "global real sum")
 let
-  l = newLattice([16*ranks, 8], mpi = [ranks, 1], simd = [RemixLanes, 1])
+  # Keep an even number of checkerboard sites per folded lane.
+  width = max(16, 4*RemixLanes)
+  l = newLattice([width*ranks, 8], mpi = [ranks, 1], simd = [RemixLanes, 1])
   cb = l.newCheckerboardLattice()
 
 checkShift(l, UnsetParity, AoSoA)
@@ -278,6 +281,7 @@ of "": discard
 else: panic("unknown expected test transport")
 
 checkRebinding(l)
+checkAxialHalos()
 print "checked neighbours; ranks=", ranks, " shared=", shared, " peer=", peer,
   " mpi=", mpi
 remix.finalize()

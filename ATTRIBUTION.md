@@ -2,7 +2,7 @@
 
 # Attribution
 
-QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction loops also take ideas from Kokkos.
+QrEmiX builds on two lattice field theory libraries, Grid and QEX. Its reduction loops take ideas from Kokkos, and its axial stencil construction draws on QUDA and PETSc.
 
 ## Grid
 
@@ -79,6 +79,15 @@ update its entry here along with the file header.
 ## Kokkos
 
 [Kokkos](https://github.com/kokkos/kokkos) is a C++ library for parallel programs that run on many kinds of processors, by Christian R. Trott, H. Carter Edwards, Daniel Sunderland and other contributors. Grid's views and site loops, which QrEmiX's follow, resemble those of Kokkos. What QrEmiX takes from its `parallel_reduce` is that a loop gives a result, that a reduction has a value to begin with and a way to join two results, and that one loop may have several results. `field/loopreductions.nim`, `compiler/parallel.nim` and `compiler/outline.nim` have no code from Kokkos.
+
+## Axial stencils
+
+Two designs informed the axial halo schedule in [QrEmiX's stencil routes](src/qremix/comms/routes.nim). QrEmiX computes the union of the physical planes requested from each peer for arbitrary periodic axial displacements. The implementation is original and contains no code from either project.
+
+| Project | Design and upstream source | Where QrEmiX has it |
+| --- | --- | --- |
+| QUDA | The [QUDA developers](https://github.com/lattice/quda) use a shared face halo for hops of different lengths. The [improved staggered kernel](https://github.com/lattice/quda/blob/c1224c5881a3cd947952de7ebf817319b9a6af61/include/kernels/dslash_staggered.cuh#L195-L241) reads both one-hop and three-hop spinors from it. | `comms/routes.nim` |
+| PETSc | The [PETSc Development Team](https://petsc.org/) distinguishes axial from diagonal communication. [DMDA_STENCIL_STAR](https://petsc.org/main/manualpages/DMDA/DMDA_STENCIL_STAR/) uses the faces of a subdomain and omits corner neighbours in the [distributed array setup](https://petsc.org/release/src/dm/impls/da/da3.c.html). | `comms/routes.nim` |
 
 ## Random number generators and statistical tests
 

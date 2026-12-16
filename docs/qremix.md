@@ -320,6 +320,14 @@ let stencil = lattice.newStencil(knight(4))
 
 On a checkerboard, put the source parity first: `half.newStencil(Odd, Near)`. Making a stencil takes time, so keep one that is used repeatedly. [Pattern tests](../tests/comms/tstencilpatterns.nim) · [Standard patterns](../src/qremix/comms/stencilpatterns.nim)
 
+### How the stencil chooses the halo
+
+At construction, QrEmiX wraps each displacement by the lattice periods. If every entry moves along at most one axis, the stencil is **axial**. The origin is allowed. Named patterns and entries added at runtime use the same test. Adding a point to a finished stencil causes the next construction to consider the whole set again.
+
+An axial hop translates the local box along one axis. It reaches at most two rank boxes, even when it skips several ranks. On each remote rank it needs planes at the start or end of that box. QrEmiX combines these ranges per peer, keeps gaps between disjoint ranges and includes overlapping planes only once. For example, if a rank has eight planes along an axis and its neighbour requests forward hops of two and five sites, the two planes are already among the five.
+
+On a checkerboard only sites of the source parity enter the halo. The selected sites are placed in packed order so whole SIMD words stay together where possible. A stencil with any diagonal uses the general site-by-site construction for all its entries. Both paths produce the same kind of lookup tables and communicate each requested site once per peer, field and exchange. Selection happens when building the [route](../src/qremix/comms/routes.nim), outside the kernel and subsequent exchanges.
+
 ### Overlapping halo exchange with computation
 
 Inside `Halo`, the default exchange mode is `Sync`. Both `phi.exchange()` and `phi.refresh()` finish before they return. A nested `sequester Async` starts each exchange at its call and finishes all outstanding exchanges on exit, including an early return. The mode applies to calls made by helpers in the same halo scope. An inner `sequester Sync` can select synchronous communication for its own block.

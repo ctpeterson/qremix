@@ -38,6 +38,11 @@ upstream_licenses = {
     Path('src/qremix/rng/generators/milc.nim'): 'MILC.txt',
     Path('src/qremix/rng/generators/sitmo.nim'): 'SITMO.txt',
 }
+design_sources = {
+    'Grid': 'https://github.com/paboyle/Grid',
+    'QUDA': 'https://github.com/lattice/quda',
+    'PETSc': 'https://petsc.org/',
+}
 source_types = {
     '.nim', '.nims', '.nimble', '.py', '.c', '.cpp', '.h', '.hpp', '.inc',
     '.yml', '.yaml',
@@ -45,8 +50,8 @@ source_types = {
 
 
 def attribution():
-    """Read the lists of QrEmiX paths in the two attribution tables."""
-    grid = set()
+    """Read the paths for design credits and QEX copyright notices."""
+    credits = {name: set() for name in design_sources}
     qex = set()
     section = ''
     for line in (root / 'ATTRIBUTION.md').read_text().splitlines():
@@ -56,14 +61,17 @@ def attribution():
             continue
         cells = line.strip('|').split('|')
         names = re.findall(r'`([^`]+)`', cells[-1])
-        if section == 'Grid':
+        project = cells[0].strip() if section == 'Axial stencils' else section
+        if project in credits:
             for name in names:
                 path = Path(name)
-                grid.add(path if path.parts[0] == 'tests' else Path('src/qremix') / path)
+                if path.parts[0] != 'tests':
+                    path = Path('src/qremix') / path
+                credits[project].add(path)
         elif section == 'QEX' and names:
             directory = cells[0].strip(' `')
             qex.update(Path(directory, name) for name in names)
-    return grid, qex
+    return credits, qex
 
 
 def check_header(path, lines, includes_qex):
@@ -92,24 +100,27 @@ def check_header(path, lines, includes_qex):
 
 
 def main():
-    grid, qex = attribution()
+    credits, qex = attribution()
     paths = {Path('qremix.nimble')}
     for directory in ['src', 'benchmarks', 'tests', '.github/workflows']:
         paths.update(p.relative_to(root) for p in (root / directory).rglob('*')
                      if p.suffix in source_types and p.is_file())
 
     errors = []
-    for path in sorted((grid | qex) - paths):
+    for project, files in credits.items():
+        if not files:
+            errors.append(f'ATTRIBUTION.md: no paths credited to {project}')
+    for path in sorted(qex.union(*credits.values()) - paths):
         errors.append(f'{path}: file listed in ATTRIBUTION.md is missing')
     for path in sorted(paths):
         source = (root / path).read_text()
         lines = source.splitlines()
         errors.extend(check_header(path, lines, path in qex))
         uses_grid = path.suffix == '.cpp' and '#include <Grid/' in source
-        if path in grid or uses_grid:
-            references = ('https://github.com/paboyle/Grid', 'ATTRIBUTION.md')
-            if not all(reference in source for reference in references):
-                errors.append(f'{path}: missing the Grid attribution reference')
+        for project, files in credits.items():
+            if path in files or (project == 'Grid' and uses_grid):
+                if design_sources[project] not in source or 'ATTRIBUTION.md' not in source:
+                    errors.append(f'{path}: missing the {project} attribution reference')
         if path.suffix == '.nim':
             for number, line in enumerate(lines, 1):
                 location = f'{path}:{number}'

@@ -29,7 +29,10 @@ SOFTWARE.
 ## sites, in the field or among the sites that other ranks sent.
 ##
 ## Local and halo offsets with lane permutations follow Grid's stencils
-## (https://github.com/paboyle/Grid). See ATTRIBUTION.md.
+## (https://github.com/paboyle/Grid). The axial schedule draws on QUDA's
+## shared face halo for different hop lengths (https://github.com/lattice/quda)
+## and PETSc's star stencil, which exchanges faces without corners
+## (https://petsc.org/). See ATTRIBUTION.md.
 
 import qremix/backend/memory
 import qremix/comms/job
@@ -241,37 +244,193 @@ proc newNeighbourTable(table: seq[int32]; points, step: int): NeighbourTable =
     rows[i] = uint32(found)
   NeighbourTable(rows: newTable(rows), entries: newTable(entries))
 
-proc newStencilRoute*(
+type
+  AxialShift = object
+    axis, step, firstRank, lastRank: int
+  Faces = object
+    ## One peer's requested physical planes, from either end of its box
+    axis, prefix, suffix: int
+    pitch, gap: int
+    among: seq[int32]
+
+proc axialShifts(
+  l: Lattice[RemixLanes];
+  offsets: seq[Coordinates]
+): seq[AxialShift] =
+  ## An empty list selects site routing. An origin is axial on any axis.
+  let g = l.geometry
+  result = @[]
+  for k in 0..<offsets.len:
+    var axis = -1
+    for d in 0..<g.rank:
+      if offsets[k][d] mod g.globalDims[d] != 0:
+        if axis >= 0: return @[]
+        axis = d
+    if axis < 0: axis = 0
+    var x = g.origin
+    x[axis] = periodicShift(x[axis], offsets[k][axis], g.globalDims[axis])
+    let
+      first = l.ownerRank(x)
+      step = x[axis] mod g.full[axis]
+    x[axis] = periodicShift(x[axis], g.full[axis] - 1, g.globalDims[axis])
+    result.add AxialShift(
+      axis: axis, step: step, firstRank: first, lastRank: l.ownerRank(x)
+    )
+
+func faceSlot(f: Faces; site, plane: int): int {.inline.} =
+  ## Dense slot with the gap between the two faces removed from each run.
+  site - (site div f.pitch + ord(plane >= f.prefix))*f.gap
+
+proc requestFaces(
+  g: Geometry;
+  f: var Faces;
+  dense: seq[int32];
+  odd: seq[int];
+  wanted: var seq[int32]
+) =
+  ## Emit the union in packed order. On the halved axis, retain any slot
+  ## that straddles an edge and test its physical coordinate below.
+  let
+    d = f.axis
+    scale = if d == g.checker: 2 else: 1
+    length = g.full[d] div scale
+    left = (f.prefix + scale - 1) div scale
+    right = (g.full[d] - f.suffix) div scale
+  var
+    stride = 1
+    wordStride = 1
+  for a in 0..<d:
+    wordStride *= g.reduced[a]
+    stride *= g.reduced[a]*g.simd[a]
+  f.pitch = length*stride
+  f.gap = max(0, right - left)*stride
+  f.among = newSeq[int32](dense.len div f.pitch*(f.pitch - f.gap))
+
+  # Skip all words wholly in the gap. A word's lanes along this axis
+  # occupy planes q, q + reduced, ..., q + length - reduced.
+  let
+    reduced = g.reduced[d]
+    skip = max(0, right - left - (length - reduced))
+    run = reduced*wordStride
+  for group in 0..<g.outer div run:
+    for q in 0..<reduced - skip:
+      let start = group*run + (if q < left: q else: q + skip)*wordStride
+      for word in start..<start + wordStride:
+        for lane in 0..<RemixLanes:
+          let
+            site = int(dense[word*RemixLanes + lane])
+            x = site div stride mod length
+            plane = if d == g.checker: 2*x + odd[word] else: x
+          if plane < f.prefix or plane >= g.full[d] - f.suffix:
+            f.among[faceSlot(f, site, plane)] = int32(wanted.len)
+            wanted.add int32(site)
+
+proc axialPackets(
+  l: Lattice[RemixLanes];
+  shifts: seq[AxialShift];
+  parities: seq[int];
+  packed, dense: seq[int32];
+  words, mixed: var seq[int32]
+): Packets =
+  let
+    g = l.geometry
+    j = activeJob()
+  var
+    faces = newSeq[Faces](j.size)
+    wanted = newSeq[seq[int32]](j.size)
+    odd: seq[int] = @[]
+
+  # Translating a rank's box by any distance on one axis covers a suffix
+  # of one box and possibly a prefix of the next. Only this axis changes
+  # rank coordinate, so no other axis can reach the same remote peer.
+  # Taking the largest prefix and suffix thus unions all the requests,
+  # even for a hop over many ranks, or both signs going to the same peer.
+  for k in 0..<shifts.len:
+    let
+      s = shifts[k]
+      d = s.axis
+      a = s.firstRank
+      b = s.lastRank
+    if a != j.rank:
+      faces[a].axis = d
+      faces[a].suffix = max(faces[a].suffix, g.full[d] - s.step)
+    if b != j.rank and s.step != 0:
+      faces[b].axis = d
+      faces[b].prefix = max(faces[b].prefix, s.step)
+    if d == g.checker and odd.len == 0:
+      # Recover source parity from this point's output parity. All lanes
+      # of a word have the same low bit on the halved axis. Its local
+      # extent is even, so moving to a peer along it preserves that bit.
+      let source = parities[k] xor (s.step and 1)
+      odd = newSeq[int](g.outer)
+      for w in 0..<g.outer:
+        odd[w] = l.globalCoords(int(dense[w*RemixLanes]), source)[d] and 1
+  for r in 0..<j.size:
+    if faces[r].prefix + faces[r].suffix > 0:
+      requestFaces(g, faces[r], dense, odd, wanted[r])
+
+  result = newPackets(l, wanted, newSlots(l))
+  finish(result)
+
+  # Only the shifted coordinate changes in dense order. Compute each
+  # neighbour directly, without owner and slot tables per point and site.
+  var lane = default(array[RemixLanes, int])
+  for s in shifts:
+    let
+      d = s.axis
+      scale = if d == g.checker: 2 else: 1
+      length = g.full[d] div scale
+    var
+      stride = 1
+      start = default(array[RemixLanes, int])
+    for a in 0..<d: stride *= g.reduced[a]*g.simd[a]
+
+    # In dense order a lane's coordinate is its offset in word zero
+    # plus the coordinate of lane zero in this word.
+    for i in 0..<RemixLanes: start[i] = int(dense[i]) div stride mod length
+    for w in 0..<g.outer:
+      let
+        base = w*RemixLanes
+        x = int(dense[base]) div stride mod length
+        bit = if d == g.checker: odd[w] else: 0
+        # The destination low bit and the shift give the advance in
+        # checkerboard slots. The source low bit selects the physical face.
+        advance =
+          if d == g.checker: (s.step + (bit xor (s.step and 1))) div 2
+          else: s.step
+      for i in 0..<RemixLanes:
+        let
+          y = x + start[i] + advance
+          cross = y >= length
+          peer = if cross: s.lastRank else: s.firstRank
+          wrap = if cross: length else: 0
+          there = int(dense[base + i]) + (advance - wrap)*stride
+        if peer == j.rank: lane[i] = int(packed[there])
+        else:
+          let plane = scale*(y - wrap) + bit
+          let slot = faceSlot(faces[peer], there, plane)
+          lane[i] = not (receivedFrom(result, peer) +
+                         int(faces[peer].among[slot]))
+      words.add wordEntry(lane, mixed)
+
+proc sitePackets(
   l: Lattice[RemixLanes];
   offsets: seq[Coordinates];
   parities: seq[int];
-  signature: uint64
-): StencilRoute =
-  ## Collectively build a route. Its points start from sites of the parities.
+  packed, dense: seq[int32];
+  words, mixed: var seq[int32]
+): Packets =
   const lanes = RemixLanes
   let
     j = activeJob()
     n = l.localSites
     points = offsets.len
   var
-    packed = newSeq[int32](n)
-    dense = newSeq[int32](n)
     owners = newSeq[seq[int32]](points)
     places = newSeq[seq[int32]](points)
     among = newSeq[seq[int32]](j.size) # Where a slot's site is among those
     wanted = newSeq[seq[int32]](j.size)
-    words: seq[int32] = @[]
-    mixed: seq[int32] = @[]
     lane = default(array[RemixLanes, int])
-    several = false
-  agree(j, MakingStencil, agreed(n), agreed(points), signature, true)
-  # Entries less a site's own stay within 32 bits.
-  if n > (1 shl 28) div points: endJob("too many sites for a stencil")
-
-  # Packed slots by site, and sites by packed slot
-  for i in 0..<n:
-    packed[i] = int32(l.packedSlot(i))
-    dense[packed[i]] = int32(i)
 
   # A rank asks for a site once, whichever points lead to it. In the order of
   # their packed slots, whole words stay together.
@@ -295,8 +454,8 @@ proc newStencilRoute*(
           wanted[r].add dense[slot]
 
   # The entry of every point and word
-  let packets = newPackets(l, wanted, newSlots(l))
-  finish(packets)
+  result = newPackets(l, wanted, newSlots(l))
+  finish(result)
   for k in 0..<points:
     for word in 0..<n div lanes:
       for i in 0..<lanes:
@@ -306,9 +465,43 @@ proc newStencilRoute*(
           slot = packed[places[k][site]]
         lane[i] =
           if owner == j.rank: int(slot)
-          else: not (receivedFrom(packets, owner) + int(among[owner][slot]))
+          else: not (receivedFrom(result, owner) + int(among[owner][slot]))
       words.add wordEntry(lane, mixed)
 
+proc newStencilRoute*(
+  l: Lattice[RemixLanes];
+  offsets: seq[Coordinates];
+  parities: seq[int];
+  signature: uint64
+): StencilRoute =
+  ## Collectively build a route. Its points start from sites of the parities.
+  const lanes = RemixLanes
+  let
+    j = activeJob()
+    n = l.localSites
+    points = offsets.len
+  var
+    packed = newSeq[int32](n)
+    dense = newSeq[int32](n)
+    words: seq[int32] = @[]
+    mixed: seq[int32] = @[]
+    several = false
+  agree(j, MakingStencil, agreed(n), agreed(points), signature, true)
+  # Entries less a site's own stay within 32 bits.
+  if n > (1 shl 28) div points: endJob("too many sites for a stencil")
+
+  # Packed slots by site, and sites by packed slot
+  for i in 0..<n:
+    packed[i] = int32(l.packedSlot(i))
+    dense[packed[i]] = int32(i)
+
+  let
+    shifts = axialShifts(l, offsets)
+    packets =
+      if shifts.len > 0:
+        axialPackets(l, shifts, parities, packed, dense, words, mixed)
+      else:
+        sitePackets(l, offsets, parities, packed, dense, words, mixed)
   for parity in parities: several = several or parity != parities[0]
   StencilRoute(
     packets: packets, points: points, sites: n, denseSlots: dense,
